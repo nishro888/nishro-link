@@ -728,8 +728,8 @@ def _engine(args, cfg, stop=None) -> int:
                          log=log)
     n.bangla_ok = n.bangla_gate
     n.move_windows = bool(cfg.get("move_windows", False))
-    n.serve_window = lambda ch, kind, which, whose: window_service.attach(
-        ch, kind, which, whose, log=log)
+    n.serve_window = lambda ch, kind, which, whose, notes=None: \
+        window_service.attach(ch, kind, which, whose, log=log, notes=notes)
     n.window_sides = (("home", "away") if window_host.can_lend() else ("away",))
     n.window_pick = window_host.picks()        # GNOME: its own dialog chooses
     n.list_windows = lambda: window_service.windows_in_session(log)
