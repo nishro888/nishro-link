@@ -21,14 +21,8 @@ from link.desk import simple                # noqa: E402
 from link.node import Node, NodeCore          # noqa: E402
 from link.runtime import RunLog               # noqa: E402
 from test_node_live import FakeCapture, FakeInjector   # noqa: E402
+from ports import free_port                   # noqa: E402
 
-
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
 
 
 @pytest.fixture

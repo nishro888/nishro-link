@@ -215,12 +215,8 @@ def test_find_says_why_it_found_nothing(tmp_path):
 
 # ------------------------------------------------------------- Quit, and Open
 def _free_port():
-    import socket
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    from ports import free_port
+    return free_port()
 
 
 def test_opening_after_a_quit_starts_the_service(monkeypatch):

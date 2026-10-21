@@ -16,6 +16,7 @@ import pytest
 from link.clip import ClipboardSync
 from link.desk import simple
 from link.node import Node, NodeCore
+from ports import free_port                     # noqa: F401 - others import it from here
 
 
 class FakeBoard:
@@ -82,13 +83,6 @@ class FakeInjector:
     def close(self):
         pass
 
-
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
 
 
 class Pair:

@@ -10,6 +10,8 @@ import time
 
 import pytest
 
+from ports import free_port
+
 from link.runtime import (MAX_BYTES, RunLog, SingleInstance, exclusive,
                           firewall_hint)
 
@@ -75,12 +77,6 @@ def test_it_survives_text_that_cannot_be_encoded(tmp_path):
 
 
 # --------------------------------------------------------- SingleInstance
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
 
 
 def test_the_first_one_gets_it():
@@ -291,7 +287,6 @@ def test_the_single_instance_lock_survives_being_signalled_then_restarted():
         assert b.acquire(), "refused to start after a normal signal + restart"
     finally:
         b.release()
-
 
 
 # ------------------------------------------------ a firewall that blocks us
