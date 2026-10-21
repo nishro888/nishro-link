@@ -11,11 +11,7 @@ Keywords=keyboard;mouse;kvm;share;screens;synergy;barrier;
 StartupNotify=true
 StartupWMClass=Nishro-link
 # The dock's right-click menu: the everyday controls, without the window.
-Actions=find;release;pause;resume;
-
-[Desktop Action find]
-Name=Find the pointer
-Exec=/usr/bin/nishro-link --find-pointer
+Actions=release;pause;resume;
 
 [Desktop Action release]
 Name=Release input

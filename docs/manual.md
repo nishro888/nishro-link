@@ -470,8 +470,7 @@ controls.)
    off, waiting for the other devices, or setup needed.
 2. **Sharing.** Untick to pause sharing, tick to carry on: the same as the
    switch on Home ([§9](#9-everyday-use)).
-3. **Find the pointer** and **Release input**
-   ([§11](#11-finding-the-pointer), [§12](#12-getting-your-computer-back)).
+3. **Release input** ([§12](#12-getting-your-computer-back)).
 4. **Devices:** every device in the group, and whether it is online
    (● online, ○ offline). **Add a device…** opens the window at adding one
    ([§6](#6-connecting-your-computers)).
@@ -525,7 +524,7 @@ except a circle round the pointer, **on whichever computer it is**:
 
 ![Find the pointer](manual/spotlight.png)
 
-- **Find the pointer**, on Home or in the tray icon's menu, does the same.
+- **Find the pointer**, on Home, does the same.
 - **On Ubuntu and other GNOME desktops**, GNOME's own ripple round the pointer
   is shown instead of the circle. Other Linux desktops don't show anything yet.
 - Don't want it? Turn off **Settings → Shake the mouse to find the pointer**.
