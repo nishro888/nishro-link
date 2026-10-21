@@ -219,10 +219,11 @@ def one_shot(args) -> int:
     """--sharing, --find-pointer, --release-input: ask the service, and exit."""
     from . import service
     try:
-        found = service.find()
+        found = _find_service(service)
     except PermissionError:
-        print("this account can't reach Nishro Link's background service yet",
-              file=sys.stderr)
+        print("this account can't reach Nishro Link's background service"
+              + (" - it is for the account signed in at the screen"
+                 if sys.platform == "win32" else " yet"), file=sys.stderr)
         return 3
     if found is None:
         print(f"Nishro Link is not running in the background"
@@ -349,7 +350,7 @@ def attach(args, cfg) -> int:
         if not service.published():
             return _not_started("it started, but was not ready in time")
     try:
-        found = service.find()
+        found = _find_service(service)
         # A handle but no answer: the service is busy or restarting. Wait a
         # little rather than conclude there is none - the engine this process
         # would otherwise start could only collide with it.
@@ -427,9 +428,39 @@ def _not_started(error) -> int:
     return 5
 
 
+def _find_service(service, patience: float = 3.0):
+    """service.find(), allowing on Windows for the moment after signing in:
+    the handle is opened to the new account within a second of it
+    (service.follow_person), and a window opened at once must not be told
+    it may not come in."""
+    end = time.monotonic() + (patience if sys.platform == "win32" else 0)
+    while True:
+        try:
+            return service.find()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.5)
+
+
 def _no_access() -> int:
     """The service runs, and this account may not reach it: say so in a window
     - someone who clicked the menu entry sees no terminal - and offer the fix."""
+    if sys.platform == "win32":
+        # Not something to grant: the controls are the signed-in person's.
+        msg = ("Nishro Link is running on this computer. Its window opens for "
+               "the account signed in at this computer's screen.")
+        print(msg, file=sys.stderr)
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showinfo("Nishro Link", msg)
+            root.destroy()
+        except Exception:
+            pass
+        return 3
     msg = ("Nishro Link is running on this computer, but this account can't "
            "open its window yet.")
     print(msg, file=sys.stderr)
@@ -752,6 +783,13 @@ def _engine(args, cfg, stop=None) -> int:
                 from . import service
                 where = service.publish(ui.port, ui.token)
                 log(f"running as the system service - windows attach through {where}")
+                if sys.platform == "win32":
+                    # Its readers follow whoever is signed in at the screen.
+                    from . import winsvc
+                    threading.Thread(target=service.follow_person,
+                                     args=(where, winsvc.console_user_sid, log),
+                                     kwargs={"stop": stop.is_set if stop else lambda: False},
+                                     daemon=True, name="handle-reader").start()
         if sys.platform == "win32":
             threading.Thread(target=ui.check_firewall, daemon=True).start()
             threading.Thread(target=ui.watch_network, daemon=True).start()

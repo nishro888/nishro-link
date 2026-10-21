@@ -726,8 +726,6 @@ bug".
 
 - Offline guessing of the password from a recorded handshake is possible, if
   expensive (about 2⁶⁰ work) → a **PAKE** would remove it.
-- On Windows, any local account can use the control API → narrow `api.json`'s
-  permissions to the signed-in user.
 - Files don't cross the clipboard → next, as decided: copied files are sent
   in the background when the pointer arrives, on a connection of their own (a
   big file must not hold up the pointer), into Downloads → Nishro Link, and
@@ -742,7 +740,7 @@ bug".
 
 **Next, roughly in order:** files over the clipboard; monitor
 changes on Linux without a restart; *Find the pointer* on KDE; a PAKE; a signed
-installer; tighter local access on Windows.
+installer.
 
 ---
 
