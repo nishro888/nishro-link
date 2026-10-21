@@ -5,6 +5,7 @@ Reported: "laptop is connected with aiopc1 and aiopc2, all three should show the
 share the arrangement infos". A peer talks only to the hub, so everything one
 AIO does to the other goes through the laptop - which is what these check.
 """
+import threading
 import time
 
 import pytest
@@ -146,6 +147,68 @@ def test_the_laptop_drives_across_both_aios_in_turn(trio):
     trio.caps["laptop"].sink.on_motion(2500, 0)               # on across aio1
     trio.wait(lambda: trio.moved_to("aio2"), "aio2's pointer to move")
     assert trio.core("laptop").cursor.screen == "aio2"
+
+
+def test_two_members_joining_at_once_share_one_epoch(trio, monkeypatch):
+    """Both members dial at the same moment - as when they all redial after
+    the hub restarts. Each used to find nobody registered yet (a link is
+    registered after the welcome), so each was welcomed with a fresh epoch
+    of its own, and the one welcomed first dropped every input from the hub
+    as stale until control changed hands. A slow registration widens that
+    moment so it is hit every time."""
+    hub = trio["laptop"]
+    register = hub._register
+
+    def slowly(*a, **kw):
+        time.sleep(0.3)
+        register(*a, **kw)
+    monkeypatch.setattr(hub, "_register", slowly)
+    trio.start().all_connected().row()
+    trio.wait(lambda: len({trio.core(n).epoch for n in ("laptop", "aio1", "aio2")}) == 1,
+              "one epoch on all three")
+    trio.caps["laptop"].sink.on_pointer(1365, 400, 5, 0)       # off the right edge
+    trio.wait(lambda: trio.moved_to("aio1"), "aio1's pointer to move")
+    trio.caps["laptop"].sink.on_motion(2500, 0)               # on across aio1
+    trio.wait(lambda: trio.moved_to("aio2"), "aio2's pointer to move")
+
+
+class _Channel:
+    """A link that is there and says nothing."""
+
+    def send(self, msg):
+        pass
+
+    def close(self, *a, **kw):
+        pass
+
+
+def test_who_is_here_is_never_written_from_an_old_look():
+    """The hub works out who is online from its links and writes it under
+    its lock. Read before taking the lock, a list taken just before another
+    member registered was written after that member's join - and the member
+    was dropped from `online`, unreachable for the pointer, until the next
+    join or leave. Here a join holds the lock while the hub broadcasts."""
+    desk = Desk("laptop")
+    desk.add("laptop", 1366, 768)
+    hub = Node(NodeCore("laptop", desk, {}, is_hub=True, side="right"),
+               FakeCapture(), FakeInjector(), port=free_port(), pin="k7qm-2xvp-9hdt")
+    hub._register("aio2", _Channel(), None)
+    hub.core.peer_online("aio2")
+    inside = threading.Event()
+
+    def a_join_in_progress():
+        with hub._lock:
+            inside.set()
+            time.sleep(0.3)
+            hub.core.peer_online("aio1")
+            hub._register("aio1", _Channel(), None)
+
+    join = threading.Thread(target=a_join_in_progress)
+    join.start()
+    inside.wait(5)
+    hub._broadcast_group()
+    join.join(5)
+    assert hub.core.online == {"aio1", "aio2"}
 
 
 def test_one_aio_drives_the_other_through_the_laptop(trio):

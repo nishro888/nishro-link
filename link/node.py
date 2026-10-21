@@ -1180,9 +1180,14 @@ class Node:
         Called on every join and leave."""
         if not self.core.is_hub:
             return
-        with self._links_lock:
-            online = [self.core.node] + list(self.links)
+        # Who is here, read and written in one step under the lock a join
+        # holds from "who else is here?" to its registration. Read before
+        # the lock, a list taken just before another member registered could
+        # be written after that member's own, newer one - and the member was
+        # dropped from `online`, unreachable, until the next join or leave.
         with self._lock:
+            with self._links_lock:
+                online = [self.core.node] + list(self.links)
             lay = protocol.layout_msg(self.core.layout.to_dict(), self.core.placement)
             self.core.online = set(online) - {self.core.node}
         self._send(protocol.roster(online, self.roster_devices() or None))
@@ -2436,10 +2441,14 @@ class Node:
             # nothing to do with the arrangement in force.
             ch.send(protocol.layout_msg(self.core.layout.to_dict(),
                                         self.core.placement))
-        self.trusted_peer = who
-        with self._lock:
+            self.trusted_peer = who
             self.core.peer_online(who)
-        self._register(who, ch, addr)
+            # Registered before the lock is let go: "who else is here?" above
+            # and this are one step. Two members joining at once - as when
+            # all redial after the hub restarts - each found the other not
+            # registered yet, each took a fresh epoch, and the one welcomed
+            # first dropped every input from the hub as stale.
+            self._register(who, ch, addr)
         if not self.enabled:
             # Switched off during the handshake, after the check above but
             # before this link was registered for set_enabled() to close.
