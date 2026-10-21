@@ -240,3 +240,12 @@ def test_a_link_folder_in_the_current_directory_cannot_take_over(tmp_path):
                        cwd=home, env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert "usage" in r.stdout.lower() and "wrong link" not in r.stderr
+
+
+def test_avro_phonetic_s_licence_travels_with_the_package(deb):
+    """MPL 1.1 is not among Debian's common licences: its text is shipped,
+    and the copyright file says which file it covers."""
+    doc = "./usr/share/doc/nishro-link/"
+    assert b"MOZILLA PUBLIC LICENSE" in deb["data"][doc + "MPL-1.1.txt"][1]
+    copyright = deb["data"][doc + "copyright"][1].decode()
+    assert "link/avro_phonetic.py" in copyright and "License: MPL-1.1" in copyright

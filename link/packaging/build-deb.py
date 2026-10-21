@@ -130,6 +130,9 @@ def payload(ver: str) -> dict:
     files["usr/lib/modules-load.d/nishro-link.conf"] = (b"uinput\n", 0o644)
     doc = f"usr/share/doc/{PACKAGE}"
     files[f"{doc}/copyright"] = (copyright_file(), 0o644)
+    # Not among Debian's common licences, so its text travels with the package.
+    files[f"{doc}/MPL-1.1.txt"] = (
+        (ROOT / "licenses" / "MPL-1.1.txt").read_bytes().replace(b"\r\n", b"\n"), 0o644)
     files[f"{doc}/changelog.Debian.gz"] = (changelog(ver), 0o644)
     return files
 
@@ -158,6 +161,13 @@ def copyright_file() -> bytes:
             f" few words left out, for generated passwords.\n"
             f" .\n"
             f" https://creativecommons.org/licenses/by/3.0/us/\n\n"
+            f"Files: {LIB}/link/avro_phonetic.py\n"
+            f"Copyright: OmicronLab; Initial Developer Rifat Nabi\n"
+            f"License: MPL-1.1\n"
+            f" Avro Phonetic, ported to Python from jsAvroPhonetic,\n"
+            f" https://github.com/torifat/jsAvroPhonetic - the changes are described at\n"
+            f" the top of the file. The licence's full text is in\n"
+            f" /usr/share/doc/{PACKAGE}/MPL-1.1.txt.\n\n"
             f"License: Expat\n{lic}\n").encode()
 
 
