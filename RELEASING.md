@@ -79,6 +79,14 @@ Install over the previous version, as a user would.
       in: it reconnects, and the other computer's tray says so.
 - [ ] One computer on the previous 1.x release, the other on this one: they
       connect and work.
+- [ ] **Files**: a file, several, and a folder copied on each computer and
+      pasted in a folder on the other; a big one says it started, shows its
+      progress and says when it is here.
+- [ ] **Moving windows** (switched on at both): a window from Windows to
+      Linux and back with *Send back*; one from GNOME to Windows through
+      GNOME's dialog; *Bring windows home*.
+- [ ] **Bangla**: with Avro Keyboard on Windows, F12 on the Linux keyboard,
+      then typing - Bangla arrives, F12 again for English.
 
 ## 4. Publish
 

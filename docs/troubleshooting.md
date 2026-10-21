@@ -14,6 +14,8 @@ group, and **Copy details** copies everything useful for a bug report. The
 - [The pointer does not cross where I expect](#the-pointer-does-not-cross-where-i-expect)
 - [A key seems stuck, or input went to the wrong computer](#a-key-seems-stuck-or-input-went-to-the-wrong-computer)
 - [Find the pointer shows nothing on Linux](#find-the-pointer-shows-nothing-on-linux)
+- [Copied files did not arrive](#copied-files-did-not-arrive)
+- [A window did not move](#a-window-did-not-move)
 - [Where the logs are](#where-the-logs-are)
 
 ## Devices do not find each other
@@ -115,6 +117,36 @@ a good bug report.
 On Linux, *Find the pointer* uses GNOME's *Locate Pointer* ripple, so it works
 on GNOME desktops (Ubuntu's included) only for now. On other desktops it does
 nothing yet.
+
+## Copied files did not arrive
+
+The tray icon on the computer you paste on says **Files did not arrive**, with
+the reason, when a copy fails. Otherwise:
+
+- **Move the pointer to the computer you will paste on.** Files are fetched
+  when the pointer arrives there, not at every copy. A big copy takes a while
+  - the tray says when it starts, and its tooltip shows how far it has got -
+  and the tray says **Files are here** when you can paste.
+- **Copy them again if you copied something else in between.** A newer copy,
+  on either computer, takes the place of files that have not come over yet.
+- **Up to 2 GB a copy.** A bigger one is not offered; the log says so.
+- **In a group of three or more**, files go to and from the hub, not yet
+  between two other devices.
+- **Someone must be signed in** on the computer that receives them: they go
+  to that person's Desktop, in **Nishro Link Files**.
+- **Both computers need 1.2 or later.** An older one neither offers nor
+  fetches files; text and images still work.
+
+## A window did not move
+
+- **The switch must be on at both computers**: Settings → *Move windows
+  between computers*.
+- **The tray says why** a window did not go, and so does the log - for
+  example a window that is minimized, a toolbar, one of Windows' own, or one
+  of Nishro Link's.
+- **Up to four windows** can be on another screen at once.
+- **From Ubuntu**, GNOME's dialog asks which window to share; cancelling it
+  shares nothing.
 
 ## Where the logs are
 

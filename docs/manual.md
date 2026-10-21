@@ -613,7 +613,8 @@ hide another's window, so it works a little differently:
 1. **The tray icon → Show a window on**, then the computer.
 2. **GNOME asks which window**, in a dialog of its own: choose the window,
    and allow it to be used from the other computer. Cancel, and nothing is
-   shared - the tray says so.
+   shared - the tray says so. It asks every time: on GNOME that dialog is
+   the only way any program may be given another program's window.
 3. The window appears on the other computer - **and stays on its own screen
    as well**.
 

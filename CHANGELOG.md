@@ -12,6 +12,9 @@ change the protocol, and a group had to run the same minor version.
 
 Works with every 1.x.
 
+1.1.0 was built and dated but never released; everything it held comes with this
+version, below.
+
 ### Added
 - **Type Bangla from the other computer's keyboard.** Where Avro Keyboard is
   running, F12 on the other computer's keyboard now switches Bangla on and
@@ -58,20 +61,6 @@ Works with every 1.x.
     shows on both screens; over there, clicks reach it where nothing covers
     it on the Ubuntu screen, and keys go to whichever window has the focus
     there. Moving one **to** Ubuntu works fully.
-
-### Security
-- **On Windows, only the account signed in at the screen can use Nishro
-  Link's controls** (and the Administrators). The handle the window finds
-  the background service through was readable by every local account, and
-  its token opens everything - the group's password included. It is now
-  locked to SYSTEM, the Administrators and the signed-in account, and
-  follows whoever signs in, out or switches user. Another account opening
-  the window is told whose it is.
-
-  - Moving a window **from** Ubuntu is not finished: GNOME does not let one
-    program hide another's window, so for now such a window shows on the
-    other computer and stays on its own screen too. Moving one **to** Ubuntu
-    works fully.
 - **Files over the clipboard.** Copy files or folders (Ctrl+C) in Explorer
   or Files, move to the other computer and paste them in a folder there
   (Ctrl+V). They come over in the background when the pointer arrives - a
@@ -84,48 +73,6 @@ Works with every 1.x.
   between two other devices, not yet. An older 1.x neither offers nor
   fetches them. The tray says when files have arrived, or why not, and how far a
   big copy has got.
-
-### Fixed
-- **A moved browser no longer freezes when a window here covers it.** Chrome,
-  Edge and the programs built on them (VS Code, Teams, Discord) stop drawing a
-  window they work out is covered - hidden or not - so the window on the
-  other computer froze the moment something was put over it at home. While
-  it is away, a moved window is now kept above the others - invisible and
-  click-through, so it is in nobody's way - and it comes home on top.
-- **"The window is now on the other computer" is no longer said before it
-  is.** The tray announced success the instant it was clicked, because
-  asking is not arriving - on a hub the request has only asked the other
-  computer to dial in. It now waits for the service to say the window
-  really is over there, and says plainly when it is not.
-- **The other computer's reason for refusing a window now reaches you.** It
-  used to close the channel without a word, so all this computer could say
-  was "[WinError 10038] An operation was attempted on something that is not
-  a socket" - where the truth was something as simple as nobody being
-  signed in over there. The reason crosses the link and reaches the
-  notification and the log.
-- **The pointer arrow is drawn as soon as the other computer's mouse moves
-  it.** After a restart the pointer moved and clicked perfectly but no arrow
-  was drawn until this computer's own mouse or touchpad was touched: Windows
-  draws the arrow only once it has seen mouse input, and moving the pointer
-  outright is not that. Nishro Link now gives the system real mouse input
-  whenever driving begins, and puts the pointer back on the exact pixel.
-- **The mouse wheel scrolls in a moved window.** It had only ever been
-  proved against a window that logs the message, not one that acts on it: a
-  hidden window is click-through, so the wheel went past it to whatever was
-  behind.
-- **A menu no longer complains if a key arrives just as it closes.** A menu
-  dismisses itself when the focus leaves it - another window appearing is
-  enough - and a key already on its way then landed on a menu that had gone.
-- **Keys carry their scan code.** A program that reads the scan code to know
-  which physical key was struck got zero from Nishro Link and could not
-  tell. (Not enough for Avro Keyboard, which acts on no injected key at all
-  - see the manual.)
-
-## [1.1.0] - 2026-09-30
-
-Works with every 1.x.
-
-### Added
 - **A tray icon**: Nishro Link's everyday controls without opening the window -
   in the notification area on Windows, in the top bar on Linux. Its menu:
   what is happening ("Connected · 2 of 2 online"), **Sharing** on and off,
@@ -185,6 +132,45 @@ Works with every 1.x.
   Windows Firewall rule (home and work networks, not public ones).
 
 ### Fixed
+- **Groups of three or more: two devices joining at the same moment** - as
+  when all of them reconnect after the hub restarts - could leave one
+  ignoring the pointer until control changed hands, or the pointer unable to
+  enter one device's screen until someone joined or left. Both come from
+  how the hub took in two joins at once, and both are gone.
+- **A moved browser no longer freezes when a window here covers it.** Chrome,
+  Edge and the programs built on them (VS Code, Teams, Discord) stop drawing a
+  window they work out is covered - hidden or not - so the window on the
+  other computer froze the moment something was put over it at home. While
+  it is away, a moved window is now kept above the others - invisible and
+  click-through, so it is in nobody's way - and it comes home on top.
+- **"The window is now on the other computer" is no longer said before it
+  is.** The tray announced success the instant it was clicked, because
+  asking is not arriving - on a hub the request has only asked the other
+  computer to dial in. It now waits for the service to say the window
+  really is over there, and says plainly when it is not.
+- **The other computer's reason for refusing a window now reaches you.** It
+  used to close the channel without a word, so all this computer could say
+  was "[WinError 10038] An operation was attempted on something that is not
+  a socket" - where the truth was something as simple as nobody being
+  signed in over there. The reason crosses the link and reaches the
+  notification and the log.
+- **The pointer arrow is drawn as soon as the other computer's mouse moves
+  it.** After a restart the pointer moved and clicked perfectly but no arrow
+  was drawn until this computer's own mouse or touchpad was touched: Windows
+  draws the arrow only once it has seen mouse input, and moving the pointer
+  outright is not that. Nishro Link now gives the system real mouse input
+  whenever driving begins, and puts the pointer back on the exact pixel.
+- **The mouse wheel scrolls in a moved window.** It had only ever been
+  proved against a window that logs the message, not one that acts on it: a
+  hidden window is click-through, so the wheel went past it to whatever was
+  behind.
+- **A menu no longer complains if a key arrives just as it closes.** A menu
+  dismisses itself when the focus leaves it - another window appearing is
+  enough - and a key already on its way then landed on a menu that had gone.
+- **Keys carry their scan code.** A program that reads the scan code to know
+  which physical key was struck got zero from Nishro Link and could not
+  tell. (Not enough for Avro Keyboard, which acts on no injected key at all
+  - see the manual.)
 - **After one computer slept, the other could stay disconnected for many
   minutes.** The two ping each other all the time, but nothing checked that
   the pings were answered: while a laptop slept, Windows kept the connection
@@ -229,6 +215,15 @@ Works with every 1.x.
   installed as a snap, for one), Nishro Link could fail at once with a
   `symbol lookup error`: the snap's library and module paths leaked into it,
   and GTK loaded the snap's copies. The launcher now clears them first.
+
+### Security
+- **On Windows, only the account signed in at the screen can use Nishro
+  Link's controls** (and the Administrators). The handle the window finds
+  the background service through was readable by every local account, and
+  its token opens everything - the group's password included. It is now
+  locked to SYSTEM, the Administrators and the signed-in account, and
+  follows whoever signs in, out or switches user. Another account opening
+  the window is told whose it is.
 
 ## [1.0.1] - 2026-09-29
 
