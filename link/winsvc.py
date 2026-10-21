@@ -247,6 +247,55 @@ def console_session() -> int:
     return kernel32.WTSGetActiveConsoleSessionId()
 
 
+ERROR_PRIVILEGE_NOT_HELD = 1314
+
+
+def console_user_sid():
+    """The SID ("S-1-5-21-...") of the account signed in at the screen; None
+    when nobody is. Only SYSTEM may have another account's token
+    (WTSQueryUserToken); anyone else is told so, and is then the person at
+    the screen themselves - run as an app rather than as the service."""
+    wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    H, D = wintypes.HANDLE, wintypes.DWORD
+    wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(H)]
+    wtsapi32.WTSQueryUserToken.restype = wintypes.BOOL
+    adv.OpenProcessToken.argtypes = [H, D, ctypes.POINTER(H)]
+    adv.OpenProcessToken.restype = wintypes.BOOL
+    adv.GetTokenInformation.argtypes = [H, ctypes.c_int, ctypes.c_void_p, D, ctypes.POINTER(D)]
+    adv.GetTokenInformation.restype = wintypes.BOOL
+    adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    adv.ConvertSidToStringSidW.restype = wintypes.BOOL
+    k32.GetCurrentProcess.restype = H
+    k32.CloseHandle.argtypes = [H]
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+
+    token = H()
+    if not wtsapi32.WTSQueryUserToken(k32.WTSGetActiveConsoleSessionId(), ctypes.byref(token)):
+        if ctypes.get_last_error() != ERROR_PRIVILEGE_NOT_HELD:
+            return None                      # the service, and nobody at the screen
+        if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008,      # TOKEN_QUERY
+                                    ctypes.byref(token)):
+            return None
+    try:
+        need = D()
+        adv.GetTokenInformation(token, 1, None, 0, ctypes.byref(need))  # TokenUser
+        buf = ctypes.create_string_buffer(need.value or 64)
+        if not adv.GetTokenInformation(token, 1, buf, len(buf), ctypes.byref(need)):
+            return None
+        psid = ctypes.c_void_p.from_buffer(buf).value      # TOKEN_USER.User.Sid
+        text = wintypes.LPWSTR()
+        if not adv.ConvertSidToStringSidW(psid, ctypes.byref(text)):
+            return None
+        try:
+            return text.value
+        finally:
+            k32.LocalFree(text)
+    finally:
+        k32.CloseHandle(token)
+
+
 def launch_in_console(cmdline: str, desktop: str = "Default") -> Proc:
     """Start `cmdline` as SYSTEM in the console session, on winsta0\\desktop."""
     _types()

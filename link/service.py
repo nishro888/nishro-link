@@ -9,13 +9,18 @@ closing it no longer stops anything.
 The handle holds the API's port and its token. The token is what stands
 between any local program and the controls - including the group's password -
 so the file is readable by root and the `input` group only: the people who can
-read every keyboard on the machine already.
+read every keyboard on the machine already. On Windows: by SYSTEM, the
+Administrators and the account signed in at the screen - followed as people
+sign in, out and switch (follow_person). It used to take ProgramData's own
+permissions, which let every local account read it.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -31,14 +36,22 @@ else:
     STATE = Path("/var/log")          # runtime.state_dir() adds nishro-link/
 
 
-def publish(port: int, token: str, path: Path = None) -> Path:
-    """Write the handle for windows to find."""
+def publish(port: int, token: str, path: Path = None, person=None) -> Path:
+    """Write the handle for windows to find. On Windows `person` gives the
+    SID of the account that may read it (by default, the one signed in at
+    the screen); it is locked before it takes the handle's name, so there
+    is no moment when anyone else could read it."""
     path = Path(path or HANDLE)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"port": int(port), "token": token,
                                "pid": os.getpid()}), encoding="utf-8")
-    if sys.platform != "win32":
+    if sys.platform == "win32":
+        if person is None:
+            from . import winsvc
+            person = winsvc.console_user_sid()
+        restrict(tmp, person)
+    else:
         os.chmod(tmp, 0o640)
         try:
             import grp
@@ -47,6 +60,60 @@ def publish(port: int, token: str, path: Path = None) -> Path:
             pass
     os.replace(tmp, path)
     return path
+
+
+_SID = re.compile(r"S-1(-\d+)+")
+
+
+def restrict(path, person) -> bool:
+    """Windows: the handle readable by SYSTEM, the Administrators and
+    `person` (a SID; None for nobody else), and by no one through
+    inheritance. The whole list is set in one call, so there is never a
+    moment when it is open to more."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    from ctypes import wintypes
+    sddl = "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
+    if person:
+        if not _SID.fullmatch(str(person)):
+            raise ValueError(f"not a SID: {person!r}")
+        sddl += f"(A;;FR;;;{person})"
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p]
+    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+    adv.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p]
+    adv.SetFileSecurityW.restype = wintypes.BOOL
+    k32 = ctypes.WinDLL("kernel32")
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+    sd = ctypes.c_void_p()
+    if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl, 1, ctypes.byref(sd), None):                 # SDDL_REVISION_1
+        return False
+    try:
+        return bool(adv.SetFileSecurityW(str(path), 0x4, sd))  # DACL_SECURITY_INFORMATION
+    finally:
+        k32.LocalFree(sd)
+
+
+def follow_person(path, person, log=print, stop=lambda: False, every=1.0) -> None:
+    """Windows: keep the handle readable by whoever is signed in at the
+    screen - `person()` - as people sign in, out and switch. Runs until
+    `stop()`; a look costs a token query, not a process."""
+    last = object()
+    while not stop():
+        try:
+            who = person()
+        except Exception:
+            who = last                       # look again next time
+        if who != last and Path(path).exists():
+            if restrict(path, who):
+                last = who
+                log("the controls are open to the account signed in at the screen"
+                    if who else "the controls are closed until someone signs in at the screen")
+        time.sleep(every)
 
 
 def withdraw(path: Path = None) -> None:

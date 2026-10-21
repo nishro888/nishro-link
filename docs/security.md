@@ -79,7 +79,7 @@ password** as well.
 
 | | |
 |---|---|
-| **Windows** | The window reaches the background service through `C:\ProgramData\NishroLink\api.json`, which **every local account can read**. Anyone signed in to that computer, with any account, can therefore use Nishro Link's controls on it - including reading the group's password and changing the arrangement. The settings file itself is readable by SYSTEM and Administrators only. On a computer shared with people you do not trust, do not install it, or treat them as members of the group. |
+| **Windows** | The window reaches the background service through `C:\ProgramData\NishroLink\api.json`, which only SYSTEM, the Administrators and **the account signed in at the computer's screen** can read - it follows whoever signs in, out or switches user. Anyone using that account, or an Administrator, can use Nishro Link's controls - including reading the group's password, changing the arrangement and moving windows. Another account on the same computer cannot. The settings file itself is readable by SYSTEM and Administrators only. |
 | **Linux (.deb)** | The same handle, `/run/nishro-link/api.json`, is readable by root and the `input` group only - people who can read every keyboard on the computer already. The settings are readable by root only. |
 
 The control API listens on 127.0.0.1 (this computer only) and needs the token
@@ -99,7 +99,7 @@ restarted; it gives no one anything.
 |---|---|---|
 | An image crossing the clipboard, for the moment it passes between the service and its helper (deleted once read) | `C:\ProgramData\NishroLink\private\clip-in.png`, `clip-out.png` - SYSTEM and Administrators | - (not written to disk) |
 | Settings, including the group's password, in plain text | `C:\ProgramData\NishroLink\private\config.json` - SYSTEM and Administrators | `/var/lib/nishro-link/config.json` - root, mode 600 |
-| Handle for the window (port and token) | `C:\ProgramData\NishroLink\api.json` - all local accounts | `/run/nishro-link/api.json` - root and `input`, mode 640 |
+| Handle for the window (port and token) | `C:\ProgramData\NishroLink\api.json` - SYSTEM, Administrators and the account signed in at the screen | `/run/nishro-link/api.json` - root and `input`, mode 640 |
 | Log (names, addresses, events - not passwords or what is typed) | `C:\ProgramData\NishroLink\link.log` | `/var/log/nishro-link/link.log` |
 
 The password is stored in plain text because the service must prove it on

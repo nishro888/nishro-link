@@ -611,3 +611,93 @@ def test_a_one_shot_without_access_to_the_service_says_so(monkeypatch, capsys):
     args = nishro_link.build_parser().parse_args(["--find-pointer"])
     assert nishro_link.one_shot(args) == 3
     assert "can't reach" in capsys.readouterr().err
+
+
+# --------------------------- the handle: for the account at the screen only
+only_windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+
+
+def _elevated() -> bool:
+    import ctypes
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def _readers(path) -> str:
+    import subprocess
+    return subprocess.run(["icacls", str(path)], capture_output=True, text=True).stdout
+
+
+@only_windows
+def test_the_handle_is_for_system_administrators_and_the_person_at_the_screen(tmp_path):
+    h = service.publish(1234, "tok", tmp_path / "api.json")
+    assert json.loads(h.read_text(encoding="utf-8"))["token"] == "tok"   # ours to read
+    readers = _readers(h)
+    assert r"NT AUTHORITY\SYSTEM:(F)" in readers
+    assert r"BUILTIN\Administrators:(F)" in readers
+    assert r"BUILTIN\Users" not in readers and "Authenticated Users" not in readers
+    assert "(I)" not in readers, "nothing may come from the folder's permissions"
+    import subprocess
+    shut = subprocess.run(["powershell", "-NoProfile", "-Command",
+                           f"(Get-Acl -LiteralPath '{h}').AreAccessRulesProtected"],
+                          capture_output=True, text=True, timeout=60).stdout.strip()
+    assert shut == "True", "a later change to the folder could open it again"
+
+
+@only_windows
+def test_another_accounts_handle_cannot_be_read(tmp_path):
+    if _elevated():
+        pytest.skip("an elevated test reads anything, as an Administrator")
+    h = tmp_path / "api.json"
+    h.write_text("{}", encoding="utf-8")
+    assert service.restrict(h, "S-1-5-80-0")          # some other account
+    with pytest.raises(PermissionError):
+        h.read_text(encoding="utf-8")
+
+
+@only_windows
+def test_with_nobody_at_the_screen_only_system_and_administrators_read_it(tmp_path):
+    if _elevated():
+        pytest.skip("an elevated test reads anything, as an Administrator")
+    h = tmp_path / "api.json"
+    h.write_text("{}", encoding="utf-8")
+    assert service.restrict(h, None)
+    with pytest.raises(PermissionError):
+        h.read_text(encoding="utf-8")
+
+
+@only_windows
+def test_a_sid_that_is_not_one_is_refused(tmp_path):
+    h = tmp_path / "api.json"
+    h.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError):
+        service.restrict(h, "S-1-5-21)(A;;FA;;;WD")      # would have opened it to everyone
+
+
+def test_the_readers_follow_whoever_signs_in(tmp_path, monkeypatch):
+    h = tmp_path / "api.json"
+    h.write_text("{}", encoding="utf-8")
+    set_to, said = [], []
+    monkeypatch.setattr(service, "restrict", lambda path, who: set_to.append(who) or True)
+    seen = iter(["S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001", None, "S-1-5-21-1-2-3-1002"])
+    looks = [0]
+
+    def person():
+        looks[0] += 1
+        return next(seen)
+    service.follow_person(h, person, log=said.append, stop=lambda: looks[0] >= 4, every=0)
+    assert set_to == ["S-1-5-21-1-2-3-1001", None, "S-1-5-21-1-2-3-1002"]
+    assert said[1] == "the controls are closed until someone signs in at the screen"
+
+
+def test_a_window_opened_as_someone_signs_in_waits_for_the_handle(monkeypatch):
+    from link import nishro_link
+    answers = iter([PermissionError("not yet"), PermissionError("not yet"), (1, "t")])
+
+    def find(*a, **kw):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    monkeypatch.setattr(service, "find", find)
+    monkeypatch.setattr(nishro_link.sys, "platform", "win32")
+    assert nishro_link._find_service(service, patience=5.0) == (1, "t")

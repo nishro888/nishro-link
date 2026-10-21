@@ -57,6 +57,15 @@ Works with every 1.x.
     it on the Ubuntu screen, and keys go to whichever window has the focus
     there. Moving one **to** Ubuntu works fully.
 
+### Security
+- **On Windows, only the account signed in at the screen can use Nishro
+  Link's controls** (and the Administrators). The handle the window finds
+  the background service through was readable by every local account, and
+  its token opens everything - the group's password included. It is now
+  locked to SYSTEM, the Administrators and the signed-in account, and
+  follows whoever signs in, out or switches user. Another account opening
+  the window is told whose it is.
+
 ### Fixed
 - **A moved browser no longer freezes when a window here covers it.** Chrome,
   Edge and the programs built on them (VS Code, Teams, Discord) stop drawing a
