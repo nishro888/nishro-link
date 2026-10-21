@@ -67,7 +67,7 @@ another, and **whichever mouse you touch takes control** - there is no fixed
 | **Arrangement** | drag, snap, resize; bright lines show where the pointer crosses; changes apply everywhere at once, Ctrl+Z undoes |
 | **Wrap-around** | place a copy of a machine: right off the last screen comes back in on the first |
 | **Find the pointer** | shake the mouse: every screen darkens but a circle round the pointer, on whichever computer it is |
-| **Tray icon** | sharing on and off, find the pointer, release input and the devices, from the notification area or the top bar; the state in the icon; a notification when a device connects or drops; the same controls in the Linux dock's right-click menu |
+| **Tray icon** | sharing on and off, release input and the devices, from the notification area or the top bar; the state in the icon; a notification when a device connects or drops; the same controls in the Linux dock's right-click menu |
 | **Monitors** | several per computer; plugged in or out, noticed within seconds |
 | **Clipboard** | text, images and files, both ways - copy files or folders on one computer, paste them in a folder on the other |
 | **Move a window** | a program's window shown and used on the other computer while the program stays home; off until switched on |

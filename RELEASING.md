@@ -44,7 +44,7 @@ Install over the previous version, as a user would.
 - [ ] **Devices → Details** of another device: no flicker; Rename works.
 - [ ] **+ Add a device** lists the other computer.
 - [ ] The **tray icon** is there; its menu opens; untick **Sharing** → the icon
-      goes grey; tick it again; **Find the pointer**; clicking the icon opens
+      goes grey; tick it again; clicking the icon opens
       the window; **Hide this icon**, then open the window → the icon returns.
 - [ ] `NishroLink.exe --sharing toggle` twice, from a command prompt.
 - [ ] **Quit** from the tray: no prompt; the service stops (Task Manager: no
@@ -62,7 +62,7 @@ Install over the previous version, as a user would.
 - [ ] Every page opens; **Details** does not flicker.
 - [ ] The **tray icon** is in the top bar; its menu works; the icon goes grey
       with sharing off.
-- [ ] **Right-click in the dock**: Find the pointer, Release input, Pause and
+- [ ] **Right-click in the dock**: Release input, Pause and
       Resume sharing all work.
 - [ ] Open it again from a terminal inside VS Code (a snap): it still starts.
 - [ ] **Quit** from the tray, then open it from the app menu: the service stops

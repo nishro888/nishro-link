@@ -55,10 +55,18 @@ def flat(items):
         yield from flat(it.get("items", []))
 
 
+def test_finding_the_pointer_is_not_offered_where_the_pointer_already_is():
+    """To click a menu, the pointer is on it: shaking the mouse finds it
+    (the maintainer, 2026-10-22)."""
+    items = tray.menu(tray.state(status()))
+    assert not any("pointer" in (it.get("label") or "").lower() for it in flat(items))
+    assert not any(it.get("action") == "find" for it in flat(items))
+
+
 def test_the_menu_holds_the_everyday_controls():
     items = tray.menu(tray.state(status()))
     labels = [it.get("label") for it in items if it["kind"] != "sep"]
-    assert labels == ["Connected · 2 of 3 online", "Sharing", "Find the pointer",
+    assert labels == ["Connected · 2 of 3 online", "Sharing",
                       "Release input", "Devices", "Open Nishro Link", "Hide this icon",
                       "Quit Nishro Link"]
     sharing = next(it for it in items if it.get("action") == "sharing")
@@ -94,7 +102,7 @@ def test_a_changing_round_trip_does_not_redraw_the_menu():
 def test_with_no_service_only_what_can_work_is_offered():
     items = tray.menu(tray.state(None))
     for it in flat(items):
-        if it.get("action") in ("sharing", "find", "release", "add"):
+        if it.get("action") in ("sharing", "release", "add"):
             assert not it["enabled"], it["label"]
     assert next(it for it in items if it.get("action") == "open")["enabled"]
 
@@ -213,9 +221,8 @@ def test_the_clicks_do_what_they_say(monkeypatch):
     assert api.sent == ["/api/disable"] and ui.shown[-1]["sharing"] is False
     t.act("sharing")
     assert api.sent[-1] == "/api/enable"
-    t.act("find")
     t.act("release")
-    assert api.sent[-2:] == ["/api/find", "/api/release"]
+    assert api.sent[-1] == "/api/release"
     t.act("open")
     t.act("add")
     assert spawned == [["nishro-link"], ["nishro-link", "--add"]]
@@ -303,7 +310,7 @@ def test_the_windows_menu_is_built_from_the_same_data():
         assert h and default
         assert ids[default] == "open"
         assert set(a for a in ids.values() if a) == {
-            "sharing", "find", "release", "add", "open", "hide", "quit"}
+            "sharing", "release", "add", "open", "hide", "quit"}
     finally:
         tray_win.u32.DestroyMenu(h)
 
@@ -356,7 +363,7 @@ def test_with_the_service_away_its_controls_do_nothing():
     """The menu may still show them for a moment; a click must not fail."""
     ui = NotesUI()
     t = tray.Tray(lambda: None, ui, ["nishro-link"])
-    for action in ("sharing", "find", "release"):
+    for action in ("sharing", "release"):
         t.act(action)
     assert ui.notes == []
 
@@ -370,7 +377,7 @@ def test_a_control_that_fails_says_so_and_the_tray_goes_on():
     ui = NotesUI()
     t = tray.Tray(lambda: api, ui, ["nishro-link"])
     t.poll_once()
-    t.act("find")
+    t.act("release")
     assert ui.notes == [("Nishro Link", "That didn't work: the service went away")]
     assert not ui.quit_called
 

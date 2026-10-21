@@ -76,7 +76,7 @@ version, below.
 - **A tray icon**: Nishro Link's everyday controls without opening the window -
   in the notification area on Windows, in the top bar on Linux. Its menu:
   what is happening ("Connected · 2 of 2 online"), **Sharing** on and off,
-  **Find the pointer**, **Release input**, **Devices** (each online or
+  **Release input**, **Devices** (each online or
   offline, and Add a device…), Open Nishro Link, Hide this icon and Quit. The icon
   itself shows the state: as it is when connected, grey when sharing is off,
   with an amber dot when not connected. Both installers start it at sign-in;
@@ -85,9 +85,10 @@ version, below.
   they come with the installers; run from source, the window has them.
 - **Notifications** when another device connects or drops out, from the tray.
   Settings → Control → *Notify when a device connects or drops*.
-- **Linux: the dock's right-click menu** offers Find the pointer, Release
+- **Linux: the dock's right-click menu** offers Release
   input, Pause sharing and Resume sharing - the same as the command line's
-  new `--find-pointer`, `--release-input` and `--sharing on|off|toggle`.
+  new `--release-input` and `--sharing on|off|toggle`; and `--find-pointer`,
+  to give finding the pointer a keyboard shortcut.
 - **Quit Nishro Link**, at the foot of the window's navigation and in the
   tray menu: the background service stops - sharing too, here and at the
   sign-in screen - and the tray and the window close. Opening Nishro Link

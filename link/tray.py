@@ -3,7 +3,8 @@
 A small process per person (`nishro-link --tray`), started at login, that
 shows Nishro Link's state as an icon - in the notification area on Windows, in
 the top bar on Linux - and offers what people reach for most: sharing on and
-off, find the pointer, release input, the devices, and the window. Like the
+off, release input, the devices, and the window. Not "find the pointer": to
+click a menu the pointer is already there - shaking the mouse finds it. Like the
 window it is only a client of the background service, over the same local API.
 
 What the tray shows is decided HERE, from /api/status, as plain data - state(),
@@ -172,7 +173,6 @@ def menu(st: dict) -> list:
         {"kind": "sep"},
         {"kind": "check", "label": "Sharing", "action": "sharing",
          "checked": bool(st["sharing"]), "enabled": live},
-        {"kind": "item", "label": "Find the pointer", "action": "find", "enabled": live},
         {"kind": "item", "label": "Release input", "action": "release", "enabled": live},
         {"kind": "sep"},
         {"kind": "sub", "label": "Devices", "items": devices, "enabled": True},
@@ -373,13 +373,11 @@ class Tray:
     def act(self, action) -> None:
         try:
             api = self.api
-            if action in ("sharing", "find", "release") and api is None:
+            if action in ("sharing", "release") and api is None:
                 return
             if action == "sharing":
                 on = not (self.st or {}).get("sharing")
                 api.command("/api/enable" if on else "/api/disable", {})
-            elif action == "find":
-                api.command("/api/find", {})
             elif action == "release":
                 api.command("/api/release", {})
             elif action == "open":
