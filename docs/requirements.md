@@ -44,6 +44,8 @@ What the program needs - the `.deb` brings all of it:
 | systemd | running from boot, at the login and lock screens | (present on all of these) |
 | polkit | granting access from the window, if asked | `pkexec` (recommended) |
 | xrandr | reading the monitor layout | `x11-xserver-utils` (recommended) |
+| PyGObject and AppIndicator | the tray icon | `python3-gi`, `gir1.2-ayatanaappindicator3-0.1` |
+| GStreamer with PipeWire | showing a window from GNOME on another computer | `gir1.2-gstreamer-1.0`, `gstreamer1.0-plugins-base`, `gstreamer1.0-pipewire` |
 
 *Find the pointer* uses GNOME's own *Locate Pointer* ripple on Linux; on other
 desktops it does nothing yet.

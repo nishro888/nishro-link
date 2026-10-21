@@ -726,11 +726,9 @@ bug".
 
 - Offline guessing of the password from a recorded handshake is possible, if
   expensive (about 2⁶⁰ work) → a **PAKE** would remove it.
-- Files don't cross the clipboard → next, as decided: copied files are sent
-  in the background when the pointer arrives, on a connection of their own (a
-  big file must not hold up the pointer), into Downloads → Nishro Link, and
-  that computer's clipboard then holds them, so pasting in a folder works.
-  Up to 2 GB a copy, with progress shown.
+- Files cross the clipboard to and from the hub only: in a group of three or
+  more, two members' copies would have to be passed on by the hub → member to
+  member, with a topology of its own.
 - On Linux, a monitor change needs a restart for the pointer's new size.
 - The tray, the dock menu and the command-line controls find the background
   service, so a from-source install, which has no service, has only the
@@ -738,8 +736,9 @@ bug".
 - The Windows installer is not code-signed; the code is not independently
   audited.
 
-**Next, roughly in order:** files over the clipboard; monitor
-changes on Linux without a restart; *Find the pointer* on KDE; a PAKE; a signed
+**Next, roughly in order:** monitor changes on Linux without a restart;
+capturing a moved window the way GNOME does (Windows.Graphics.Capture,
+docs/moving-windows.md section 10); *Find the pointer* on KDE; a PAKE; a signed
 installer.
 
 ---

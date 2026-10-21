@@ -69,7 +69,9 @@ another, and **whichever mouse you touch takes control** - there is no fixed
 | **Find the pointer** | shake the mouse: every screen darkens but a circle round the pointer, on whichever computer it is |
 | **Tray icon** | sharing on and off, find the pointer, release input and the devices, from the notification area or the top bar; the state in the icon; a notification when a device connects or drops; the same controls in the Linux dock's right-click menu |
 | **Monitors** | several per computer; plugged in or out, noticed within seconds |
-| **Clipboard** | text and images, both ways |
+| **Clipboard** | text, images and files, both ways - copy files or folders on one computer, paste them in a folder on the other |
+| **Move a window** | a program's window shown and used on the other computer while the program stays home; off until switched on |
+| **Bangla from either keyboard** | with Avro Keyboard on one computer, the other computer's keyboard types Bangla too (F12 switches) |
 | **Quick on Wi-Fi** | both computers keep their radios awake while the pointer is across; bursts of movement are sent together |
 | **From boot** | runs as a system service on both systems, so it works before anyone signs in |
 | **A proper program** | light and dark themes, Windows 11-style controls, keyboard shortcuts, a setup wizard and a Debian package with an App Center page |
@@ -138,8 +140,11 @@ by step with pictures.
 
 - **Windows and Linux only.** No macOS.
 - **Local network only** - not across the internet.
-- **Clipboard: text and images**; files don't cross yet.
-- **Moving a window** to the other computer is new and off by default; from a Linux computer it is not finished (the window shows there as well). Not for games or smooth video.
+- **Files over the clipboard** go to and from the hub in a group of three or
+  more, not yet between two other devices; up to 2 GB a copy.
+- **Moving a window** is off by default; from a Linux computer the window shows
+  on both screens (GNOME lets no program hide another's), and GNOME asks which
+  window each time. Not for games or smooth video.
 - **Linux:** after a monitor is plugged in or out, restart Nishro Link on that
   computer for the pointer to use the new size (the arrangement updates on its
   own). *Find the pointer* works on GNOME only, for now.
@@ -147,8 +152,9 @@ by step with pictures.
   machines; groups of three in automated tests only. CI runs the tests on
   Ubuntu 20.04 and Debian 11 with their own Python (3.8, 3.9) and libraries,
   and test-installs the `.deb` on Ubuntu 20.04, 22.04, 24.04 and Debian 11, 12.
-- **Windows:** any account signed in to the computer can use Nishro Link's
-  controls on it ([security](docs/security.md#who-is-trusted)).
+- **Windows:** the account signed in at the screen, and the Administrators,
+  can use Nishro Link's controls; other accounts cannot
+  ([security](docs/security.md#who-is-trusted)).
 - The Windows installer is **not code-signed** yet, and the code has **not been
   independently audited**.
 
@@ -156,8 +162,9 @@ by step with pictures.
 
 Ideas, in no fixed order - not promises:
 
-- files over the clipboard
-- moving a window from a Linux computer, and dragging one across the edge
+- moving a window from a Linux computer (hidden there, as from Windows), and
+  dragging one across the edge
+- files between any two devices of a group, not only to and from the hub
 - monitor changes on Linux picked up without a restart
 - *Find the pointer* on KDE Plasma and other desktops
 - a code-signed Windows installer, and winget

@@ -32,6 +32,13 @@ the clipboard, the arrangement, device management, and the group's password
 when it is handed to a new device or changed (which is also sealed a second
 time under the receiving device's own password).
 
+**Moved windows and copied files** travel on connections of their own, made
+and proved exactly like the link - the same handshake, keys of their own,
+every frame sealed - so a window's pictures, what is typed into it, and the
+files of a copy are protected the same way. A window moves only with the
+switch on at both computers; files cross only when they were copied and the
+pointer has gone to the other computer.
+
 **Forward secrecy.** The X25519 keys are thrown away with each connection.
 Traffic recorded today stays unreadable even if the password is learned later.
 
@@ -99,6 +106,7 @@ restarted; it gives no one anything.
 |---|---|---|
 | An image crossing the clipboard, for the moment it passes between the service and its helper (deleted once read) | `C:\ProgramData\NishroLink\private\clip-in.png`, `clip-out.png` - SYSTEM and Administrators | - (not written to disk) |
 | Settings, including the group's password, in plain text | `C:\ProgramData\NishroLink\private\config.json` - SYSTEM and Administrators | `/var/lib/nishro-link/config.json` - root, mode 600 |
+| Files copied from another computer | the Desktop of the account signed in at the screen, in `Nishro Link Files` | the same, owned by that person |
 | Handle for the window (port and token) | `C:\ProgramData\NishroLink\api.json` - SYSTEM, Administrators and the account signed in at the screen | `/run/nishro-link/api.json` - root and `input`, mode 640 |
 | Log (names, addresses, events - not passwords or what is typed) | `C:\ProgramData\NishroLink\link.log` | `/var/log/nishro-link/link.log` |
 
