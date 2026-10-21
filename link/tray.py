@@ -58,11 +58,15 @@ def state(s) -> dict:
                 "me": bool(d.get("me")), "hub": bool(d.get("hub"))} for d in devs]
     # Typing Bangla for the other keyboard: said in the tooltip, quietly -
     # never as a notification (the maintainer: "i dont want the
-    # notification"), since it comes at every F12.
-    tip = f"Nishro Link - {header}"
+    # notification"), since it comes at every F12. A copy of files under
+    # way says that instead, for as long as it takes.
+    copying = files_now((s.get("files") or {}).get("now"))
+    tooltip = f"Nishro Link - {header}"
     if s.get("bangla_here") and s.get("typing_bangla"):
-        tip += " - typing Bangla (F12 for English)"
-    return {"icon": icon, "header": header, "tooltip": tip,
+        tooltip += " - typing Bangla (F12 for English)"
+    if copying:
+        tooltip = f"Nishro Link - {copy_label(copying)} ({copying['step']}%)"
+    return {"icon": icon, "header": header, "tooltip": tooltip,
             "sharing": bool(s.get("enabled")), "devices": devices,
             "notify": bool(s.get("notify", True)), "reachable": True,
             # Moving windows between computers (docs/moving-windows.md).
@@ -79,7 +83,35 @@ def state(s) -> dict:
             "bangla_here": bool(s.get("bangla_here")),
             "typing_bangla": bool(s.get("typing_bangla")),
             # Why the last window could not be shown, if one could not.
-            "window_trouble": s.get("window_trouble")}
+            "window_trouble": s.get("window_trouble"),
+            # Files over the clipboard: the copy crossing now, how the last
+            # one ended.
+            "files_now": copying,
+            "files_last": (s.get("files") or {}).get("last")}
+
+
+# A copy this big is worth saying has started: on a 2.4 GHz Wi-Fi it takes
+# long enough that someone pasting at once would wonder where it is.
+BIG_COPY = 20 * 1024 * 1024
+
+
+def files_now(now) -> dict:
+    """The copy crossing now, as the tray shows it - its progress only in
+    quarters. Every change to what the tray shows rebuilds its menu, and a
+    menu rebuilt every couple of seconds closes under the person reading it
+    (on Linux)."""
+    if not now:
+        return None
+    total = int(now.get("total") or 0)
+    done = int(now.get("done") or 0)
+    step = (done * 4 // total) * 25 if total else 0
+    return {"way": now.get("way"), "who": now.get("who") or "another device",
+            "total": total, "step": min(step, 75), "since": now.get("since")}
+
+
+def copy_label(c: dict) -> str:
+    return (f"receiving files from {c['who']}" if c["way"] == "in"
+            else f"sending files to {c['who']}")
 
 
 def current_window():
@@ -132,8 +164,11 @@ def menu(st: dict) -> list:
         devices.append({"kind": "sep"})
     devices.append({"kind": "item", "label": "Add a device…", "action": "add",
                     "enabled": live})
+    copying = st.get("files_now")
     return [
         {"kind": "header", "label": st["header"], "action": None, "enabled": False},
+    ] + ([{"kind": "item", "label": copy_label(copying).capitalize() + "…",
+           "action": None, "enabled": False}] if copying else []) + [
         {"kind": "sep"},
         {"kind": "check", "label": "Sharing", "action": "sharing",
          "checked": bool(st["sharing"]), "enabled": live},
@@ -244,6 +279,37 @@ def changes(before: dict, after: dict) -> list:
     return out
 
 
+def file_changes(before: dict, after: dict) -> list:
+    """(title, text) for files that started, arrived or failed to arrive
+    here since the last look. Not behind the setting for devices coming and
+    going: these answer something the person did - a copy - not something
+    that happened to them."""
+    if not (before and after and before["reachable"] and after["reachable"]):
+        return []
+    out = []
+    now, was = after.get("files_now"), before.get("files_now")
+    if (now and now["way"] == "in" and now["total"] >= BIG_COPY
+            and not (was and was["since"] == now["since"] and was["total"] >= BIG_COPY)):
+        out.append(("Copying files", f"{_size(now['total'])} from {now['who']} - "
+                                     f"ready to paste when it is done."))
+    last, seen = after.get("files_last"), before.get("files_last")
+    if last and last.get("way") == "in" and (not seen or seen.get("id") != last.get("id")):
+        who = last.get("who") or "another device"
+        if last.get("ok"):
+            n = last.get("items") or 0
+            out.append(("Files are here",
+                        f"{n} item{'' if n == 1 else 's'} from {who}: paste them in any "
+                        f"folder. They are also in Nishro Link Files, on the Desktop."))
+        else:
+            out.append(("Files did not arrive", f"From {who}: {last.get('why')}"))
+    return out
+
+
+def _size(n: int) -> str:
+    from .files import _size as size
+    return size(n)
+
+
 # --------------------------------------------------------------------- the tray
 class Tray:
     """Keeps a tray `ui` in step with the service, and does what it is asked.
@@ -288,6 +354,9 @@ class Tray:
             st = state(s)
             if self.st is not None and st["notify"]:
                 for title, text in changes(self.st, st):
+                    self.ui.notify(title, text)
+            if self.st is not None:
+                for title, text in file_changes(self.st, st):
                     self.ui.notify(title, text)
             if st != self.st:
                 self.st = st

@@ -984,6 +984,11 @@ class Node:
         # Files over the clipboard: the copies this machine offers, by number;
         # where arrivals go; who is told when a copy has arrived.
         self.file_offers = {}
+        # What is crossing as files now, and how the last copy ended - for
+        # the tray and the window ("files" in the status).
+        self.files_now = None         # {"way", "who", "done", "total", "since"}
+        self.files_last = None        # {"id", "way", "who", "ok", "why", "items", "total"}
+        self._files_seq = 0
         self.files_dest = None        # () -> the "Nishro Link Files" folder
         self.on_files = None          # (top-level paths, from whom)
         # Moving windows between computers (docs/moving-windows.md). Off until
@@ -1258,19 +1263,48 @@ class Node:
         """The hub's side of a files connection: send a copy it offers, or
         receive one a member sends."""
         kind, seq = want.get("want"), want.get("seq")
+        rec = None
         try:
             if kind == "pull":
                 offer = self.file_offers.get(seq)
                 if offer is None:
                     ch.send({"t": "ferr", "msg": "that copy is no longer offered"})
                     return
-                files.send_over(ch, offer, seq, stopped=lambda: self._stop)
+                rec, progress = self._files_track("out", who)
+                files.send_over(ch, offer, seq, progress, stopped=lambda: self._stop)
+                self._files_done(rec, True, items=len(offer.items))
                 self._log(f"files: sent {offer.files} file(s), "
                           f"{files._size(offer.total)}, to {who}")
             elif kind == "push":
-                self._files_arrived(files.receive_over(ch, self._files_folder()), who)
-        except files.FilesError as e:
+                rec, progress = self._files_track("in", who)
+                tops = files.receive_over(ch, self._files_folder(), progress)
+                self._files_done(rec, True, items=len(tops))
+                self._files_arrived(tops, who)
+        except (files.FilesError, OSError) as e:
+            if rec is not None:
+                self._files_done(rec, False, why=str(e))
             self._log(f"files: {who}: {e}")
+
+    def _files_track(self, way: str, who: str):
+        """One copy crossing, as the status shows it: its record, and the
+        progress callback that keeps it current."""
+        rec = {"way": way, "who": who, "done": 0, "total": 0, "since": time.time()}
+        self.files_now = rec
+
+        def progress(done, total):
+            rec["done"], rec["total"] = int(done), int(total)
+        return rec, progress
+
+    def _files_done(self, rec: dict, ok: bool, why: str = None, items: int = 0) -> None:
+        if self.files_now is rec:
+            self.files_now = None
+        self._files_seq += 1
+        self.files_last = {"id": self._files_seq, "way": rec["way"], "who": rec["who"],
+                           "ok": bool(ok), "why": why, "items": int(items),
+                           "total": rec["total"]}
+        if rec["way"] == "in":
+            self._event("files_in" if ok else "files_failed", name=rec["who"],
+                        items=int(items), total=rec["total"], why=why)
 
     def _files_arrived(self, tops, who: str) -> None:
         self._log(f"files: {len(tops)} item(s) from {who} are in {files.FOLDER}")
@@ -1384,10 +1418,20 @@ class Node:
     def files_pull(self, seq: int, progress=None) -> list:
         """A member takes the hub's copy `seq`; the top-level paths it saved."""
         ch, hub = self._files_channel("pull", seq)
+        rec, track = self._files_track("in", hub)
+
+        def both(done, total):
+            track(done, total)
+            if progress:
+                progress(done, total)
         try:
-            tops = files.receive_over(ch, self._files_folder(), progress)
+            tops = files.receive_over(ch, self._files_folder(), both)
+        except (files.FilesError, OSError) as e:
+            self._files_done(rec, False, why=str(e))
+            raise
         finally:
             ch.close(flush=1.0)
+        self._files_done(rec, True, items=len(tops))
         self._files_arrived(tops, hub)
         return tops
 
@@ -1397,10 +1441,20 @@ class Node:
         if offer is None:
             raise files.FilesError("that copy is no longer offered")
         ch, hub = self._files_channel("push", seq)
+        rec, track = self._files_track("out", hub)
+
+        def both(done, total):
+            track(done, total)
+            if progress:
+                progress(done, total)
         try:
-            files.send_over(ch, offer, seq, progress, stopped=lambda: self._stop)
+            files.send_over(ch, offer, seq, both, stopped=lambda: self._stop)
+        except (files.FilesError, OSError) as e:
+            self._files_done(rec, False, why=str(e))
+            raise
         finally:
             ch.close(flush=1.0)
+        self._files_done(rec, True, items=len(offer.items))
         self._log(f"files: sent {offer.files} file(s), {files._size(offer.total)}, to {hub}")
 
     def _files_push_quietly(self, seq) -> None:

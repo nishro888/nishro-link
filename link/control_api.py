@@ -25,7 +25,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import access, autostart, config, pairing, runtime
+from . import access, autostart, config, files, pairing, runtime
 
 MAX_BODY = 64 * 1024     # every real command is a few hundred bytes
 
@@ -273,6 +273,10 @@ class ControlAPI:
             # Why the last window could not be shown, if one could not, so
             # the tray can say that rather than claiming it went.
             "window_trouble": self.node.window_trouble,
+            # Files over the clipboard: what is crossing now, how the last
+            # copy ended (the tray says when files arrive or fail).
+            "files": {"now": dict(self.node.files_now) if self.node.files_now else None,
+                      "last": self.node.files_last},
             "windows_away": [
                 {"which": key, "device": s.get("who"), "ours": bool(s.get("mine")),
                  "title": s.get("title") or ""}
@@ -798,6 +802,13 @@ class ControlAPI:
             text, tone = f"Lost {name} - reconnecting", "warn"
         elif kind == "went_offline":
             text = f"{name} disconnected"
+        elif kind == "files_in":
+            n = info.get("items") or 0
+            text = (f"Files from {name}: {n} item{'' if n == 1 else 's'}, "
+                    f"{files._size(info.get('total') or 0)}")
+            tone = "ok"
+        elif kind == "files_failed":
+            text, tone = f"Files from {name} did not arrive: {info.get('why')}", "warn"
         elif kind == "renamed":
             text = f"{info.get('old')} is now {name}"
         elif kind == "renamed_by_hub":
