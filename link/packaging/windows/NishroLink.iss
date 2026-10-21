@@ -61,6 +61,10 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 ; The program is a folder: NishroLink.exe and the files it runs from.
 Source: "..\..\..\dist\NishroLink\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Who wrote what is inside, and under which licence (MPL 1.1 for Avro Phonetic).
+Source: "..\..\..\LICENSE"; DestDir: "{app}\licenses"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\..\..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Nishro Link"; Filename: "{app}\NishroLink.exe"; Comment: "One mouse and keyboard across your computers"

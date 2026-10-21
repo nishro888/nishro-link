@@ -92,3 +92,17 @@ def test_the_vector_icon_is_well_formed():
     import xml.etree.ElementTree as ET
     root = ET.parse(ROOT / "link" / "packaging" / "deb" / "nishro-link.svg").getroot()
     assert root.tag.endswith("svg") and root.get("viewBox") == "0 0 256 256"
+
+
+def test_the_licences_are_installed_with_the_program():
+    """Avro Phonetic is MPL 1.1: whoever has the program is told so, and
+    where its source is. The setup copies the notices and every licence
+    text into the program's folder - and each named file exists."""
+    iss = (ROOT / "link" / "packaging" / "windows" / "NishroLink.iss").read_text(
+        encoding="utf-8")
+    for line in (r'Source: "..\..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\licenses"',
+                 r'Source: "..\..\..\licenses\*"; DestDir: "{app}\licenses"',
+                 r'Source: "..\..\..\LICENSE"; DestDir: "{app}\licenses"'):
+        assert line in iss, line
+    assert "MPL-1.1" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert (ROOT / "licenses" / "MPL-1.1.txt").is_file()

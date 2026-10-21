@@ -13,6 +13,17 @@ Copyright 2016 Electronic Frontier Foundation (Joseph Bonneau).
 [Creative Commons Attribution 3.0 United States](https://creativecommons.org/licenses/by/3.0/us/).
 <https://www.eff.org/dice>
 
+## Avro Phonetic
+`link/avro_phonetic.py` - Bangla typed from the other computer's keyboard, by
+Avro's own rules - and its test cases, `link/tests/avro_phonetic_cases.py`.
+A Python port of [jsAvroPhonetic](https://github.com/torifat/jsAvroPhonetic)'s
+`avro-lib.js`. Copyright (C) OmicronLab; Initial Developer Rifat Nabi.
+**Mozilla Public License 1.1** - see [licenses/MPL-1.1.txt](licenses/MPL-1.1.txt).
+A file-level licence: those two files keep it, with their notices and a note
+of what was changed, and the rest of Nishro Link is unaffected
+([licenses/README.md](licenses/README.md)). Their source, as built into the
+programs, is in this repository.
+
 ## Libraries used at run time
 Not included in the source; installed with the program or by the system.
 
@@ -21,6 +32,8 @@ Not included in the source; installed with the program or by the system.
 | [cryptography](https://github.com/pyca/cryptography) | the link's encryption | Apache 2.0 or BSD |
 | [python-evdev](https://github.com/gvalkov/python-evdev) (Linux) | reading and making input | BSD 3-Clause |
 | Python and Tcl/Tk | the program and its window | PSF / Tcl license |
+| [PyGObject](https://pygobject.gnome.org/) (Linux) | the tray, and talking to GNOME's portal | LGPL 2.1 or later |
+| [GStreamer](https://gstreamer.freedesktop.org/) (Linux) | a window's pictures, from GNOME | LGPL 2.1 or later |
 
 The Windows program is built with [PyInstaller](https://pyinstaller.org/)
 (GPL 2.0 with an exception that permits distributing the built program under
