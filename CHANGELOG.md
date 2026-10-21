@@ -82,7 +82,8 @@ Works with every 1.x.
   holds them. Up to 2 GB a copy; a newer copy on either computer takes
   their place. In a group of three or more, files go to and from the hub;
   between two other devices, not yet. An older 1.x neither offers nor
-  fetches them.
+  fetches them. The tray says when files have arrived, or why not, and how far a
+  big copy has got.
 
 ### Fixed
 - **A moved browser no longer freezes when a window here covers it.** Chrome,

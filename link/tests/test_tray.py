@@ -942,3 +942,72 @@ def test_the_tray_waits_as_long_as_gnomes_dialog_may_take(monkeypatch):
     t._move_a_window("aio")
     assert time.monotonic() - started >= 0.55, "it gave up as for any window"
     assert any("could not" in text for _title, text in ui.said), ui.said
+
+
+# ---------------------------------------------------- files over the clipboard
+MB = 1024 * 1024
+
+
+def copying(done, total, way="in", who="aio", since=1.0):
+    return {"files": {"now": {"way": way, "who": who, "done": done, "total": total,
+                              "since": since}, "last": None}}
+
+
+def arrived(id_, ok=True, why=None, way="in", items=3):
+    return {"files": {"now": None, "last": {"id": id_, "way": way, "who": "aio",
+                                            "ok": ok, "why": why, "items": items,
+                                            "total": 5 * MB}}}
+
+
+def test_a_copy_shows_in_the_menu_and_its_progress_in_quarters():
+    st = tray.state(status(**copying(10 * MB, 40 * MB)))
+    assert st["tooltip"] == "Nishro Link - receiving files from aio (25%)"
+    assert any(i["label"] == "Receiving files from aio…" for i in tray.menu(st))
+    # within a quarter, nothing changes - so the menu is not rebuilt
+    assert tray.state(status(**copying(11 * MB, 40 * MB))) == st
+    assert tray.state(status(**copying(39 * MB, 40 * MB)))["tooltip"].endswith("(75%)")
+
+
+def test_a_big_copy_says_it_has_started_once_a_small_one_not_at_all():
+    api = FakeAPI(status())
+    t, ui = make(api)
+    t.poll_once()
+    api.s = status(**copying(0, 0))                 # the list not read yet
+    t.poll_once()
+    api.s = status(**copying(1 * MB, 300 * MB))
+    t.poll_once()
+    api.s = status(**copying(200 * MB, 300 * MB))
+    t.poll_once()
+    assert ui.notes == ["Copying files"]
+    api.s = status(**copying(1, 5 * MB, since=2.0))
+    t.poll_once()
+    assert ui.notes == ["Copying files"], "a small copy is not announced at its start"
+
+
+def test_files_that_arrive_or_fail_are_said_once_even_with_notifications_off():
+    api = FakeAPI(dict(status(), notify=False))
+    t, ui = make(api)
+    t.poll_once()
+    api.s = dict(status(**arrived(1)), notify=False)
+    t.poll_once()
+    t.poll_once()
+    api.s = dict(status(**arrived(2, ok=False, why="the connection dropped")), notify=False)
+    t.poll_once()
+    assert ui.notes == ["Files are here", "Files did not arrive"]
+
+
+def test_files_sent_from_here_are_not_announced_here():
+    api = FakeAPI(status())
+    t, ui = make(api)
+    t.poll_once()
+    api.s = status(**arrived(1, way="out"))
+    t.poll_once()
+    assert ui.notes == []
+
+
+def test_a_copy_that_ended_before_the_tray_looked_is_not_announced():
+    api = FakeAPI(status(**arrived(7)))
+    t, ui = make(api)
+    t.poll_once()
+    t.poll_once()
+    assert ui.notes == []

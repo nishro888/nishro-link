@@ -441,6 +441,9 @@ computer, and paste in any folder there. They come over in the background
 when the pointer arrives, and land first in **Desktop → Nishro Link Files**;
 a paste copies them on from there. Up to 2 GB a copy. In a group of three or
 more, files go to and from the hub, not yet between two other devices.
+The tray icon says when files have arrived, or why they did not; a copy of
+20 MB or more also says when it starts, and the icon's tooltip shows how far
+it has got.
 
 **At the lock and sign-in screens.** Because Nishro Link runs as a service from
 boot, you can use another computer's mouse and keyboard to sign in.

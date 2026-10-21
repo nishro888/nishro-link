@@ -228,3 +228,27 @@ def test_files_that_arrive_are_not_sent_back(pair, src, tmp_path):
     assert pair.aio_board.text == (clip.FILES, [str(src / "letter.docx")]), \
         "the hub sent the file it had just received back to the member"
     assert not (tmp_path / "aio").exists()
+
+
+# ------------------------------------------------------- progress, and the end
+def test_a_copy_being_received_shows_its_progress_and_then_how_it_ended(pair, src):
+    pair.hub.file_offers[1] = Offer([src / "Album", src / "letter.docx"])
+    seen, said = [], []
+    pair.aio.on_event = lambda kind, info: said.append((kind, info))
+    pair.aio.files_pull(1, progress=lambda done, total: seen.append(dict(pair.aio.files_now)))
+    assert seen and all(s["way"] == "in" and s["who"] == "laptop" for s in seen)
+    assert seen[-1]["done"] == seen[-1]["total"] > 0
+    assert pair.aio.files_now is None
+    last = pair.aio.files_last
+    assert (last["ok"], last["way"], last["who"], last["items"]) == (True, "in", "laptop", 2)
+    assert [k for k, _ in said] == ["files_in"] and said[0][1]["items"] == 2
+    pair.wait(lambda: pair.hub.files_last, what="the hub to note the copy it sent")
+    assert (pair.hub.files_last["ok"], pair.hub.files_last["way"]) == (True, "out")
+
+
+def test_a_copy_that_fails_is_kept_with_the_reason(pair):
+    with pytest.raises(FilesError, match="no longer offered"):
+        pair.aio.files_pull(99)
+    last = pair.aio.files_last
+    assert last["ok"] is False and "no longer offered" in last["why"]
+    assert pair.aio.files_now is None
