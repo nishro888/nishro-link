@@ -768,13 +768,13 @@ re-litigated.
 
 Package `nishro-link_1.2.0-dev_all.deb`, sha256 `8022c788e05e5166` -
 checked on arrival before installing. Installed with
-`pkexec apt-get install -y --allow-downgrades`, Roni typing the password.
+`pkexec apt-get install -y --allow-downgrades`, the maintainer typing the password.
 Exit 0, clean unpack and setup, all three dpkg triggers normal. Afterwards:
 service active (restarted by the install), tray back by itself (new pid
-80284), connected to the laptop (`192.168.0.191:33586 <-> ...:8770`),
+80284), connected to the laptop (port 33586 at the AIO's end, 8770 at the laptop's),
 journalctl clean - a tidy stop, a start, and a reconnection within the same
 second. No window had been shown yet, so the frame's `--window-home-side`
-and the drag-home log line could not be checked there; that waits on Roni.
+and the drag-home log line could not be checked there; that waits on the maintainer.
 
 **A trap this exposed:** the AIO already had a `1.2.0~dev` installed from
 the previous session, and the new package has the SAME version string with
