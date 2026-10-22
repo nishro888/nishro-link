@@ -215,3 +215,49 @@ def test_the_pieces_fit_on_the_link():
     piece = len(base64.b64encode(b"x" * files.CHUNK))
     sealed = (piece + 200) * 4 // 3 + 100
     assert sealed < protocol.MAX_LINE
+
+
+# ------------------------------------------- what is left out is said
+def _unreadable(monkeypatch, folder):
+    """A folder this process may not list - as a folder mounted from
+    elsewhere is to a service running as root."""
+    real = Path.iterdir
+
+    def iterdir(self):
+        if self == folder:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+
+
+def test_a_folder_that_cannot_be_read_is_sent_empty_and_named(src, monkeypatch):
+    _unreadable(monkeypatch, src / "Photos" / "2026")
+    offer = Offer([src / "Photos"])
+    assert [i["p"] for i in offer.items] == ["Photos", "Photos/2026", "Photos/notes.txt"]
+    assert offer.left_out == [("Photos/2026/", "could not be read")]
+    assert offer.skipped == 1
+
+
+def test_the_link_left_out_is_named_too(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    (d / "real.txt").write_text("in")
+    try:
+        os.symlink(tmp_path / "d" / "real.txt", d / "link")
+    except OSError:
+        pytest.skip("making a link needs a privilege this account lacks")
+    assert Offer([d]).left_out == [("d/link", "a link")]
+
+
+def test_what_was_left_out_travels_with_the_list_and_is_heard(src, dest, monkeypatch):
+    _unreadable(monkeypatch, src / "Photos" / "2026")
+    m = Offer([src / "Photos"]).manifest()
+    assert m["left_n"] == 1 and m["left"] == [{"p": "Photos/2026/", "why": "could not be read"}]
+    r = Receive(dest, m)
+    assert (r.left_n, r.left_out) == (1, [("Photos/2026/", "could not be read")])
+
+
+def test_a_list_from_an_older_1x_says_nothing_was_left_out(src, dest):
+    m = Offer([src / "report.pdf"]).manifest()
+    del m["left_n"], m["left"]
+    assert (Receive(dest, m).left_n, Receive(dest, m).left_out) == (0, [])

@@ -4,6 +4,7 @@ alongside it and never instead of it."""
 import os
 import sys
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -252,3 +253,21 @@ def test_a_copy_that_fails_is_kept_with_the_reason(pair):
     last = pair.aio.files_last
     assert last["ok"] is False and "no longer offered" in last["why"]
     assert pair.aio.files_now is None
+
+
+def test_a_copy_that_left_something_out_says_so_where_it_arrives(pair, src, monkeypatch):
+    real = Path.iterdir
+
+    def iterdir(self):
+        if self == src / "Album" / "inner":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+    said = []
+    pair.aio.on_event = lambda kind, info: said.append((kind, info))
+    pair.hub.file_offers[1] = Offer([src / "Album"])
+    pair.aio.files_pull(1)
+    last = pair.aio.files_last
+    assert last["ok"] and last["left_n"] == 1 and last["left"] == ["Album/inner/"]
+    assert said[-1][0] == "files_in" and said[-1][1]["left_n"] == 1
+    assert any("could not come" in line for line in pair.logs["aio"]), pair.logs["aio"][-5:]

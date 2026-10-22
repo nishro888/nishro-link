@@ -297,9 +297,18 @@ def file_changes(before: dict, after: dict) -> list:
         who = last.get("who") or "another device"
         if last.get("ok"):
             n = last.get("items") or 0
-            out.append(("Files are here",
-                        f"{n} item{'' if n == 1 else 's'} from {who}: paste them in any "
-                        f"folder. They are also in Nishro Link Files, on the Desktop."))
+            text = (f"{n} item{'' if n == 1 else 's'} from {who}: paste them in any "
+                    f"folder. They are also in Nishro Link Files, on the Desktop.")
+            left_n = last.get("left_n") or 0
+            if left_n:
+                names = ", ".join((last.get("left") or [])[:3])
+                text = (f"{n} item{'' if n == 1 else 's'} from {who} - but {left_n} "
+                        f"could not come: {names}{', ...' if left_n > 3 else ''}. "
+                        f"Links, and folders {who}'s Nishro Link may not read, are "
+                        f"left out.")
+                out.append(("Files are here, not all of them", text))
+            else:
+                out.append(("Files are here", text))
         else:
             out.append(("Files did not arrive", f"From {who}: {last.get('why')}"))
     return out

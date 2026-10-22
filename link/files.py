@@ -25,7 +25,8 @@ import sys
 import time
 from pathlib import Path
 
-FOLDER = "Nishro Link Files"        # under the Desktop, on every computer
+FOLDER = "Nishro Link Files"
+LEFT_SHOWN = 20                      # names of what was left out, carried and shown        # under the Desktop, on every computer
 MAX_TOTAL = 2 * 1024 ** 3           # bytes in one copy
 MAX_ENTRIES = 20000                 # files and folders in one copy
 CHUNK = 48 * 1024                   # one piece; sealed and base64'd twice it stays
@@ -91,17 +92,22 @@ class Offer:
 
     `items` is the manifest the other side receives - relative paths with "/",
     sizes, and which are folders - in an order where a folder comes before
-    what is in it. Symbolic links and special files are left out."""
+    what is in it. Symbolic links and special files are left out, and so is
+    a folder that cannot be read - each one named in `left_out`, with why,
+    so it is said rather than silently missing."""
 
     def __init__(self, paths, max_total: int = MAX_TOTAL, max_entries: int = MAX_ENTRIES):
         self.items = []               # {"p": rel, "s": size, "d": is_dir}
         self._src = []                # the real path of each item
-        self.skipped = 0
+        self.left_out = []            # (relative path, why), in the order met
         tops = set()
         for raw in paths:
             src = Path(raw)
-            if src.is_symlink() or not src.exists():
-                self.skipped += 1
+            if src.is_symlink():
+                self.left_out.append((src.name, "a link"))
+                continue
+            if not src.exists():
+                self.left_out.append((src.name, "gone"))
                 continue
             top = src.name or src.anchor.strip("\\/:") or "_"
             name, n = top, 2
@@ -120,25 +126,35 @@ class Offer:
         if len(self.items) >= max_entries:
             raise FilesError(f"more than {max_entries} files and folders in one copy")
         if src.is_symlink():
-            self.skipped += 1
+            self.left_out.append((rel, "a link"))
         elif src.is_dir():
             self.items.append({"p": rel, "s": 0, "d": True})
             self._src.append(src)
             try:
                 children = sorted(src.iterdir(), key=lambda c: c.name.lower())
             except OSError:
+                # The folder is sent, empty - and said: a folder mounted from
+                # elsewhere, say, which the service (root) may not read.
                 children = []
-                self.skipped += 1
+                self.left_out.append((rel + "/", "could not be read"))
             for child in children:
                 self._add(child, rel + "/" + child.name, max_entries)
         elif src.is_file():
             self.items.append({"p": rel, "s": src.stat().st_size, "d": False})
             self._src.append(src)
         else:
-            self.skipped += 1         # a device, a pipe, a socket
+            self.left_out.append((rel, "not a file or a folder"))   # a device, a pipe
+
+    @property
+    def skipped(self) -> int:
+        return len(self.left_out)
 
     def manifest(self) -> dict:
-        return {"items": self.items, "total": self.total, "files": self.files}
+        # What was left out travels too, so the computer that receives says
+        # it. An older 1.x ignores the two keys.
+        return {"items": self.items, "total": self.total, "files": self.files,
+                "left_n": len(self.left_out),
+                "left": [{"p": p, "why": w} for p, w in self.left_out[:LEFT_SHOWN]]}
 
     def pieces(self, chunk: int = None):
         """Everything to send after the manifest, in order:
@@ -172,6 +188,12 @@ class Receive:
         self.dest = Path(dest)
         items = manifest.get("items") or []
         total = int(manifest.get("total") or 0)
+        # What the other side could not send - only to be said, never used
+        # as a name here.
+        self.left_n = max(int(manifest.get("left_n") or 0), 0)
+        self.left_out = [(str(x.get("p") or "")[:200], str(x.get("why") or "")[:80])
+                         for x in (manifest.get("left") or [])[:LEFT_SHOWN]
+                         if isinstance(x, dict)]
         if total > max_total or sum(int(i.get("s") or 0) for i in items) > max_total:
             raise FilesError(f"{_size(total)} is more than one copy can carry")
         if len(items) > max_entries:
@@ -282,16 +304,19 @@ def send_over(ch, offer: Offer, seq: int, progress=None, stopped=lambda: False) 
         raise FilesError((reply or {}).get("msg") or "the other side did not confirm the copy")
 
 
-def receive_over(ch, dest, progress=None) -> list:
+def receive_over(ch, dest, progress=None, told=None) -> list:
     """Receive one copy from `ch` into `dest`; the paths of its top-level items.
     Anything wrong - a bad name, a damaged file, a dropped connection - leaves
-    nothing half-written and is said back to the sender."""
+    nothing half-written and is said back to the sender. `told`, a dict if
+    given, learns what the other side left out ("left_n", "left_out")."""
     first = ch.recv()
     if not first or first.get("t") != "fman":
         raise FilesError((first or {}).get("msg") or "the other side sent no list of files")
     receive = None
     try:
         receive = Receive(dest, first)
+        if told is not None:
+            told["left_n"], told["left_out"] = receive.left_n, receive.left_out
         while True:
             msg = ch.recv()
             if msg is None:

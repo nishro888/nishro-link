@@ -1018,3 +1018,14 @@ def test_a_copy_that_ended_before_the_tray_looked_is_not_announced():
     t.poll_once()
     t.poll_once()
     assert ui.notes == []
+
+
+def test_files_that_came_without_all_of_them_say_what_is_missing():
+    api = FakeAPI(status())
+    t, ui = make(api)
+    t.poll_once()
+    s = arrived(3)
+    s["files"]["last"].update(left_n=2, left=["nishro room/", "notes/link"])
+    api.s = status(**s)
+    t.poll_once()
+    assert ui.notes == ["Files are here, not all of them"]

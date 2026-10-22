@@ -1277,8 +1277,9 @@ class Node:
                           f"{files._size(offer.total)}, to {who}")
             elif kind == "push":
                 rec, progress = self._files_track("in", who)
-                tops = files.receive_over(ch, self._files_folder(), progress)
-                self._files_done(rec, True, items=len(tops))
+                told = {}
+                tops = files.receive_over(ch, self._files_folder(), progress, told)
+                self._files_done(rec, True, items=len(tops), told=told)
                 self._files_arrived(tops, who)
         except (files.FilesError, OSError) as e:
             if rec is not None:
@@ -1295,16 +1296,23 @@ class Node:
             rec["done"], rec["total"] = int(done), int(total)
         return rec, progress
 
-    def _files_done(self, rec: dict, ok: bool, why: str = None, items: int = 0) -> None:
+    def _files_done(self, rec: dict, ok: bool, why: str = None, items: int = 0,
+                    told: dict = None) -> None:
         if self.files_now is rec:
             self.files_now = None
+        told = told or {}
+        left_n = int(told.get("left_n") or 0)
+        left = [p for p, _why in told.get("left_out") or []]
         self._files_seq += 1
         self.files_last = {"id": self._files_seq, "way": rec["way"], "who": rec["who"],
                            "ok": bool(ok), "why": why, "items": int(items),
-                           "total": rec["total"]}
+                           "total": rec["total"], "left_n": left_n, "left": left}
+        if left_n:
+            self._log(f"files: {left_n} item(s) {rec['who']} copied could not come: "
+                      + ", ".join(f"{p} ({w})" for p, w in told.get("left_out") or []))
         if rec["way"] == "in":
             self._event("files_in" if ok else "files_failed", name=rec["who"],
-                        items=int(items), total=rec["total"], why=why)
+                        items=int(items), total=rec["total"], why=why, left_n=left_n)
 
     def _files_arrived(self, tops, who: str) -> None:
         self._log(f"files: {len(tops)} item(s) from {who} are in {files.FOLDER}")
@@ -1339,6 +1347,11 @@ class Node:
 
     def _clip_offer_files(self, seq: int, paths) -> int:
         offer = files.Offer(paths)    # FilesError if it is more than one copy carries
+        if offer.left_out:
+            shown = ", ".join(f"{p} ({why})" for p, why in offer.left_out[:5])
+            more = len(offer.left_out) - 5
+            self._log(f"files: {len(offer.left_out)} item(s) copied here are left out of "
+                      f"the copy: {shown}" + (f" and {more} more" if more > 0 else ""))
         if not offer.items:
             raise files.FilesError("nothing there can be copied (links and devices are not)")
         self.file_offers[seq] = offer
@@ -1424,14 +1437,15 @@ class Node:
             track(done, total)
             if progress:
                 progress(done, total)
+        told = {}
         try:
-            tops = files.receive_over(ch, self._files_folder(), both)
+            tops = files.receive_over(ch, self._files_folder(), both, told)
         except (files.FilesError, OSError) as e:
             self._files_done(rec, False, why=str(e))
             raise
         finally:
             ch.close(flush=1.0)
-        self._files_done(rec, True, items=len(tops))
+        self._files_done(rec, True, items=len(tops), told=told)
         self._files_arrived(tops, hub)
         return tops
 
