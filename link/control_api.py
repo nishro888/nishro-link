@@ -807,6 +807,9 @@ class ControlAPI:
             text = (f"Files from {name}: {n} item{'' if n == 1 else 's'}, "
                     f"{files._size(info.get('total') or 0)}")
             tone = "ok"
+            if info.get("left_n"):
+                text += f" - {info['left_n']} could not come (see the log on {name})"
+                tone = "warn"
         elif kind == "files_failed":
             text, tone = f"Files from {name} did not arrive: {info.get('why')}", "warn"
         elif kind == "renamed":
