@@ -204,7 +204,7 @@ Fedora, Arch and others install from source, for your own user. See
 5. **Control.** Which computer is in control right now: *You* when it is this
    one, and which screen the pointer is on.
 6. **Find the pointer** and **Release input** ([§11](#11-finding-the-pointer),
-   [§12](#12-getting-your-computer-back)).
+   [§13](#13-getting-your-computer-back)).
 7. **Status.** Sharing, connection, encryption and control, each with a
    coloured dot. Hover over **ⓘ** for more.
 8. **At a glance:** devices online; the **round trip** (how long a message takes
@@ -314,7 +314,7 @@ The window says what went wrong and what to do. For example:
 | ***name* has its own group** | It is the hub of other devices. Add this computer to *its* group instead: the window offers **Join its group**. |
 | **Sharing is off on *name*** | Turn sharing on there, then **Try again**. |
 | **Version mismatch** | Install the same major version on both. |
-| **Name already in use** | Rename one of the two computers ([§13](#13-managing-devices)). |
+| **Name already in use** | Rename one of the two computers ([§14](#14-managing-devices)). |
 
 ### Joining a group instead
 
@@ -423,7 +423,7 @@ line, and it appears on the next computer.
 
 **Taking control.** Just move the other computer's mouse. With **Settings →
 What takes control → A click** it takes a click instead; useful if a mouse gets
-bumped ([§14](#14-settings)).
+bumped ([§15](#15-settings)).
 
 **Typing.** Keys go to the computer whose screen the pointer is on. Letters
 follow that computer's keyboard layout, as if the keyboard were plugged into it.
@@ -470,7 +470,7 @@ controls.)
    off, waiting for the other devices, or setup needed.
 2. **Sharing.** Untick to pause sharing, tick to carry on: the same as the
    switch on Home ([§9](#9-everyday-use)).
-3. **Release input** ([§12](#12-getting-your-computer-back)).
+3. **Release input** ([§13](#13-getting-your-computer-back)).
 4. **Devices:** every device in the group, and whether it is online
    (● online, ○ offline). **Add a device…** opens the window at adding one
    ([§6](#6-connecting-your-computers)).
@@ -491,7 +491,7 @@ controls.)
 
 **Notifications.** When a device connects or drops out, a notification says
 so. Turn them off with **Settings → Notify when a device connects or drops**
-([§14](#14-settings)).
+([§15](#15-settings)).
 
 **On Windows**, click the icon to open the window, and right-click it for the
 menu. To keep it in view, drag it from under the **^** arrow on to the taskbar.
@@ -507,7 +507,6 @@ Right-click **Nishro Link** in the dock or the app grid:
 
 | Choice | Does |
 |---|---|
-| **Find the pointer** | Shows where the pointer is, on whichever computer it is. |
 | **Release input** | Gives every computer back its own mouse and keyboard. |
 | **Pause sharing** / **Resume sharing** | Turns sharing off or on. |
 
@@ -721,7 +720,7 @@ it and type the group's new password.
    - **What takes control:** **Moving the mouse** (a small deliberate movement)
      or **A click**.
    - **Can control other devices** / **Can be controlled:** this computer's
-     rights ([§13](#details)).
+     rights ([§14](#details)).
    - **Shake the mouse to find the pointer** ([§11](#11-finding-the-pointer)).
    - **Notify when a device connects or drops:** the tray icon's
      notifications ([§10](#10-the-tray-icon-and-the-dock)).
@@ -774,7 +773,7 @@ or what you type.
 
 - **Get started:** the four steps, and a reminder that both Ctrl keys give you
   your mouse back.
-- **Keyboard shortcuts** ([§17](#17-keyboard-shortcuts)).
+- **Keyboard shortcuts** ([§18](#18-keyboard-shortcuts)).
 - **Support:** the documentation, reporting a problem, downloads, and the log
   folder.
 
