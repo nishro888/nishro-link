@@ -39,7 +39,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 | **Polkit rule** | lets the person at the desktop, if in the `input` group, stop and start the service - **Quit**, and opening it again - without a password (polkit 0.106 and later; older ones ask) |
 | **Settings** | `/var/lib/nishro-link/config.json`, readable by root only (it holds the group's password). The first install copies your own settings from `~/.config/nishro-link/` if you had run it before. |
 | **Log** | `/var/log/nishro-link/link.log` |
-| **App menu** | *Nishro Link*, with its icon and an App Center page; right-click it in the dock for *Find the pointer*, *Release input* and *Pause* / *Resume sharing* |
+| **App menu** | *Nishro Link*, with its icon and an App Center page; right-click it in the dock for *Release input* and *Pause* / *Resume sharing* |
 | **Tray icon** | in the top bar, started at every login (`/etc/xdg/autostart/nishro-link-tray.desktop`). Ubuntu shows it as it comes; plain GNOME needs the AppIndicator extension (`gnome-shell-extension-appindicator`). |
 
 It needs, and `apt` installs: `python3` (3.8 or later), `python3-tk`,
