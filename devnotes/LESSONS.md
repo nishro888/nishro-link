@@ -95,6 +95,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **A test that needs the focus fails while the maintainer works in
+  another program.** A menu closes itself once the program has lost the
+  focus; run in the morning, with the laptop in use, one menu test failed
+  one run in three - in the night, never. Windows may not give a new
+  window the focus while someone types elsewhere. **Works:** the tests
+  switch that closing off and test it on its own, driving `focus_get`.
 - **Live window tests timed out on CI after the UI tests had run** - the
   window never came within 60 s, in a different test each time. Not the
   network: the UI tests leave hundreds of Tk variables and images in
