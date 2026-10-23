@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-10-21
+**Last updated:** 2026-10-23
 
 ## Versions
 
@@ -55,11 +55,19 @@
 4. **Release** (RELEASING.md): `__stage__` empty, CHANGELOG `[1.2.0]` dated,
    the metainfo `<release>`, the file names in the docs; tag `v1.2.0-rc1`,
    install the published files on both, section 3 in full; then `v1.2.0`.
-5. **Only after 1.2.0 is out:** capturing like GNOME does
-   (Windows.Graphics.Capture, moving-windows.md section 10), sending a
-   window on to a third device, the GNOME extension, drag and drop across
-   the edge, monitor changes on Linux without a restart, *Find the pointer*
-   on KDE, a PAKE.
+5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
+   - **The keyboard sign** - done, on the local branch `feat/keyboard-sign`
+     (TESTLOG 2026-10-23); still to see on the AIO.
+   - **Windows.Graphics.Capture** - built and measured on
+     `feat/window-capture`, left off: Windows will not capture a window
+     hidden the way a moved one is (moving-windows.md section 10, "Tried").
+     The maintainer chooses.
+   - **Drag and drop across the edge** - what it would take, on
+     `feat/drag-and-drop` (docs/drag-and-drop.md); an experiment on the AIO
+     first.
+   - Then: sending a window on to a third device, the GNOME extension,
+     monitor changes on Linux without a restart, *Find the pointer* on KDE,
+     a PAKE.
 
 ## Test notes
 
@@ -69,7 +77,11 @@
   is fixed too.
 - **`test_inject_win`'s exact-pointer test** fails while Nishro Link itself
   runs on the same laptop with the pointer on the other computer: it holds
-  the pointer. Not a fault in the code; run it with the laptop idle.
+  the pointer - or while someone uses the mouse. Not a fault in the code;
+  run it with the laptop idle.
+- **A menu test failed one run in three with the laptop in use** (a menu
+  closes itself when the program loses the focus): fixed 2026-10-23 - the
+  menu tests no longer depend on who has the focus.
 - One full run reported 7 failures whose names were not captured; three
   runs of the same code since were clean. Run the suite with `-rf`.
 
