@@ -132,6 +132,19 @@ def test_the_system_is_named():
 
 
 # ================================================ menus on the theme
+REAL_WATCH = ui_menu.Dropdown._watch
+
+
+@pytest.fixture(autouse=True)
+def menus_stay_open(monkeypatch):
+    """A menu closes itself once the program has lost the focus
+    (Dropdown._watch). Run while someone works in another program, the
+    tests' window may never get the focus, and a menu closed before it was
+    looked at - one test failing one run in three, on this laptop, in the
+    morning. That closing is tested on its own, below."""
+    monkeypatch.setattr(ui_menu.Dropdown, "_watch", lambda self: None)
+
+
 def fill_demo(var):
     def fill(m):
         m.add_command(label="First", accelerator="Ctrl+1")
@@ -234,6 +247,17 @@ def test_the_right_click_menu_is_the_same_kind(app):
         assert isinstance(app._menu, ui_menu.Dropdown) and app._menu.alive()
     finally:
         app._menu.close()
+
+
+def test_a_menu_closes_once_the_program_is_left(app, menu, monkeypatch):
+    """Another program clicked, or Alt+Tab: the focus is nowhere in ours."""
+    dd, _ = menu()
+    monkeypatch.setattr(dd.top, "focus_get", lambda: app.root)
+    REAL_WATCH(dd)
+    assert dd.alive(), "the focus is still ours"
+    monkeypatch.setattr(dd.top, "focus_get", lambda: None)
+    REAL_WATCH(dd)
+    assert not dd.alive()
 
 
 def test_a_key_arriving_after_the_menu_has_gone_does_nothing(menu):
