@@ -710,6 +710,20 @@ def test_power_sleep_and_wake_stay_on_this_computer():
         assert ("key", code, 0) in a.inject
 
 
+def test_num_lock_stays_with_its_own_keyboard():
+    """A number-pad key is sent as its own keyboard's Num Lock means it
+    (2026-12-23), so Num Lock must change that keyboard's computer - pressed
+    with the pointer elsewhere, it used to change the other computer's, and
+    the number pad in the person's hand did not change at all."""
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)        # the cursor is on the aio
+    a = n.local_key(69, 1)                           # KEY_NUMLOCK
+    assert sent(a, "k") == [] and ("key", 69, 1) in a.inject
+    n.local_motion(+50, 0)                           # home before letting go
+    assert ("key", 69, 0) in n.local_key(69, 0).inject
+    assert n.local_key(69, 1).inject == [], "at home, the system has it itself"
+
+
 def test_the_volume_still_follows_the_cursor():
     n = hub()
     n.local_pointer("laptop", 0, 384, -5, 0)
@@ -762,3 +776,15 @@ def test_one_click_of_the_dial_is_one_press_over_there():
     n.local_pointer("laptop", 0, 384, -5, 0)
     assert [(k["c"], k["d"]) for k in sent(n.local_key(114, 1), "k")] == [(114, 1)]
     assert [(k["c"], k["d"]) for k in sent(n.local_key(114, 0), "k")] == [(114, 0)]
+
+
+
+# ============================================ a mouse's side buttons (2026-12-23)
+def test_back_and_forward_follow_the_pointer_and_are_let_go_where_pressed():
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)        # the cursor is on the aio
+    a = n.local_button("back", True)
+    assert [m["k"] for m in sent(a, "b")] == ["back"]
+    n.local_motion(+50, 0)                           # home, still held
+    a = n.local_button("back", False)
+    assert [(m["k"], m["d"], m.get("to")) for m in sent(a, "b")] == [("back", 0, "aio")]
