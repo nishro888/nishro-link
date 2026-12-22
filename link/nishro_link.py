@@ -190,6 +190,13 @@ def build_parser():
     # Run by the Windows service as the person at the screen: the file list
     # they copied, which Windows hides from the service (agent.py).
     ap.add_argument("--clipboard-files", action="store_true", help=argparse.SUPPRESS)
+    # Started by Nishro Link as the person at the screen: holds files copied
+    # on another computer on this clipboard until a paste wants them (paste.py).
+    ap.add_argument("--paste-helper", nargs=2, metavar=("PORT", "TOKEN"),
+                    help=argparse.SUPPRESS)
+    # Started by that helper on Linux: the picture of files another computer
+    # is dragging, following the pointer here (dragpic_gtk).
+    ap.add_argument("--drag-picture", action="store_true", help=argparse.SUPPRESS)
     # Run by the Windows setup wizard, elevated (wininstall.py).
     ap.add_argument("--install-service", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--uninstall-service", action="store_true",
@@ -536,6 +543,12 @@ def main() -> int:
     if args.tray:
         from . import tray
         return tray.run(lambda m: print(m, file=sys.stderr))
+    if args.paste_helper:
+        from . import paste
+        return paste.helper_main(int(args.paste_helper[0]), args.paste_helper[1])
+    if args.drag_picture:
+        from . import dragpic_gtk
+        return dragpic_gtk.main()
     if args.clipboard_files:
         import json
         from . import clip_win
@@ -781,6 +794,23 @@ def _engine(args, cfg, stop=None) -> int:
     # What is copied here is read with the rights of the person who copied
     # it - as the service on either system; run as them, it changes nothing.
     n.reading_as = userdirs.reading_as_person
+    # What arrives is written as them as well (on Linux; on Windows their own
+    # folders make it theirs).
+    n.writing_as = userdirs.writing_as_person
+    # Files copied over there go on this clipboard as a promise, fetched only
+    # when something here pastes them (paste.py).
+    from . import paste
+    n.paste = paste.PasteBroker(n, paste.launcher(log), userdirs.paste_folder, log)
+    n.paste.ensure()
+    # Files another computer is dragging, the pointer here: the same helper
+    # shows them following the pointer. On Windows it asks where the pointer
+    # is; under Wayland nothing may, so it is told.
+    n.picture = n.paste.picture
+    if sys.platform != "win32":
+        n.picture_at = n.paste.picture_at
+        # And a drag from here: its drop pad cannot find the pointer either,
+        # so it is told where to stand and the pointer is put on it.
+        n.pad_pins = True
     if hub is not None:
         from .clip import ClipboardSync
         n.detect_desktop = hub.desktop

@@ -13,6 +13,14 @@ cannot hold - so nothing can be written outside the folder, whatever the other
 side sends. A file is written under a temporary name and only renamed once its
 SHA-256 matches; a half-sent file never looks like a whole one. Nothing that
 arrives is opened or run. Symbolic links and special files are not sent.
+
+READ AT THE PASTE: Ctrl+C only lists what was copied; the paste may come
+hours later. As in Explorer and Files, the paste gets the files as they are
+then - listed again when it starts - and one that has gone, or that another
+program holds, by the time its turn comes is left out and named, while the
+rest arrive (the maintainer's choice, 2026-11-03, after a folder whose one
+deleted file failed the whole copy). Whatever stops a copy is said to the
+other side, never left to look like a dropped connection.
 """
 from __future__ import annotations
 
@@ -20,6 +28,7 @@ import base64
 import hashlib
 import os
 import re
+import select
 import shutil
 import sys
 import time
@@ -34,9 +43,13 @@ CHUNK = 48 * 1024                   # one piece; sealed and base64'd twice it st
 PART = ".nishro-part"               # a file being received
 SPARE = 64 * 1024 * 1024            # disk space kept free beyond the copy itself
 
+NAME_MAX = 255                      # one name: UTF-16 units on Windows, bytes on Linux
+
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_LONE = re.compile("[\ud800-\udfff]")   # half of a UTF-16 pair, alone: no system writes it
 _RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} \
     | {f"LPT{i}" for i in range(1, 10)}
+_UTF16 = sys.platform == "win32"    # how this file system counts a name's length
 
 
 class FilesError(Exception):
@@ -47,19 +60,32 @@ class FilesError(Exception):
 def safe_name(name: str) -> str:
     """One path component, made safe on both systems.
 
-    Characters Windows cannot hold become "_", trailing dots and spaces go
-    (Windows drops them silently, so two names would collide), reserved device
-    names (CON, NUL, COM1...) get a "_", and it stays within 255 characters."""
-    name = _BAD.sub("_", name or "").rstrip(". ")
+    Characters Windows cannot hold become "_", and so does half of a UTF-16
+    pair standing alone; trailing dots and spaces go (Windows drops them
+    silently, so two names would collide), reserved device names (CON, NUL,
+    COM1...) get a "_", and it is cut, keeping its extension, to what one
+    name may be here: 255 UTF-16 units on Windows, 255 BYTES on Linux - where
+    a Bangla letter takes three, so a name Windows holds whole may not fit."""
+    name = _LONE.sub("_", _BAD.sub("_", name or "")).rstrip(". ")
     if not name or name in (".", ".."):
         name = "_"
     stem = name.split(".", 1)[0].upper()
     if stem in _RESERVED:
         name = name.replace(name.split(".", 1)[0], name.split(".", 1)[0] + "_", 1)
-    if len(name) > 255:
+    if not _fits(name):
         root, ext = os.path.splitext(name)
-        name = root[:255 - len(ext)] + ext
+        if not _fits("_" + ext):
+            root, ext = name, ""          # an "extension" too long to keep
+        while root and not _fits(root + ext):
+            root = root[:-1]
+        name = (root + ext).rstrip(". ") or "_"
     return name
+
+
+def _fits(name: str) -> bool:
+    if _UTF16:
+        return len(name.encode("utf-16-le")) <= 2 * NAME_MAX
+    return len(name.encode("utf-8")) <= NAME_MAX
 
 
 def safe_rel(rel: str) -> str:
@@ -94,14 +120,17 @@ class Offer:
     sizes, and which are folders - in an order where a folder comes before
     what is in it. Symbolic links and special files are left out, and so is
     a folder that cannot be read - each one named in `left_out`, with why,
-    so it is said rather than silently missing."""
+    so it is said rather than silently missing. What a paste is sent is
+    fresh(): the same paths, listed again then."""
 
     def __init__(self, paths, max_total: int = MAX_TOTAL, max_entries: int = MAX_ENTRIES):
+        self.paths = [str(p) for p in paths]    # what was copied, read again at the paste
+        self._limits = (max_total, max_entries)
         self.items = []               # {"p": rel, "s": size, "d": is_dir}
         self._src = []                # the real path of each item
         self.left_out = []            # (relative path, why), in the order met
         tops = set()
-        for raw in paths:
+        for raw in self.paths:
             src = Path(raw)
             if src.is_symlink():
                 self.left_out.append((src.name, "a link"))
@@ -122,12 +151,30 @@ class Offer:
             raise FilesError(f"{_size(self.total)} is more than one copy can carry "
                              f"({_size(max_total)})")
 
+    def fresh(self) -> "Offer":
+        """The same copy, as its files are now: what a paste is sent.
+        FilesError if it has grown past what one copy carries."""
+        max_total, max_entries = self._limits
+        return type(self)(self.paths, max_total=max_total, max_entries=max_entries)
+
+    def left_since(self, earlier: "Offer") -> list:
+        """What this listing left out that `earlier` did not: what changed
+        between the copy and the paste, or during it."""
+        return [x for x in self.left_out if x not in earlier.left_out]
+
     def _add(self, src: Path, rel: str, max_entries: int) -> None:
         if len(self.items) >= max_entries:
             raise FilesError(f"more than {max_entries} files and folders in one copy")
-        if src.is_symlink():
+        try:
+            link = src.is_symlink()
+            folder = not link and src.is_dir()
+            size = src.stat().st_size if not (link or folder) and src.is_file() else None
+        except OSError as e:          # barred, or gone, since its folder was listed
+            self.left_out.append((rel, _why(e)))
+            return
+        if link:
             self.left_out.append((rel, "a link"))
-        elif src.is_dir():
+        elif folder:
             self.items.append({"p": rel, "s": 0, "d": True})
             self._src.append(src)
             try:
@@ -139,9 +186,11 @@ class Offer:
                 self.left_out.append((rel + "/", "could not be read"))
             for child in children:
                 self._add(child, rel + "/" + child.name, max_entries)
-        elif src.is_file():
-            self.items.append({"p": rel, "s": src.stat().st_size, "d": False})
+        elif size is not None:
+            self.items.append({"p": rel, "s": size, "d": False})
             self._src.append(src)
+        elif not os.path.lexists(src):
+            self.left_out.append((rel, "gone"))     # between its folder's listing and now
         else:
             self.left_out.append((rel, "not a file or a folder"))   # a device, a pipe
 
@@ -159,20 +208,47 @@ class Offer:
     def pieces(self, chunk: int = None):
         """Everything to send after the manifest, in order:
         ("data", index, base64 text) for each piece of each file, then
-        ("end", index, sha256 hex) once a file is complete."""
+        ("end", index, sha256 hex) once a file is complete - or
+        ("skip", index, why) for one that cannot be sent after all:
+        gone, held by another program, failing to read, or shorter than
+        listed (rewritten meanwhile). A file that grew is sent as long as it
+        was listed: what was there when the copy began - a log still being
+        written to, say."""
+        chunk = chunk or CHUNK
         for index, (item, src) in enumerate(zip(self.items, self._src)):
             if item["d"]:
                 continue
-            h = hashlib.sha256()
-            chunk = chunk or CHUNK
-            with open(_long(src), "rb") as f:
-                while True:
-                    data = f.read(chunk)
-                    if not data:
-                        break
-                    h.update(data)
-                    yield ("data", index, base64.b64encode(data).decode("ascii"))
+            try:
+                f = open(_long(src), "rb")
+            except OSError as e:
+                yield ("skip", index, _why(e))
+                continue
+            with f:
+                h, left = hashlib.sha256(), item["s"]
+                try:
+                    while left > 0:
+                        data = f.read(min(chunk, left))
+                        if not data:
+                            break
+                        left -= len(data)
+                        h.update(data)
+                        yield ("data", index, base64.b64encode(data).decode("ascii"))
+                except OSError as e:
+                    yield ("skip", index, _why(e))
+                    continue
+            if left:
+                yield ("skip", index, "changed while it was being copied")
+                continue
             yield ("end", index, h.hexdigest())
+
+
+def _why(e: OSError) -> str:
+    """Why a file cannot be sent, as the person is told it."""
+    if isinstance(e, FileNotFoundError):
+        return "gone"
+    if getattr(e, "winerror", None) in (32, 33):     # a sharing or a lock violation
+        return "in use by another program"
+    return "could not be read"
 
 
 # ------------------------------------------------------------- receiving
@@ -210,19 +286,24 @@ class Receive:
         for item in items:
             rel = safe_rel(str(item.get("p") or ""))
             top, _, rest = rel.partition("/")
-            if top not in renamed:
+            first = top not in renamed
+            if first:
                 renamed[top] = unique(self.dest / top).name
-                self.top_paths.append(self.dest / renamed[top])
             path = self.dest / renamed[top] / rest if rest else self.dest / renamed[top]
             path = _unseen(path, seen, bool(item.get("d")))
+            if first:
+                # The name it is saved under: "A.txt" and "a.txt" from Linux
+                # are one name on Windows, so the second is "a (2).txt".
+                self.top_paths.append(self.dest / renamed[top] if rest else path)
             self.items.append({"path": path, "size": int(item.get("s") or 0),
-                               "dir": bool(item.get("d"))})
+                               "dir": bool(item.get("d")), "rel": rel})
         for item in self.items:       # folders first, so empty ones arrive too
             if item["dir"]:
                 Path(_long(item["path"])).mkdir(parents=True, exist_ok=True)
         self._open = {}               # index -> (file, sha256, bytes so far)
         self.received = 0
         self.done = set()
+        self.skipped = set()          # files the other side could not send after all
 
     def data(self, index: int, text: str) -> None:
         item = self._item(index)
@@ -254,8 +335,34 @@ class Receive:
         os.replace(str(part), _long(item["path"]))
         self.done.add(index)
 
+    def skip(self, index: int, why: str) -> None:
+        """A file the other side could not send after all - gone, held by
+        another program, or changed since the list was made: whatever came of
+        it is removed, and it is named with what was left out at the copy."""
+        item = self._item(index)
+        if index in self.done:
+            raise FilesError(f"{item['path'].name}: left out after it came")
+        f, _, got = self._open.pop(index, (None, None, 0))
+        if f is not None:
+            f.close()
+            try:
+                os.unlink(_long(str(item["path"]) + PART))
+            except OSError:
+                pass
+        self.skipped.add(index)
+        self.received += item["size"] - got      # it will not come: the progress moves on
+        self.left_n += 1
+        if len(self.left_out) < LEFT_SHOWN:
+            self.left_out.append((item["rel"], str(why)[:80]))
+
     def complete(self) -> bool:
-        return all(i["dir"] or n in self.done for n, i in enumerate(self.items))
+        return all(i["dir"] or n in self.done or n in self.skipped
+                   for n, i in enumerate(self.items))
+
+    def tops(self) -> list:
+        """The top-level paths to hand over: every one but a file left out."""
+        out = {self.items[n]["path"] for n in self.skipped}
+        return [p for p in self.top_paths if p not in out]
 
     def abort(self) -> None:
         """Remove whatever is half-written; finished files stay."""
@@ -270,6 +377,8 @@ class Receive:
     def _item(self, index: int) -> dict:
         if not 0 <= index < len(self.items) or self.items[index]["dir"]:
             raise FilesError(f"a piece for an unknown file ({index})")
+        if index in self.skipped:
+            raise FilesError(f"a piece for a file left out ({index})")
         return self.items[index]
 
 
@@ -280,35 +389,78 @@ class Receive:
 BACKLOG = 32
 
 
-def send_over(ch, offer: Offer, seq: int, progress=None, stopped=lambda: False) -> None:
-    """Send `offer` down `ch`: the manifest, the pieces, then wait for the other
-    side to say it has all of it. `progress(sent_bytes, total)` is told as it goes."""
-    ch.send(dict({"t": "fman", "seq": seq}, **offer.manifest()))
-    sent = 0
-    for kind, index, value in offer.pieces():
-        while ch.backlog() > BACKLOG:
-            if stopped():
-                ch.send({"t": "ferr", "msg": "the copy was stopped"})
-                raise FilesError("the copy was stopped")
-            time.sleep(0.002)
-        if kind == "data":
-            ch.send({"t": "fdata", "f": index, "d": value})
-            sent += len(value) * 3 // 4
+def send_over(ch, offer: Offer, seq: int, progress=None, stopped=lambda: False) -> Offer:
+    """Send the copy `offer` down `ch` as its files are NOW (Offer.fresh): the
+    list, the pieces - a file that cannot go after all left out and named
+    ("fskip") - then wait for the other side to say it has all of it.
+    Returns what was sent, its `left_out` naming what could not go.
+    `progress(sent_bytes, total)` is told as it goes.
+
+    Whatever stops it here is said to the other side ("ferr"), never left to
+    look like a dropped connection; and the other side stopping - its disk
+    full, its paste given up - is heard at once, not after the last piece."""
+    try:
+        now = offer.fresh()
+        if not now.items:
+            raise FilesError("what was copied is no longer there")
+    except (FilesError, OSError) as e:
+        ch.send({"t": "ferr", "msg": str(e)})
+        raise
+    ch.send(dict({"t": "fman", "seq": seq}, **now.manifest()))
+    sent = this = 0                   # bytes sent: all, and of the file under way
+    try:
+        for kind, index, value in now.pieces():
+            _heard(ch)
+            while ch.backlog() > BACKLOG:
+                if stopped():
+                    raise FilesError("the copy was stopped")
+                _heard(ch)            # a receiver that stopped also stops taking
+                time.sleep(0.002)
+            if kind == "data":
+                ch.send({"t": "fdata", "f": index, "d": value})
+                n = len(value) * 3 // 4
+                sent, this = sent + n, this + n
+            elif kind == "skip":
+                ch.send({"t": "fskip", "f": index, "why": value})
+                now.left_out.append((now.items[index]["p"], value))
+                sent, this = sent + now.items[index]["s"] - this, 0
+            else:
+                ch.send({"t": "fend", "f": index, "h": value})
+                this = 0
             if progress:
-                progress(sent, offer.total)
-        else:
-            ch.send({"t": "fend", "f": index, "h": value})
+                progress(sent, now.total)
+    except FilesError as e:
+        ch.send({"t": "ferr", "msg": str(e)})
+        raise
     ch.send({"t": "fdone", "seq": seq})
     reply = ch.recv()
     if not reply or reply.get("t") != "fok":
         raise FilesError((reply or {}).get("msg") or "the other side did not confirm the copy")
+    return now
 
 
-def receive_over(ch, dest, progress=None, told=None) -> list:
+def _heard(ch) -> None:
+    """The other side spoke, or hung up, in the middle of a copy it only
+    receives: that is it stopping the copy - FilesError, with its reason."""
+    ready = getattr(ch, "ready", None)
+    if ready is None or not ready():
+        return
+    try:
+        msg = ch.recv()
+    except Exception:
+        msg = None
+    raise FilesError((msg or {}).get("msg") or "the connection dropped in the middle of the copy")
+
+
+def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
     """Receive one copy from `ch` into `dest`; the paths of its top-level items.
-    Anything wrong - a bad name, a damaged file, a dropped connection - leaves
-    nothing half-written and is said back to the sender. `told`, a dict if
-    given, learns what the other side left out ("left_n", "left_out")."""
+    Anything wrong - a bad name, a damaged file, a dropped connection, a disk
+    that fills - leaves nothing half-written and is said back to the sender.
+    `told`, a dict if given, learns what the other side left out ("left_n",
+    "left_out"), at the copy or during it. `watch`, if given, is told as it
+    goes - for a paste, which hands each file over the moment it is whole:
+    watch.listed(receive) once the list has come, watch.landed(index, path)
+    as each file lands, watch.skipped(index, why) for one that will not."""
     first = ch.recv()
     if not first or first.get("t") != "fman":
         raise FilesError((first or {}).get("msg") or "the other side sent no list of files")
@@ -317,8 +469,13 @@ def receive_over(ch, dest, progress=None, told=None) -> list:
         receive = Receive(dest, first)
         if told is not None:
             told["left_n"], told["left_out"] = receive.left_n, receive.left_out
+        if watch is not None:
+            watch.listed(receive)
         while True:
-            msg = ch.recv()
+            try:
+                msg = ch.recv()
+            except Exception:         # reset, silent too long, garbled: as good as gone
+                msg = None            # - and not an error of this disk's (below)
             if msg is None:
                 raise FilesError("the connection dropped in the middle of the copy")
             t = msg.get("t")
@@ -327,19 +484,52 @@ def receive_over(ch, dest, progress=None, told=None) -> list:
                 if progress:
                     progress(receive.received, int(first.get("total") or 0))
             elif t == "fend":
-                receive.end(int(msg["f"]), str(msg.get("h") or ""))
+                index = int(msg["f"])
+                receive.end(index, str(msg.get("h") or ""))
+                if watch is not None:
+                    watch.landed(index, receive.items[index]["path"])
+            elif t == "fskip":
+                index, why = int(msg["f"]), str(msg.get("why") or "could not be sent")
+                receive.skip(index, why)
+                if watch is not None:
+                    watch.skipped(index, why)
             elif t == "fdone":
                 if not receive.complete():
                     raise FilesError("the copy ended with files missing")
+                if told is not None:
+                    told["left_n"], told["left_out"] = receive.left_n, receive.left_out
                 ch.send({"t": "fok"})
-                return receive.top_paths
+                return receive.tops()
             elif t == "ferr":
                 raise FilesError(msg.get("msg") or "the other side stopped the copy")
-    except FilesError as e:
+    except (FilesError, OSError) as e:
         if receive is not None:
             receive.abort()
-        ch.send({"t": "ferr", "msg": str(e)})
+        # Said from the sender's side, where it is shown.
+        why = str(e) if isinstance(e, FilesError) else f"could not save it: {e.strerror or e}"
+        ch.send({"t": "ferr", "msg": why})
+        _drain(ch)
         raise
+
+
+def _drain(ch, most: float = 2.0) -> None:
+    """After telling the sender why the copy stopped: read, and drop, what it
+    still sends until it hangs up - `most` seconds at the outside. Closing
+    with its pieces unread would reset the connection, and a reset can take
+    the reason with it before the sender has read it."""
+    sock = getattr(ch, "sock", None)
+    if sock is None:
+        return
+    end = time.monotonic() + most
+    try:
+        while True:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([sock], [], [], left)[0]:
+                return
+            if not sock.recv(65536):
+                return                # it hung up: the reason was heard
+    except (OSError, ValueError):
+        return
 
 
 # ----------------------------------------------------------------- helpers

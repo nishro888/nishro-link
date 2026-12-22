@@ -164,6 +164,41 @@ def test_one_arriving_while_input_goes_elsewhere_is_taken_at_once(cap):
     assert all(d.grabbed for d in cap._devs)
 
 
+def test_mice_left_with_the_desktop_while_the_keyboard_stays_taken(cap):
+    """Files dragged from here over the edge: the mouse is left with the
+    desktop until the button is let go, so the desktop sees the release and
+    the drop lands on the pad. The keyboard still types over there."""
+    plug("/dev/input/event3", MSE, 3)
+    plug("/dev/input/event7", KBD, 7)
+    cap._open_devices()
+    by = {d.name: d for d in cap._devs}
+    cap._set_grab(True)
+    assert by["USB Mouse"].grabbed and by["Wireless Keyboard"].grabbed
+    cap.open_mice(True)
+    assert not by["USB Mouse"].grabbed, "the mouse with the desktop"
+    assert by["Wireless Keyboard"].grabbed, "the keyboard still taken"
+    plug("/dev/input/event9", ("Second Mouse", {1: [BTN_LEFT], 2: [REL_X]}), 9)
+    cap._open_devices()
+    assert not {d.name: d for d in cap._devs}["Second Mouse"].grabbed, "one arriving, too"
+    cap.open_mice(False)
+    assert all(d.grabbed for d in cap._devs), "all taken again"
+    cap._set_grab(False)
+    assert not any(d.grabbed for d in cap._devs)
+
+
+def test_mice_left_open_are_not_taken_by_the_next_grab_and_given_back_after(cap):
+    plug("/dev/input/event3", MSE, 3)
+    plug("/dev/input/event7", KBD, 7)
+    cap._open_devices()
+    by = {d.name: d for d in cap._devs}
+    cap.open_mice(True)                          # before input goes elsewhere
+    cap._set_grab(True)
+    assert not by["USB Mouse"].grabbed and by["Wireless Keyboard"].grabbed
+    cap._set_grab(False)
+    cap.open_mice(False)
+    assert not any(d.grabbed for d in cap._devs), "nothing taken while input stays here"
+
+
 def test_a_device_that_is_not_ours_is_looked_at_once_not_every_time(cap):
     plug("/dev/input/event0", LID, 100)
     cap._open_devices()

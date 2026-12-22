@@ -332,3 +332,105 @@ def test_a_copy_that_left_something_out_says_so_where_it_arrives(pair, src, monk
     assert last["ok"] and last["left_n"] == 1 and last["left"] == ["Album/inner/"]
     assert said[-1][0] == "files_in" and said[-1][1]["left_n"] == 1
     assert any("could not come" in line for line in pair.logs["aio"]), pair.logs["aio"][-5:]
+
+
+# ---------------------------- changed between the copy and the paste
+def test_a_paste_gets_the_files_as_they_are_at_the_paste(pair, src, tmp_path):
+    pair.hub.file_offers[1] = Offer([src / "Album"])       # copied ...
+    (src / "Album" / "list.txt").unlink()                  # ... changed ...
+    (src / "Album" / "later.txt").write_text("added after the copy")
+    pair.aio.files_pull(1)                                 # ... and pasted
+    dest = tmp_path / "aio" / files.FOLDER
+    assert tree(dest / "Album") == tree(src / "Album")
+    assert pair.aio.files_last["ok"] and pair.aio.files_last["left_n"] == 0
+
+
+def test_a_file_gone_during_the_copy_is_named_and_the_rest_arrive(pair, src, tmp_path,
+                                                                 monkeypatch):
+    """The copy that failed whole on the maintainer's laptop (2026-11-02): one
+    file of a folder deleted before its turn came."""
+    real = Offer.fresh
+
+    def fresh(self):
+        now = real(self)
+        (src / "Album" / "list.txt").unlink()          # listed, then gone
+        return now
+    monkeypatch.setattr(Offer, "fresh", fresh)
+    pair.hub.file_offers[1] = Offer([src / "Album", src / "letter.docx"])
+    pair.aio.files_pull(1)
+    dest = tmp_path / "aio" / files.FOLDER
+    assert (dest / "letter.docx").read_bytes() == (src / "letter.docx").read_bytes()
+    assert (dest / "Album" / "inner" / "photo.jpg").read_bytes() == \
+        (src / "Album" / "inner" / "photo.jpg").read_bytes()
+    assert not (dest / "Album" / "list.txt").exists()
+    last = pair.aio.files_last
+    assert last["ok"] and last["left_n"] == 1 and last["left"] == ["Album/list.txt"]
+    assert any("could not come" in m and "Album/list.txt (gone)" in m
+               for m in pair.logs["aio"]), pair.logs["aio"][-5:]
+    pair.wait(lambda: any("could not go" in m and "Album/list.txt (gone)" in m
+                          for m in pair.logs["hub"]), what="the sender to say it too")
+
+
+def test_a_copy_gone_altogether_says_so_at_the_other_end(pair, src):
+    """Not "the connection dropped": the reason, from the side that knows it."""
+    pair.hub.file_offers[1] = Offer([src / "letter.docx"])
+    (src / "letter.docx").unlink()
+    with pytest.raises(FilesError, match="no longer there"):
+        pair.aio.files_pull(1)
+    assert "no longer there" in pair.aio.files_last["why"]
+
+
+def test_a_receiver_that_stops_stops_the_sender_with_its_reason(pair, tmp_path, monkeypatch):
+    """The disk fills a few pieces in, say: nothing half-written is left,
+    the sender is told why - and stops reading then, not after the last
+    piece of what may be a gigabyte."""
+    monkeypatch.setattr(files, "CHUNK", 2048)
+    big = tmp_path / "video.mp4"
+    big.write_bytes(os.urandom(6 * 1024 * 1024))           # 3,072 pieces
+    real_data = files.Receive.data
+
+    def data(self, index, text):
+        if self.received > 10 * 2048:
+            raise OSError(28, "No space left on device")
+        real_data(self, index, text)
+    monkeypatch.setattr(files.Receive, "data", data)
+    read = []
+    real_pieces = Offer.pieces
+
+    def pieces(self, chunk=None):
+        for piece in real_pieces(self, chunk):
+            read.append(1)
+            yield piece
+    monkeypatch.setattr(Offer, "pieces", pieces)
+    pair.hub.file_offers[4] = Offer([big])
+    with pytest.raises(OSError):
+        pair.aio.files_pull(4)
+    assert not list((tmp_path / "aio").rglob("*" + files.PART)), "nothing half-written"
+    pair.wait(lambda: any("aio: could not save it: No space left on device" in m
+                          for m in pair.logs["hub"]), what="the sender to hear why")
+    assert len(read) < 1500, f"the sender read {len(read)} of 3,072 pieces for nothing"
+
+
+def test_what_arrives_is_written_as_the_person(pair, src, tmp_path, monkeypatch):
+    """Both ways a copy arrives - a member taking the hub's, the hub taking
+    a member's - it is written with the person's rights
+    (userdirs.writing_as_person), never the service's own."""
+    writing = Reading()
+    pair.hub.writing_as = pair.aio.writing_as = writing
+    real = files.receive_over
+    calls = []
+
+    def receive_over(*a, **kw):
+        calls.append(threading.get_ident() in writing.inside)
+        return real(*a, **kw)
+    monkeypatch.setattr(files, "receive_over", receive_over)
+    got = []
+    pair.hub.on_files = lambda tops, who: got.append(tops)
+    pair.hub.file_offers[1] = Offer([src / "letter.docx"])
+    pair.aio.files_pull(1)
+    pair.aio.file_offers[2] = Offer([src / "letter.docx"])
+    pair.aio.files_push(2)
+    pair.wait(lambda: got, what="the hub to have the copy")
+    assert calls == [True, True]
+    assert (tmp_path / "aio" / files.FOLDER / "letter.docx").exists()
+    assert (tmp_path / "laptop" / files.FOLDER / "letter.docx").exists()
