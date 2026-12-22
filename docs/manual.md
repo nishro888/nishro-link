@@ -476,6 +476,13 @@ there, or press **Esc** on either keyboard while you still hold the
 button: the drag stops, and nothing is copied. If a drag ever stays stuck to
 the pointer, press **Esc** too.
 
+Dragging can be switched off, and is in Lite mode
+([§15](#15-settings)). The pointer then stays on that computer while you
+hold the left button - selecting text or moving a window as well, since
+nothing can tell those from a drag of files. Let go, and it crosses as usual.
+Files dragged **to** that computer still arrive, without the picture, and
+copying and pasting files works as always.
+
 The tray icon says when files have arrived, or why they did not; a copy of
 20 MB or more also says when it starts, and the icon's tooltip shows how far
 it has got.
@@ -513,6 +520,9 @@ controls.)
 6. **Hide this icon** removes the icon until you next sign in or open the
    window. Sharing carries on.
 7. **Quit Nishro Link** stops it completely ([§5](#quitting)).
+
+Under **Release input** there is also **Lite mode** (newer than the picture):
+tick it for Lite, untick it for Full ([§15](#15-settings)).
 
 **The icon shows the state** at a glance:
 
@@ -574,11 +584,13 @@ program - which is why a Windows program can appear on a Linux screen at all.
 
 ### Switching it on
 
-**Settings → Move windows between computers**, on *both* computers. Until both
-have it on, nothing moves. It is off to begin with because a moved window's
-pictures, and everything you type into it, travel to the other computer -
-encrypted, like everything else on the link, but it should still be your
-choice.
+**Settings → Developer options → Move windows between computers**, on *both*
+computers. Until both have it on, nothing moves. It is off to begin with
+because a moved window's pictures, and everything you type into it, travel to
+the other computer - encrypted, like everything else on the link, but it
+should still be your choice. Full and Lite mode each have this switch
+([§15](#15-settings)); in Lite, one window moves at a time, and its picture
+updates up to 10 times a second.
 
 ### Moving one
 
@@ -769,8 +781,32 @@ it and type the group's new password.
    **Light** and **Dark** choose one.
 3. **Security:** the **group password**, on the hub. Leave it empty to keep the
    current one. On other devices this is set by the hub.
-4. **Save** applies the name, port, password and control choices. The theme,
-   startup, shake and notify switches apply as soon as you change them.
+4. **Save** applies the name, port, password and control choices. Everything
+   else applies as soon as you change it.
+
+Two more cards are newer than the pictures:
+
+**Performance: Full or Lite.** Lite is for computers with little memory, 8 GB
+or less. Each computer has its own mode, and they work together whichever
+each one is in. It changes at once, stays after a restart or an update, and
+never changes by itself. Going to Lite, windows on another screen come home,
+and a drag you are making ends first.
+
+**Developer options** has a switch for each feature that costs something.
+**Each mode has its own**: the card says whose you are changing, and what you
+change in one stays out of the other.
+
+| | Full | Lite | What it costs |
+|---|---|---|---|
+| **Move windows between computers** ([§12](#12-moving-a-window-to-the-other-computer)) | off | off | The most, while a window is moved. |
+| **Drag files to another computer** ([§9](#9-everyday-use)) | on | off | Keeps a small helper running all the time. |
+| **Copy images** | on | on | About 60 MB for a moment, for a 4K screenshot. |
+
+Those are the switches as they come. Always on, in both modes: the mouse and
+keyboard, and copying and pasting text and files. With **Copy images** off,
+images copied on this computer are not sent, and images copied on the others
+are not fetched. On Linux, Lite looks for a monitor plugged in or out every
+15 seconds instead of every 3.
 
 ---
 

@@ -5,10 +5,13 @@ off. Nobody who does not use Avro should lose F12 to it or meet Bangla, and
 someone who does already lives with F12 being Avro's: from the other
 keyboard it now does the same thing.
 
-Whether Avro is running is looked up on a thread of its own every few
-seconds. The answer is READ on the input path, never worked out there: the
-key path runs with the node's lock held, and a process list - however quick
-- has no business between a key arriving and it being played.
+Whether Avro is running is looked up on a thread of its own: at once when
+another computer takes over here, and every few seconds while it stays. The
+answer is READ on the input path, never worked out there: the key path runs
+with the node's lock held, and a process list - however quick - has no
+business between a key arriving and it being played. With no other computer
+in control here, nobody is asking, and nothing is looked up: that was about
+a quarter of what the service used at rest (2026-12-01).
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ import ctypes.wintypes as wt
 import functools
 import sys
 import threading
+import time
 
 AVRO = "avro keyboard.exe"
 EVERY_S = 3.0
@@ -116,20 +120,26 @@ class Setting:
 class Gate:
     """`gate()` - True while Bangla typing should be offered here.
 
-    `wanted()` is the setting. `programs()` lists what is running; it is
-    called on this gate's own thread, every `every` seconds, never on the
-    caller's.
+    `wanted()` is the setting. `programs()` lists what is running; after
+    the first answer it is called on this gate's own thread only: every
+    `every` seconds while the setting is on and `busy()` - whether another
+    computer may be typing here - and at once after `wake()`.
     """
 
+    SOON_S = 0.5        # a look this recent will do for one asked for at once
+
     def __init__(self, wanted, programs=running_programs, every=EVERY_S,
-                 log=None):
+                 log=None, busy=None):
         self.wanted = wanted
         self.programs = programs
         self.every = every
         self.log = log or (lambda *_: None)
+        self.busy = busy or (lambda: True)
         self.avro = False
         self._thread = None
         self._stop = threading.Event()
+        self._wake = threading.Event()
+        self._looked = None
         self._said = None
 
     def __call__(self) -> bool:
@@ -150,8 +160,16 @@ class Gate:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+
+    def wake(self) -> None:
+        """Another computer has taken over here: its first key may be F12,
+        and Avro may have been started since the last look, hours ago. Called
+        on the input path, so it only raises a flag."""
+        self._wake.set()
 
     def look(self) -> None:
+        self._looked = time.monotonic()
         try:
             now = AVRO in self.programs()
         except Exception as e:
@@ -165,6 +183,21 @@ class Gate:
                      "are played as they are")
         self.avro = now
 
+    def _needed(self) -> bool:
+        try:
+            return bool(self.wanted()) and bool(self.busy())
+        except Exception:
+            return True                 # cannot tell: look, as it always did
+
     def _run(self) -> None:
-        while not self._stop.wait(self.every):
-            self.look()
+        # Nothing is lost if a wake() ever is: it is asked again, cheaply,
+        # every `every` seconds whether a look is needed.
+        while True:
+            woken = self._wake.wait(self.every)
+            self._wake.clear()
+            if self._stop.is_set():
+                return
+            if woken and time.monotonic() - self._looked < self.SOON_S:
+                continue                # the pointer went to and fro
+            if self._needed():
+                self.look()

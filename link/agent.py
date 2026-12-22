@@ -201,15 +201,16 @@ class AgentHub:
                      "the clipboard is read when the pointer leaves instead")
         return 0 if v is None else v      # a number: see ClipboardSync.cheap()
 
-    def clip_read(self):
-        """The clipboard as the agent reads it in the person's session - or
+    def clip_read(self, images: bool = True):
+        """The clipboard as the agent reads it in the person's session (an
+        image only if `images`: clip.IMAGE_LEFT) - or
         None: look again. Another program held it (a browser does, a moment
         after Ctrl+C), or no agent answered (it is changing desktops). Never
         "" for either: an empty clipboard is a fact, and the copy is then
         taken as seen and never goes over (ClipboardSync.poll) - reported
         2026-11-21 as a copied text that sometimes did not arrive."""
         from . import clip
-        v = self.call("clip_get", 10.0)
+        v = self.call("clip_get", 10.0, **({} if images else {"images": False}))
         if v is None or (isinstance(v, dict) and v.get("busy")):
             if not self._read_failing:
                 self._read_failing = True
@@ -383,13 +384,14 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
                 elif t in ("clip_seq", "clip_get", "clip_set"):
                     rid = msg.get("rid")
 
-                    def answer(t=t, rid=rid, v=msg.get("v")):
+                    def answer(t=t, rid=rid, v=msg.get("v"),
+                               images=msg.get("images") is not False):
                         # A failure says why, in the service's log - not "".
                         try:
                             if t == "clip_seq":
                                 value = clip_seq()
                             elif t == "clip_get":
-                                got = clip_get()
+                                got = clip_get() if images else clip_get(images=False)
                                 # None is "another program holds it - look
                                 # again", and must not arrive as no answer.
                                 value = ({"busy": True} if got is None else
