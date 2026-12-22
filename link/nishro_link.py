@@ -778,6 +778,9 @@ def _engine(args, cfg, stop=None) -> int:
     # screen, not the service's own, and theirs (userdirs).
     n.files_dest = userdirs.files_folder
     n.on_files = lambda tops, who: userdirs.give_to_person(tops)
+    # What is copied here is read with the rights of the person who copied
+    # it - as the service on either system; run as them, it changes nothing.
+    n.reading_as = userdirs.reading_as_person
     if hub is not None:
         from .clip import ClipboardSync
         n.detect_desktop = hub.desktop
@@ -785,7 +788,6 @@ def _engine(args, cfg, stop=None) -> int:
                                write=hub.clip_write, seq_fn=hub.clip_seq)
         n.clip.log = log
         hub.person_files = files_copied_by_person
-        n.reading_as = userdirs.reading_as_person
 
     if cfg["hub"]:
         where = f"waiting for a device, on the {cfg['side']}"
