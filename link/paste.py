@@ -15,7 +15,7 @@ paste itself puts them where it was made. When something else is copied,
 here or there, the promise leaves the clipboard - but a paste still taking
 from it finishes, and only once nothing holds it does its staging folder go.
 
-    service (here)  <-- loopback, a one-use token -->  helper (the person)
+    service (here)  <-- loopback, a token -->  helper (the person)
       offer {seq, who, bytes}       -->  the promise goes on the clipboard
       <-- paste {seq}                    a paste wants the files
       listed {items}                -->  names, sizes, folders: first
@@ -24,6 +24,11 @@ from it finishes, and only once nothing holds it does its staging folder go.
       done {tops} | failed {why}    -->
       <-- released {seq}                 something else was copied
       <-- gone {seq}                     and no paste is taking from it
+
+The token is made when the service starts and given to each helper it
+starts: on Windows on its command line, which only the same account and
+Administrators can read; on Linux on its standard input, because anyone on
+the computer can read a command line there (window_service.SECRET_ON_STDIN).
 """
 from __future__ import annotations
 
@@ -480,13 +485,17 @@ def launcher(log):
     or as this program run by them."""
     def launch(port, token):
         from . import window_service
-        args = window_service.self_command() + ["--paste-helper", str(port), token]
         if sys.platform == "win32":
+            args = window_service.self_command() + ["--paste-helper", str(port), token]
             if window_service._is_service():
                 from . import winsvc
                 return winsvc.start_as_person(args)
             return subprocess.Popen(args, creationflags=0x08000000)
-        proc = window_service._launch_linux(args, log)
+        # Its token on its standard input, never its command line, which
+        # anyone on a Linux computer can read (window_service.SECRET_ON_STDIN).
+        args = window_service.self_command() + [
+            "--paste-helper", str(port), window_service.SECRET_ON_STDIN]
+        proc = window_service._launch_linux(args, log, secret=token)
         if proc is not None:
             threading.Thread(target=window_service._say_what_it_said, args=(proc, log),
                              daemon=True).start()
