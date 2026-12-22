@@ -436,18 +436,27 @@ def test_a_helper_that_never_answers_is_not_waited_on_for_ever():
             self.ch = winmove.plain_channel(sock)
             self.ch.send(winmove.pack({"t": "host", "token": token}))
             winmove.unpack(self.ch.recv())
-            for i in range(40):
-                self.ch.send(winmove.host_log(f"line {i}"))
-            self.ready.set()
             try:
+                # More lines than the service reads before it gives up, so
+                # it hangs up part-way through them and a send fails: that
+                # is what is being tested, not a fault in this stand-in.
+                # Uncaught, it was reported against the next test, on every
+                # run and every system.
+                for i in range(40):
+                    self.ch.send(winmove.host_log(f"line {i}"))
+                self.ready.set()
                 while True:
                     winmove.unpack(self.ch.recv())
             except winmove.ChannelError:
                 pass
 
+    helper = OnlyTalks()
     why = window_service.attach(near, "lend", "1", "aio",
-                                launch=OnlyTalks().launch)
+                                launch=helper.launch)
     assert "did not say whether it could" in why
+    # it ends here, so anything it raises is this test's
+    helper._thread.join(10)
+    assert not helper._thread.is_alive()
     far.close()
     near.close()
 
