@@ -26,6 +26,15 @@ version, below.
   monitor plugged in or out may take up to 15 seconds to be noticed. Each
   computer has its own mode, and a Lite one works with any other. Nothing
   switches it but you, and an update keeps the mode you had.
+- **A sign by the pointer when a copy, a cut or a paste has worked**:
+  *Copied*, *Cut*, *Pasted from aio*, for about a second, on the screen the
+  pointer is on, whichever keyboard typed the shortcut. Only for what
+  happened: a copy that changed nothing (Ctrl+C in a terminal) has no sign,
+  and neither has a paste of something copied on the same computer. Files
+  from another computer are signed when they have all arrived, or *Not
+  pasted* when they cannot come. A switch in *Developer options*; in Lite it
+  is on on Windows, where it costs nothing, and off on Linux, where it keeps
+  the paste helper running.
 - **Developer options** (*Settings*): a switch for each feature that costs
   something - moving windows, dragging files, copying images. Each mode keeps
   its own switches, so changing one in Lite changes nothing in Full. Moving
@@ -181,6 +190,10 @@ version, below.
   of every 3 seconds all day.
 
 ### Fixed
+- **On Windows, one thing the desk agent could not do no longer stops it
+  playing the input after it.** Found reading the code, never seen: an error
+  in any one call ended its reader, and the keyboard and mouse driven from
+  the other computer went dead with the agent still connected.
 - **Ubuntu: its own keyboard typed nothing while another computer's mouse
   drove it.** With the laptop's mouse on the Ubuntu computer, its keyboard
   was taken along with its mouse, and its keys went nowhere; the laptop's

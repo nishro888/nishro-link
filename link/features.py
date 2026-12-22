@@ -23,6 +23,7 @@ source, so nothing starts running in Lite without anyone deciding it should.
 """
 from __future__ import annotations
 
+import sys
 from typing import NamedTuple
 
 from . import winmove
@@ -52,6 +53,12 @@ FEATURES = (
     Feature("copy_images", "Copy images", True, True,
             "Only while one is copied - a 4K screenshot then takes about "
             "60 MB for a moment."),
+    # Drawn by the desk agent on Windows, which is there anyway; on Linux by
+    # the paste helper's GTK process, which then has to stay up.
+    Feature("copy_signs", "Signs by the pointer", True, sys.platform == "win32",
+            "Copied, Cut, Pasted: a small sign at the arrow for a second. On "
+            "Windows it costs nothing worth counting; on Linux it keeps the "
+            "small helper running, as dragging files does."),
 )
 KEYS = tuple(f.key for f in FEATURES)
 
@@ -69,14 +76,15 @@ LIMITS = {
 
 
 # When something runs: always, in both modes; only while something is under
-# way, ending by itself; or - a feature's key - only for that feature.
+# way, ending by itself; or - a feature's key, or a few - only for those.
 ALWAYS, BRIEFLY = "always", "briefly"
+HELPER = ("drag_files", "copy_signs")   # the paste helper: signs only on Linux
 
 PROCESSES = {               # start.HELPERS
     "--tray": ALWAYS,
     "--agent": ALWAYS,                  # Windows: its hands on the desktop
-    "--paste-helper": "drag_files",     # and while copied files may be pasted here
-    "--drag-picture": "drag_files",     # Linux
+    "--paste-helper": HELPER,           # and while copied files may be pasted here
+    "--drag-picture": HELPER,           # Linux
     "--window-host": "move_windows",
     "--list-windows": BRIEFLY,
     "--windows-back": BRIEFLY,
