@@ -43,6 +43,8 @@ from . import files, protocol
 HELLO_S = 15.0                  # how long a new helper is given to say hello
 LISTED_S = 60.0                 # how long the other computer is given to start sending
 RETRY_S = 30.0                  # how soon the pad tries again a helper that did not start
+REST_S = 10.0                   # a helper nothing needs is let go of after this long:
+                                # longer than a drop may take (node.DROP_WAIT_S)
 
 
 class _Copy:
@@ -116,6 +118,8 @@ class PasteBroker:
         self._tried = None              # when the pad last asked for a start
         self._copies = {}               # seq -> _Copy, while the helper holds its promise
         self._current = None            # the seq whose promise is on the clipboard
+        self._keep = True               # up all the time, for drags - or only when needed
+        self._used = time.monotonic()   # when it was last needed
         self._srv = socket.socket()
         self._srv.bind(("127.0.0.1", 0))
         self._srv.listen(2)
@@ -131,6 +135,8 @@ class PasteBroker:
     def offer(self, msg: dict) -> bool:
         """Put the copy announced in `msg` on this clipboard as a promise.
         False if no helper can be had: the caller then does it the old way."""
+        with self._lock:
+            self._used = time.monotonic()       # before asking for it: see _rest
         ch = self._helper()
         if ch is None:
             return False
@@ -167,6 +173,7 @@ class PasteBroker:
         the service, before anyone signed in, or it has gone - one is started
         for the next drag, at most every RETRY_S."""
         ch = self._ch
+        self._used = time.monotonic()           # a drop may still come: see _rest
         if ch is None:
             now = time.monotonic()
             if on and (self._tried is None or now - self._tried >= RETRY_S):
@@ -201,6 +208,44 @@ class PasteBroker:
         """Have the helper running before anything needs it - the drop pad
         must be there the moment a drag crosses. Off the input path."""
         threading.Thread(target=self._helper, daemon=True, name="paste-start").start()
+
+    def keep(self, on: bool) -> None:
+        """Whether the helper stays up all the time - for drags, which must
+        find their pad the moment they cross - or only while files copied
+        over there may be pasted here (features.py: drag_files). It is
+        started for those by offer() as it is, and let go of once nothing
+        holds them. Never waits."""
+        self._keep = bool(on)
+        if not self._keep:
+            self._rest_later()
+        elif self._ch is None:
+            self.ensure()
+
+    def _rest_later(self, after: float = None) -> None:
+        """Look, a little later, whether the helper can go. Asked each time
+        something stops needing it, so nothing has to keep asking."""
+        if self._keep:
+            return
+        t = threading.Timer(REST_S if after is None else after, self._rest)
+        t.daemon = True
+        t.start()
+
+    def _rest(self) -> None:
+        """Let go of a helper that nothing needs. Whether it does is settled
+        under the lock, and offer() says it needs one, under the same lock,
+        before it asks for one - so it either keeps this one or starts
+        another, and never puts a promise on one that is going."""
+        with self._lock:
+            if self._keep or self._ch is None or self._copies:
+                return                  # the last promise to go asks again
+            left = self._used + REST_S - time.monotonic()
+            if left <= 0:
+                ch, self._ch = self._ch, None
+        if left > 0:
+            self._rest_later(left + 0.05)
+            return
+        ch.close(flush=0.5)
+        self.log("clipboard: the paste helper is not needed now - stopped")
 
     def stop(self) -> None:
         with self._lock:
@@ -251,9 +296,11 @@ class PasteBroker:
             sock.settimeout(None)
             with self._lock:
                 old, self._ch = self._ch, ch
+                self._used = time.monotonic()
             if old is not None:
                 old.close()
             self._hello.set()
+            self._rest_later()
             while True:
                 msg = ch.recv()
                 if msg is None:
@@ -291,7 +338,10 @@ class PasteBroker:
                 self._current = None            # off the clipboard: not ours to read
             if t == "gone":
                 old = self._drop(copy)
+                self._used = time.monotonic()
         self._remove(old)
+        if t == "gone":
+            self._rest_later()
         if t == "paste":
             self._paste(copy)
 

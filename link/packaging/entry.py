@@ -19,7 +19,7 @@ import traceback
 
 
 def main() -> int:
-    from link.nishro_link import main as run
+    from link.start import main as run
     return run()
 
 
