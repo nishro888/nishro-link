@@ -195,6 +195,14 @@ class PasteBroker:
         """Where the pointer is, for a helper that cannot ask (Wayland)."""
         self._tell({"t": "picture_at", "x": int(x), "y": int(y)})
 
+    def sign(self, text: str, icon: str, x: int, y: int) -> None:
+        """The sign by the pointer (signs.py), drawn by the helper at (x, y)
+        - on Linux, where nothing else in the person's session can. Only if
+        the helper is there: it is kept up while signs are on (keep), and a
+        sign is no reason to wait for one."""
+        self._tell({"t": "sign", "text": str(text)[:60], "icon": str(icon),
+                    "x": int(x), "y": int(y)})
+
     def _tell(self, msg: dict) -> None:
         ch = self._ch
         if ch is None:
@@ -424,6 +432,14 @@ class PasteBroker:
         self._send(event)
         if event["t"] == "failed":
             self.log(f"clipboard: the paste could not be done: {event['why']}")
+        if event["t"] in ("done", "failed"):
+            pasted = getattr(self.node, "pasted", None)     # the sign by the pointer
+            if pasted is not None:
+                who = copy.offer.get("origin") or copy.offer.get("from") or "another device"
+                try:
+                    pasted(who, event["t"] == "done")
+                except Exception:
+                    pass
 
     def _send(self, event: dict) -> None:
         ch = self._ch

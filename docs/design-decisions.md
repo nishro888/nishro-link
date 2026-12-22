@@ -754,6 +754,46 @@ by looking again and again.
 a large copy never holds up the pointer; files only when pasted, through a
 helper that runs as the person.
 
+### The sign by the pointer: only for what happened
+
+Asked for: "on copy/cut/paste, mouse arrow's tail should have a signal or
+something optimal animation as a sign of successfull copy/cut/paste". The
+word that decided the design is *successful*: a sign for a copy that did
+not happen is worse than none, because it teaches the person to stop
+looking.
+
+- **A shortcut is a question, the clipboard the answer.** Ctrl+C in a
+  terminal stops a program; Shift+Delete in a file manager deletes. So a
+  copy or cut shortcut that reached this computer's programs only starts a
+  wait of 1.5 seconds, and the sign comes when a change made here is seen
+  in it. Windows' change counter makes the looking a function call, so it
+  is looked at every 50 ms meanwhile; on Linux a look runs a program, so it
+  is made twice at most, at 0.25 and 0.9 seconds. A change seen up to 0.2 s
+  *before* the key counts: through the desk agent the program can copy
+  before the key reaches the service.
+- **A paste cannot be seen at all** for text and images - the program reads
+  the clipboard and tells nobody. So the paste sign is about the part that
+  is Nishro Link's: what this clipboard holds came from that computer, and
+  nothing has been copied here since (looked at once more at the paste, for
+  a copy from a menu). Files from over there are the exception: their
+  promise (paste.py) is asked for by the paste itself, so they are signed
+  when they have all arrived, or *Not pasted*.
+- **Keys from both keyboards count**, as the programs see them: Ctrl held
+  on one and C pressed on the other is a Ctrl+C here. A press counts where
+  it went (local_key), and a release always, so a modifier is never thought
+  held after it was let go of elsewhere.
+- **Where it is drawn:** on the screen the pointer is on - shown later than
+  the pointer left, it would be shown to nobody, so it is not. On Windows
+  the desk agent draws it, which is there anyway (sign_win.py: a layered
+  window, its round corners worked out once per sign). On Linux only the
+  compositor may draw over everything, so it is a popup of the paste
+  helper's GTK process, as the drag picture is - which therefore has to
+  stay up while signs are on. Hence the one switch whose Lite default
+  depends on the system: on in Lite on Windows, off on Linux.
+- **It stays where it appeared** and fades: a sign that chased the pointer
+  would be one more thing moving where the person looks, and on Linux it
+  would cost a message for every movement.
+
 ---
 
 ## 17. Finding the pointer: what counts as a shake
