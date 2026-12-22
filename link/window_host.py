@@ -213,15 +213,16 @@ def open_window(which: str, log):
         return None, (str(e) or f"the window could not be opened ({e!r})")
 
 
-def lend(which: str, to_whom: str, ch, log, window=None) -> str:
+def lend(which: str, to_whom: str, ch, log, window=None, fps=None) -> str:
     """Hide one of our windows and send what it looks like over `ch`.
-    `window` is the one open_window() opened; without it, it is opened here."""
+    `window` is the one open_window() opened; without it, it is opened here.
+    `fps`: pictures a second at most, as the service says (features.py)."""
     if window is None:
         window, why = open_window(which, log)
         if window is None:
             return why
     session = winmove.HomeSession(ch, window, _encoder(), log=log,
-                                  typing=_bangla_for(window, log))
+                                  typing=_bangla_for(window, log), fps=fps)
 
     # The window is hidden only once the frame is really up over there, so a
     # frame that never appears cannot leave a window invisible here; and it
@@ -286,11 +287,11 @@ def _bangla_for(window, log):
         return None
 
 
-def show(which: str, whose: str, ch, log) -> str:
+def show(which: str, whose: str, ch, log, fps=None) -> str:
     """Show a window that lives on `whose` computer, here."""
     from . import window_frame
     frame = window_frame.Frame(where=whose or "the other computer", log=log)
-    session = winmove.AwaySession(ch, frame, log=log)
+    session = winmove.AwaySession(ch, frame, log=log, fps=fps)
     try:
         why = session.run()
         log(f"the window from {whose} has gone back ({why})")
@@ -359,9 +360,12 @@ def one_window(port: int, token: str, kind: str, which: str, whose: str,
         ch.send(winmove.pack({"t": "host_ready", "ok": not why, "why": why}))
         if why:
             return why
+        # The service's limit for this computer, told rather than read: on
+        # Linux this process runs as the person, who cannot read its settings.
+        fps = answer.get("fps")
         if kind == "lend":
-            return lend(which, whose, ch, log, window=window)
-        return show(which, whose, ch, log)
+            return lend(which, whose, ch, log, window=window, fps=fps)
+        return show(which, whose, ch, log, fps=fps)
     finally:
         ch.close()
 

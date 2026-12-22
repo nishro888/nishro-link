@@ -16,6 +16,27 @@ Works with every 1.x.
 version, below.
 
 ### Added
+- **Lite mode, for computers with little memory** (8 GB or less). *Settings ->
+  Performance*, or *Lite mode* in the tray's menu: at once, with no restart,
+  and kept after one. The mouse, the keyboard, copying and pasting text,
+  images and files, finding the pointer and Bangla typing all work as
+  before. Moving windows and dragging files are off, and the helper that
+  waits for drags is no longer kept running: it is started when files copied
+  on the other computer can be pasted here, and stops after them. On Linux, a
+  monitor plugged in or out may take up to 15 seconds to be noticed. Each
+  computer has its own mode, and a Lite one works with any other. Nothing
+  switches it but you, and an update keeps the mode you had.
+- **Developer options** (*Settings*): a switch for each feature that costs
+  something - moving windows, dragging files, copying images. Each mode keeps
+  its own switches, so changing one in Lite changes nothing in Full. Moving
+  windows switched on in Lite means one window at a time and up to 10
+  pictures a second, instead of four and 25; a computer sending a window to
+  a Lite one keeps to that too, whatever its version.
+- **Where dragging files is off, the pointer stays** on that computer while
+  the left button is held, whichever computer's mouse it is. Nothing could
+  catch files dragged off it, and a drag let go of elsewhere would stay
+  stuck. Files dragged *to* it still arrive. (Driven from an older version,
+  which lets the pointer leave, the drag is stopped with Esc instead.)
 - **Type Bangla from the other computer's keyboard.** Where Avro Keyboard is
   running, F12 on the other computer's keyboard now switches Bangla on and
   off, and the letters come out exactly as Avro would type them. Avro cannot
@@ -29,10 +50,11 @@ version, below.
   keyboard used over there drive it. It is the window that moves, not the
   program, which is why a Windows program's window can appear on a Linux
   screen. **Off until you switch it on**, on both computers
-  (Settings -> *Move windows between computers*), because a moved window's
+  (Settings -> Developer options -> *Move windows between computers*), because a moved window's
   pictures and what you type into it travel to the other computer - sealed
   like everything else on the link, with keys of their own, on a connection
-  of their own so a window never holds up the pointer.
+  of their own so a window never holds up the pointer. The other computers
+  know at once when one switches it on or off, without reconnecting.
   - From the tray: *Move the current window to*, then the computer - with
     the window it means **named above it**, so there is never a doubt about
     which one is about to go. Or Win+Shift+Left/Right,
@@ -148,6 +170,15 @@ version, below.
   checks have learned to distrust them. The release build now compiles it
   from PyInstaller's source. The setup's first page also says that it adds a
   Windows Firewall rule (home and work networks, not public ones).
+- **Lighter in memory.** Nishro Link is a service and a few small programs
+  beside it - the tray, the desk agent on Windows, the paste helper, one for
+  each moved window. Each loaded all of Nishro Link before doing its one
+  job; now each loads only what it needs. Installed on a Windows laptop,
+  the tray, the desk agent and the paste helper use about 19 MB less
+  together. Measured from source: about 10 MB less for a moved window's,
+  and 32 MB less for a moment while a copied 4K image is converted. Avro Keyboard
+  is now looked for only while another computer controls this one, instead
+  of every 3 seconds all day.
 
 ### Fixed
 - **`nishro-link --setup` stopped at once** with an error instead of asking

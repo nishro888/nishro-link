@@ -1190,3 +1190,291 @@ def test_a_drop_made_here_sends_nothing(pair, src, tmp_path):
     helper.ch.send({"t": "dropped", "paths": [str(src / "letter.docx")]})
     time.sleep(1.0)
     assert not (tmp_path / "aio" / files.FOLDER).exists()
+
+
+# ============================================ dragging switched off (Lite)
+def switch(node, mode="full", **on):
+    """What Settings does: the mode, and its switches as given."""
+    from link import features
+    node.set_features(mode, dict(features.switches({"mode": mode}), **on))
+
+
+def escapes(inj):
+    return [c for c in inj.calls if c[:2] == ("key", node_mod.KEY_ESC)]
+
+
+def push(cap, times=8):
+    """Against the laptop's left edge, with the aio beyond it."""
+    for _ in range(times):
+        cap.sink.on_pointer(0, 384, -5, 0)
+
+
+def test_with_dragging_off_the_pointer_stays_here_until_the_button_is_up(pair, monkeypatch):
+    """Nothing here could catch a drag that left, so none leaves - files, a
+    selection or a window alike. Let go of, the pointer crosses as ever."""
+    monkeypatch.setattr(node_mod, "GATE_MOST_S", 0.2)
+    switch(pair.hub, "lite")
+    pair.hub_cap.sink.on_button("left", True)
+    push(pair.hub_cap)
+    time.sleep(0.6)                                # no limit to it, as there is for a pad
+    push(pair.hub_cap)
+    assert not pair.hub_core.cursor_is_remote(), "the drag left"
+    assert "laptop" not in pair.helpers, "a helper was started for a pad"
+    pair.hub_cap.sink.on_button("left", False)
+    assert pair.hub_inj.calls == [] or not escapes(pair.hub_inj), "Esc was pressed"
+    assert ("button", "left", False) not in pair.hub_inj.calls, \
+        "this desktop saw the release itself"
+    push(pair.hub_cap, 1)
+    pair.wait(lambda: pair.hub_core.cursor_is_remote(), what="crossing as ever")
+
+
+def test_with_dragging_off_on_linux_the_pointer_stays_here_too(pair):
+    pair.aio.pad_pins = True
+    switch(pair.aio, "lite")
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)
+    for _ in range(4):
+        pair.aio_cap.sink.on_motion(5000, 0)
+    time.sleep(0.5)
+    assert not pair.aio_core.cursor_is_remote()
+    assert "aio" not in pair.helpers and not getattr(pair.aio_cap, "mice_open", [])
+    pair.aio_cap.sink.on_button("left", False)
+    pair.aio_cap.sink.on_motion(5000, 0)
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="crossing as ever")
+
+
+def test_a_right_button_or_none_never_keeps_the_pointer(pair):
+    switch(pair.hub, "lite")
+    pair.hub_cap.sink.on_button("right", True)
+    push(pair.hub_cap, 1)
+    pair.wait(lambda: pair.hub_core.cursor_is_remote(), what="over, the right button held")
+
+
+def aio_presses_on_the_laptop(pair):
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)
+    pair.wait(lambda: ("button", "left", True) in pair.hub_inj.calls,
+              what="the press played on the laptop")
+    pair.hub_inj.calls.clear()
+
+
+def test_the_driving_mouse_stays_too_where_dragging_is_off(pair):
+    """The other computer's mouse presses on this one. It is kept there by
+    the computer whose mouse it is - so what was being done there ends as it
+    does with a mouse of its own, with no Esc, which could close a box or
+    leave a full screen."""
+    switch(pair.hub, "lite")
+    pair.wait(lambda: "laptop" in pair.aio_core.no_dragging, what="the aio told")
+    aio_presses_on_the_laptop(pair)
+    for _ in range(4):
+        pair.aio_cap.sink.on_motion(-5000, 0)               # for home
+    time.sleep(0.3)
+    assert pair.aio_core.cursor_is_remote(), "the drag left the laptop"
+    pair.aio_cap.sink.on_button("left", False)
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls,
+              what="the release played where the press was")
+    assert not escapes(pair.hub_inj)
+    assert pair.hub_inj.calls.count(("button", "left", False)) == 1
+    pair.aio_cap.sink.on_motion(-5000, 0)
+    pair.wait(lambda: not pair.aio_core.cursor_is_remote(), what="home as ever")
+
+
+def test_an_older_driver_that_lets_a_drag_leave_has_it_stopped(pair):
+    """It never heard of this, so it does not keep the pointer: the drag is
+    stopped where it began, as one with no pad always was, and the button
+    does not stay down."""
+    switch(pair.hub, "lite")
+    pair.wait(lambda: "laptop" in pair.aio_core.no_dragging, what="the aio told")
+    pair.aio_core.no_dragging = set()                       # as an older one is
+    aio_presses_on_the_laptop(pair)
+    pair.aio_cap.sink.on_motion(-5000, 0)
+    pair.wait(lambda: not pair.aio_core.cursor_is_remote(), what="the pointer home")
+    pair.wait(lambda: pair.hub_core.cursor_is_remote(), what="the laptop to know")
+    pair.aio_cap.sink.on_button("left", False)
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls, what="let go of")
+    calls = pair.hub_inj.calls
+    first = calls.index(("button", "left", False))
+    assert calls[:first][-2:] == [("key", node_mod.KEY_ESC, 1), ("key", node_mod.KEY_ESC, 0)]
+    assert calls.count(("button", "left", False)) == 1
+    assert "laptop" not in pair.helpers
+
+
+def test_files_dragged_to_a_lite_computer_still_arrive_without_the_picture(
+        pair, src, tmp_path):
+    shown = []
+    pair.aio.picture = shown.append
+    switch(pair.aio, "lite")
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    push(pair.hub_cap, 1)
+    pair.wait(lambda: pads(helper) == [True], what="the pad up")
+    gen, dragged = up(helper), [str(src / "letter.docx")]
+    say(helper, "dragging", dragged, gen)
+    pair.wait(lambda: pair.aio._picture_from == "laptop", what="the aio to hear of the drag")
+    pair.hub_cap.sink.on_button("left", False)
+    say(helper, "dropped", dragged, gen)
+    dest = tmp_path / "aio" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the dropped file")
+    assert not [info for info in shown if info], "pictured all the same"
+
+
+def test_esc_on_a_lite_computer_still_stops_a_drag_coming_to_it(pair, src):
+    """Not pictured there, but it is over there: Esc stops it all the same."""
+    pair.aio.picture = lambda info: None
+    switch(pair.aio, "lite")
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    push(pair.hub_cap, 1)
+    pair.wait(lambda: pads(helper) == [True], what="the pad up")
+    say(helper, "dragging", [str(src / "letter.docx")], up(helper))
+    pair.wait(lambda: pair.aio._picture_from == "laptop", what="the aio to hear of the drag")
+    pair.aio_cap.sink.on_key(node_mod.KEY_ESC, 1)
+    pair.wait(lambda: pair.hub._cancelled, what="the laptop's drag stopped")
+
+
+def test_switched_off_during_a_drag_it_ends_as_it_began(pair, src, tmp_path):
+    """One that began with a pad ends on it: switched off under it, its
+    release had nothing to land on. Only then is dragging off."""
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    push(pair.hub_cap, 1)
+    pair.wait(lambda: pads(helper) == [True], what="the pad up")
+    gen, dragged = up(helper), [str(src / "letter.docx")]
+    say(helper, "dragging", dragged, gen)
+    pair.wait(lambda: pair.aio._picture_from == "laptop", what="the drag pictured")
+    pair.wait(lambda: pair.hub._pad_ready_gen == gen, what="the pad's word heard")
+    switch(pair.hub, "lite")
+    assert pair.hub.drag_files is True and pads(helper) == [True], "changed under the drag"
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_button("left", False)
+    assert ("button", "left", False) in pair.hub_inj.calls and not escapes(pair.hub_inj)
+    assert pair.hub.drag_files is False, "off once it was over"
+    pair.wait(lambda: pads(helper) == [True, False], what="the pad taken down")
+    pair.wait(lambda: pair.aio._picture_from is None, what="its picture gone")
+    say(helper, "dropped", dragged, gen)
+    dest = tmp_path / "aio" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="what was dropped, sent")
+
+
+def test_switched_on_with_the_button_held_it_waits_for_the_button(pair):
+    """Begun with the pointer kept here, it stays here to its end."""
+    switch(pair.hub, "lite")
+    pair.hub_cap.sink.on_button("left", True)
+    push(pair.hub_cap, 2)
+    switch(pair.hub, "full")
+    push(pair.hub_cap, 2)
+    assert not pair.hub_core.cursor_is_remote()
+    pair.hub_cap.sink.on_button("left", False)
+    assert pair.hub.drag_files is True
+    pair.wait(lambda: "laptop" in pair.helpers, what="the helper started for drags")
+    push(pair.hub_cap, 1)
+    pair.wait(lambda: pair.hub_core.cursor_is_remote(), what="over")
+
+
+# ------------------------------------------------ the helper, when not kept
+@pytest.fixture
+def broker(tmp_path, monkeypatch):
+    monkeypatch.setattr(paste, "REST_S", 0.3)
+    helpers, logs = [], []
+
+    def launch(port, token):
+        helpers.append(FakeHelper(port, token))
+        return helpers[-1]
+    b = paste.PasteBroker(FetchesNothing(), launch, lambda: str(tmp_path), log=logs.append)
+    b.helpers, b.logs = helpers, logs
+    try:
+        yield b
+    finally:
+        b.stop()
+
+
+def test_a_helper_kept_up_stays_and_one_not_kept_goes(broker):
+    broker.keep(True)
+    wait_for(broker.ready, "started at once, for drags")
+    time.sleep(0.8)
+    assert broker.ready(), "stopped although drags need it"
+    broker.keep(False)
+    wait_for(lambda: not broker.ready(), "let go of")
+    broker.keep(True)
+    wait_for(broker.ready, "started again")
+    assert len(broker.helpers) == 2
+
+
+def test_not_kept_it_comes_for_a_copy_and_goes_after_it(broker):
+    broker.keep(False)
+    time.sleep(0.2)
+    assert broker.helpers == [], "started with nothing to do"
+    assert broker.offer({"seq": 5, "from": "aio", "bytes": 10}) is True
+    helper = broker.helpers[0]
+    wait_for(lambda: helper.offered(), "the promise")
+    time.sleep(1.0)
+    assert broker.ready(), "stopped while its promise was on the clipboard"
+    helper.released(5)                      # something else was copied here
+    time.sleep(0.6)
+    assert broker.ready(), "stopped while a paste was still taking from it"
+    helper.gone(5)
+    wait_for(lambda: not broker.ready(), "let go of after the copy")
+    assert broker.offer({"seq": 6, "from": "aio", "bytes": 10}) is True
+    wait_for(lambda: len(broker.helpers) == 2 and broker.helpers[1].offered(),
+             "a new one for the next copy")
+
+
+def test_wanted_again_before_it_had_gone_the_helper_stays(broker):
+    """Off and on again: the look set for later, when it was off, must see
+    that it is wanted now."""
+    broker.keep(True)
+    wait_for(broker.ready, "the helper")
+    broker.keep(False)
+    broker._used -= 60                      # nothing has needed it for a while
+    broker.keep(True)
+    time.sleep(0.8)
+    assert broker.ready() and len(broker.helpers) == 1
+
+
+def test_the_helper_cannot_go_between_being_asked_for_and_the_promise(broker, monkeypatch):
+    """The look comes in the narrowest place: a copy has been given the
+    helper, and its promise is not on it yet."""
+    broker.keep(False)
+    assert broker.offer({"seq": 1, "from": "aio", "bytes": 1}) is True
+    wait_for(lambda: broker.helpers[0].offered(), "the first promise")
+    broker.helpers[0].gone(1)
+    wait_for(lambda: not broker._copies, "the first promise gone")
+    broker._used -= 60                      # unused for a while: about to go
+    real = broker._helper
+
+    def given():
+        ch = real()
+        broker._rest()
+        return ch
+    monkeypatch.setattr(broker, "_helper", given)
+    assert broker.offer({"seq": 2, "from": "aio", "bytes": 1}) is True
+    assert broker.ready(), "gone with a promise on its way to it"
+    wait_for(lambda: any(m["seq"] == 2 for h in broker.helpers for m in h.offered()),
+             "the second promise")
+
+
+def test_a_copy_that_comes_as_the_helper_goes_is_never_lost(broker):
+    """Whichever is first - the helper let go of, or a new copy asking for
+    one - its promise is on a helper that is there."""
+    broker.keep(False)
+    for seq in range(1, 9):
+        assert broker.offer({"seq": seq, "from": "aio", "bytes": 1}) is True
+        wait_for(lambda: any(m["seq"] == seq for h in broker.helpers for m in h.offered()),
+                 "the promise")
+        assert broker.ready()
+        for h in broker.helpers:
+            if any(m["seq"] == seq for m in h.offered()):
+                h.gone(seq)
+        time.sleep(0.28 + 0.01 * seq)       # on either side of REST_S
+    assert not [x for x in broker.logs if "did not start" in x]
+
+
+def test_a_drop_still_to_come_is_waited_for():
+    """Let go of, a drag's drop may still be on its way (DROP_WAIT_S): a
+    helper stopped before then would take it with it."""
+    assert paste.REST_S > node_mod.DROP_WAIT_S
