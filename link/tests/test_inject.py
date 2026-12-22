@@ -128,6 +128,7 @@ def windows_injector_on_paper(sent, scan=30):
     from link.inject import WindowsInjector
     inj = WindowsInjector.__new__(WindowsInjector)
     inj.c = ctypes
+    inj._mods, inj._swallowed = {}, set()   # the keys held, as __init__ starts them
 
     def map_virtual_key(vk, how):
         return scan
