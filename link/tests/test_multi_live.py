@@ -379,3 +379,33 @@ def test_a_desktop_that_moved_its_corner_moves_capture_and_injection():
                                                (-1920, -148, 1920, 1080)]))
     assert ("capture", -1920, -148) in seen and ("inject", -1920, -148) in seen
     assert core.layout.get("laptop").w == 3286
+
+
+# ------------------------------------------- where files are not dragged from
+def test_a_member_learns_from_the_hub_where_dragging_is_off(trio):
+    """One AIO's mouse may press on the other: they speak only through the
+    laptop, which says who is in Lite - now, as it changes, and to one that
+    joins later."""
+    from link import features
+    lite, full = (features.switches({"mode": m}) for m in ("lite", "full"))
+    trio["aio2"].set_features("lite", lite)          # before it connects: its hello
+    trio.start().all_connected().row()
+    for name in ("laptop", "aio1"):
+        trio.wait(lambda n=name: "aio2" in trio.core(n).no_dragging, f"{name} to know")
+    trio["aio2"].set_features("full", full)
+    trio.wait(lambda: not any(trio.core(n).no_dragging for n in ("laptop", "aio1")),
+              "both to hear it is on again")
+    trio["laptop"].set_features("lite", lite)
+    for name in ("aio1", "aio2"):
+        trio.wait(lambda n=name: trio.core(n).no_dragging == {"laptop"},
+                  f"{name} to hear it of the laptop")
+
+
+def test_a_saved_list_of_devices_never_says_who_drags(trio):
+    """The list is kept between runs; this is only ever said as it is now."""
+    trio.start().all_connected()
+    hub = trio["laptop"]
+    hub.core.devices = [{"name": "aio1", "id": "x", "dragging": False}]
+    assert all("dragging" not in d for d in hub.roster_devices())
+    hub.core.set_dragging("aio1", False)
+    assert [d["name"] for d in hub.roster_devices() if d.get("dragging") is False] == ["aio1"]

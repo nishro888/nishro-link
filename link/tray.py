@@ -70,6 +70,7 @@ def state(s) -> dict:
     return {"icon": icon, "header": header, "tooltip": tooltip,
             "sharing": bool(s.get("enabled")), "devices": devices,
             "notify": bool(s.get("notify", True)), "reachable": True,
+            "lite": s.get("mode") == "lite",
             # Moving windows between computers (docs/moving-windows.md).
             "move_windows": bool(s.get("move_windows")),
             "windows_here": list(s.get("windows_here") or []),
@@ -174,6 +175,8 @@ def menu(st: dict) -> list:
         {"kind": "check", "label": "Sharing", "action": "sharing",
          "checked": bool(st["sharing"]), "enabled": live},
         {"kind": "item", "label": "Release input", "action": "release", "enabled": live},
+        {"kind": "check", "label": "Lite mode", "action": "lite",
+         "checked": bool(st.get("lite")), "enabled": live},
         {"kind": "sep"},
         {"kind": "sub", "label": "Devices", "items": devices, "enabled": True},
     ] + window_items(st) + [
@@ -382,13 +385,19 @@ class Tray:
     def act(self, action) -> None:
         try:
             api = self.api
-            if action in ("sharing", "release") and api is None:
+            if action in ("sharing", "release", "lite") and api is None:
                 return
             if action == "sharing":
                 on = not (self.st or {}).get("sharing")
                 api.command("/api/enable" if on else "/api/disable", {})
             elif action == "release":
                 api.command("/api/release", {})
+            elif action == "lite":
+                lite = (self.st or {}).get("lite")
+                got = api.command("/api/config",
+                                  {"mode": "full" if lite else "lite"}) or {}
+                if got.get("error"):
+                    self.ui.notify("Nishro Link", got["error"])
             elif action == "open":
                 spawn(self.open_command)
             elif action == "add":

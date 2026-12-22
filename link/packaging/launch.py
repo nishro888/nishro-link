@@ -11,6 +11,6 @@ program: /usr/lib/nishro-link/launch.py, or ~/.local/share/nishro-link.
 """
 import sys
 
-from link.nishro_link import main
+from link.start import main
 
 sys.exit(main())

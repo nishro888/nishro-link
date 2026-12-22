@@ -277,6 +277,13 @@ def _read(fmt):
         k32.GlobalUnlock(h)
 
 
+def has_image() -> bool:
+    """Is there an image to read? Asked without opening the clipboard, or
+    reading any of it."""
+    return bool(u32.IsClipboardFormatAvailable(_png_format())
+                or u32.IsClipboardFormatAvailable(CF_DIB))
+
+
 @_serial
 def get_image():
     """The clipboard's image as PNG bytes, or None when it holds none."""
@@ -309,11 +316,12 @@ def _dib_to_png(dib: bytes):
     if offset >= len(dib):
         return None
     g = _gdiplus()
-    buf = ctypes.create_string_buffer(dib, len(dib))     # alive until saved:
-    bmp = ctypes.c_void_p()                              # GDI+ may read it late
-    if g.GdipCreateBitmapFromGdiDib(ctypes.addressof(buf),
-                                    ctypes.addressof(buf) + offset,
-                                    ctypes.byref(bmp)) != 0:
+    # Where the pixels already are, not a copy of them: GDI+ only reads them
+    # (it may read them late, and `dib` is alive until this is saved). At 4K
+    # a copy was another 32 MB, a third of what the conversion took.
+    at = ctypes.cast(ctypes.c_char_p(dib), ctypes.c_void_p).value
+    bmp = ctypes.c_void_p()
+    if g.GdipCreateBitmapFromGdiDib(at, at + offset, ctypes.byref(bmp)) != 0:
         return None
     try:
         return _bitmap_to_png(bmp)

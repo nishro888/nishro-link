@@ -79,7 +79,8 @@ def relay():
             detect=lambda: Desktop(0, 0, 3286, 1080, ((0, 0, 1920, 1080),
                                                      (1920, 148, 1366, 768))),
             desk_name=lambda: "Default", showing=lambda: showing["name"],
-            clip_get=lambda: board["text"],
+            clip_get=lambda images=True: (board["text"] if images
+                                          else board.get("without", board["text"])),
             clip_set=lambda v: board.update(text=v) or True,
             clip_seq=lambda: board["seq"], watch_every=0.05, stop=stop)
     t = threading.Thread(target=go, daemon=True)
@@ -143,6 +144,20 @@ def test_files_hidden_from_the_agent_are_asked_of_the_person(relay):
     board["seq"] += 1
     hub.clip_read()
     assert asked == [1, 1], "a new copy is"
+
+
+def test_the_agent_is_told_not_to_read_an_image_and_nobody_is_asked_for_files(relay):
+    """With copying images off. There being an image is an answer: taken for
+    an empty clipboard, it started a program to ask the person for files at
+    every image they copied."""
+    from link import clip
+    hub, board = relay["hub"], relay["board"]
+    hub.person_files = lambda: pytest.fail("asked although there is an image")
+    board["text"] = (clip.IMAGE, b"\x89PNG")
+    board["without"] = clip.IMAGE_LEFT
+    assert hub.clip_read(images=False) == clip.IMAGE_LEFT
+    board["without"] = "text as ever"
+    assert hub.clip_read(images=False) == "text as ever"
 
 
 def test_text_is_never_taken_for_files(relay):

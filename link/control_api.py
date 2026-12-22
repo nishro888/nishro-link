@@ -25,7 +25,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import access, autostart, config, files, pairing, runtime
+from . import access, autostart, config, features, files, pairing, runtime
 
 MAX_BODY = 64 * 1024     # every real command is a few hundred bytes
 
@@ -53,7 +53,7 @@ class ControlAPI:
         node.on_manage = self._on_manage
         node.on_policy = self._on_policy
         node.core.find_on_shake = bool(cfg.get("find_on_shake", True))
-        node.move_windows = bool(cfg.get("move_windows", False))
+        self._features_changed()
         # What the hub remembers of each device, for a rename or a return.
         for d in cfg.get("devices") or []:
             if d.get("id") and d.get("name"):
@@ -258,6 +258,9 @@ class ControlAPI:
             "find_on_shake": bool(self.node.core.find_on_shake),
             "notify": bool(self.cfg.get("notify", True)),
             "move_windows": bool(self.node.move_windows),
+            # Full or Lite, and that mode's switches (features.py).
+            "mode": features.mode(self.cfg),
+            "features": features.switches(self.cfg),
             # Bangla for another computer's keyboard (bangla.py): whether it
             # is on offer here at all, and whether F12 has switched it on.
             "bangla_here": bool(self._bangla_here()),
@@ -946,6 +949,10 @@ class ControlAPI:
         return autostart.command(["--config", str(self.cfg_path)]
                                  if self.cfg_path else [])
 
+    def _features_changed(self) -> None:
+        """What the settings say is on, in force (Node.set_features)."""
+        self.node.set_features(features.mode(self.cfg), features.switches(self.cfg))
+
     def _bangla_here(self) -> bool:
         ok = getattr(self.node, "bangla_ok", None)
         try:
@@ -1116,15 +1123,25 @@ class ControlAPI:
             # config), so it applies from the next key, with no restart.
             self.cfg["bangla_phonetic"] = bool(body["bangla_phonetic"])
             live["bangla_phonetic"] = self.cfg["bangla_phonetic"]
-        if "move_windows" in body:
-            on = bool(body["move_windows"])
-            self.cfg["move_windows"] = on
-            self.node.move_windows = on
-            if not on:
-                # Switched off: everything comes home at once, here and on
-                # the other computer (R1, R6).
-                self.node.bring_windows_home(None)
-            live["move_windows"] = on
+        wanted = dict(body.get("features") or {})
+        if "move_windows" in body:              # its name before there were others
+            wanted["move_windows"] = body["move_windows"]
+        if "mode" in body or wanted:
+            # Both checked before either is changed. The switches are the
+            # new mode's, where one is given.
+            mode = body.get("mode", features.mode(self.cfg))
+            unknown = sorted(set(wanted) - set(features.KEYS))
+            if mode not in features.MODES:
+                return {"error": f"mode must be full or lite, not {mode!r}"}
+            if unknown:
+                return {"error": f"there is no feature called {unknown[0]!r}"}
+            features.set_mode(self.cfg, mode)
+            for key, on in wanted.items():
+                features.set_switch(self.cfg, key, bool(on))
+                live[key] = bool(on)
+            if "mode" in body:
+                live["mode"] = mode
+            self._features_changed()
         if "find_on_shake" in body:
             on = bool(body["find_on_shake"])
             self.cfg["find_on_shake"] = on

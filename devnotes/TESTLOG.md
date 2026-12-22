@@ -4,6 +4,91 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-01 - lighter helpers, Lite mode, Developer options
+
+- **Asked by the maintainer:** Nishro Link light enough for computers with
+  8 GB, the heavy and rarely used features off, and all of it controllable;
+  then "focus on building lite mode, and features on/off developer options".
+- **Before, on the laptop** (`eee3ce8` installed, one 60 s reading, the AIO
+  connected): service 25.4 MB, tray 23.1, paste helper 20.8, desk agent
+  20.5 - 89.8 MB private; 1.4% of one core in all.
+- **`fix/lighter-helpers` (4cb2266).** Every helper loaded the whole
+  program. From source, imports only, before -> after: desk agent 20.0 ->
+  12.9 MB, tray 20.3 -> 13.4, paste helper 20.0 -> 11.4, a moved window's
+  process 20.1 -> 9.7. A copied 4K image's conversion peaks at 64.4 MB, not
+  96.5 (a needless copy of its pixels). Avro is looked for only while
+  another computer drives (6 ms every 3 s before).
+- **The built program's paste helper**, beside a stand-in for the service:
+  14.4-14.5 MB (three runs; 20.8 running now), ready in 0.16-0.29 s, gone at
+  once when let go. So the packaged saving is smaller than from source:
+  6.4 MB, not 8.6. **The other processes are not measured built, and the
+  total in Lite is not measured at all** until it is installed (expected:
+  about 55-60 MB).
+- **`feat/lite-mode` (fe891c7).** Full and Lite, each with its own switches.
+  Dragging off keeps the pointer on that computer while the left button is
+  held, with either mouse. The plan had been to play Esc and the release
+  for the other computer's mouse; that is right for files, but after a
+  selection or a scroll bar Esc can close a dialog, so the driving computer
+  keeps the pointer instead. Esc stays for drivers too old to know.
+- **Found on the way:**
+  - The window never had the switch for moving windows that the manual and
+    the changelog describe - not on `main` either; only the control API had
+    it. Developer options has it now. **1.2.0 cannot turn the feature on
+    from the window without it.**
+  - A window refused by a Lite computer lost its reason, 3 times of 3: its
+    connection was closed with the sender's first frame unread, which on
+    Windows resets it and drops what is on its way. `winmove.refuse`
+    reads until the other end has gone, for 2 s at most: 3 of 3 arrive.
+  - A switch changed during a drag was first taken up before that drag's
+    pad and picture came down; found by reading, now a test.
+- **Tests:** each step 1 test failed on the old code, or had nothing to
+  run. Then 40 deliberate breaks, one at a time: 37 caught; three more tests
+  (dragging on again before the helper goes; a copy as the helper goes; a
+  Lite computer's own window), and all 40 are.
+- **Full suite on fe891c7: 2574 passed, 5 skipped, 3 failed**
+  (`test_inject_win` left out: the laptop was in use). Two, Shift and Caps
+  Lock in a moved window, were because **Caps Lock was on**: they fail the
+  same way, 3 of 3, on the code before all this (8f85bb2). The third, Ctrl
+  in a moved window, failed in that run only; it passed in 3 runs of its
+  file and 12 of its own on the new code, and in 3 on the old. Neither the
+  test nor `window_win.py` has changed. **Unexplained.** Run these again
+  with Caps Lock off.
+- **Built:** the program folder (its smoke test passed) and the `.deb` (its
+  checks passed; both new modules are in it). The settings page was drawn
+  off the screen and looked at: dark, both modes; light, the end of the
+  page in Lite.
+- **With Caps Lock off** (06:32), all 48 tests of `test_window_win.py`
+  passed, Ctrl's included. Why that one failed once is still not known.
+- **On the laptop** 06:34 (dev install of `fe891c7`, the installed program's
+  checksum that of the build). The AIO, still on its older build
+  (`b6a5689`), reconnected by itself 3 s after the service started.
+- **Measured there, 10 minutes in each mode** (21 readings each), then put
+  back to Full. Private memory:
+
+  | | eee3ce8, nearly 3 h old | Full, new | Lite, new |
+  |---|---|---|---|
+  | service | 25.4 MB | 24.0 | 25.1 |
+  | tray | 23.1 | 17.1 | 17.0 |
+  | desk agent | 20.5 | 13.9 | 13.9 |
+  | paste helper | 20.8 | 14.0 | not running |
+  | **together** | **89.8** | **69.0** | **56.0** |
+
+  The new one was minutes old. **Lite is under its 60 MB.** The paste helper
+  went about 12 s after going to Lite, and was back on going to Full. Level
+  over each 10 minutes, but for one step of about 1 MB in the service at
+  06:52 (in Lite; nothing in the log; level before and after it):
+  **unexplained**, and to be looked at over a day.
+- **CPU: no saving shown.** 3.27% of one core in Full and 4.03% in Lite,
+  against 1.4% in the one reading before - but that had the pointer on the
+  AIO, and this time the AIO's mouse drove the laptop nearly all the time.
+  By 30 s readings the service went from 0.9% (quiet) to 4.5% (busy), so
+  the modes differ by how much the mouse moved. Too few quiet readings to
+  compare them (about 1.2% in Full, 1.0% in Lite). And the look for Avro
+  runs while another computer drives, so it saves nothing in that use.
+- **Not done:** the hand checks (L, M, J, P), the AIO's install and
+  measurements, and a computer with 8 GB. The maintainer has put all of it
+  in 1.2.0.
+
 ## 2026-11-29 - the Windows service grew to 1 GB
 
 - **Reported by the maintainer:** Nishro Link at 700-999 MB of RAM "on a
