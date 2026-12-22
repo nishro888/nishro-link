@@ -60,6 +60,7 @@ class AgentHub:
         # (nishro_link.files_copied_by_person); None where not needed.
         self.person_files = None
         self._person_seq, self._person_got = None, []
+        self._read_failing = False        # said once a run of failed reads, not each
         self._srv = socket.socket()
         self._srv.bind(("127.0.0.1", 0))
         self._srv.listen(2)
@@ -201,11 +202,23 @@ class AgentHub:
         return 0 if v is None else v      # a number: see ClipboardSync.cheap()
 
     def clip_read(self):
+        """The clipboard as the agent reads it in the person's session - or
+        None: look again. Another program held it (a browser does, a moment
+        after Ctrl+C), or no agent answered (it is changing desktops). Never
+        "" for either: an empty clipboard is a fact, and the copy is then
+        taken as seen and never goes over (ClipboardSync.poll) - reported
+        2026-11-21 as a copied text that sometimes did not arrive."""
         from . import clip
         v = self.call("clip_get", 10.0)
-        if v is None:
-            self.log("clipboard: the desk agent did not answer a read")
-        elif isinstance(v, dict) and v.get("error"):
+        if v is None or (isinstance(v, dict) and v.get("busy")):
+            if not self._read_failing:
+                self._read_failing = True
+                self.log("clipboard: the desk agent did not answer a read - looking again"
+                         if v is None else
+                         "clipboard: another program is holding it - looking again")
+            return None
+        self._read_failing = False
+        if isinstance(v, dict) and v.get("error"):
             self.log(f"clipboard: could not be read here ({v['error']})")
             return ""
         value = clip.from_wire(v) or ""
@@ -377,7 +390,10 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
                                 value = clip_seq()
                             elif t == "clip_get":
                                 got = clip_get()
-                                value = ({"error": _clip.last_error}
+                                # None is "another program holds it - look
+                                # again", and must not arrive as no answer.
+                                value = ({"busy": True} if got is None else
+                                         {"error": _clip.last_error}
                                          if got == "" and _clip.last_error else
                                          _clip.to_wire(got, lambda: _spool("out")))
                             else:
