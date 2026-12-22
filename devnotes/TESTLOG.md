@@ -4,6 +4,67 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-11-29 - the Windows service grew to 1 GB
+
+- **Reported by the maintainer:** Nishro Link at 700-999 MB of RAM "on a
+  fresh start". The service held 1,031 MB private (84 MB of it in its
+  working set); the tray 24 MB and the desk agent 21 MB, both about 7 hours
+  old. Not a fresh start for it: Fast Startup was on, that day's start was
+  boot type 0x1, and the service had run since the last full start five
+  days before.
+- **Cause, measured:** `bangla_gate.running_programs`, every 3 s, makes a
+  ctypes type inside the function and passes it to `ctypes.POINTER()`,
+  which keeps it for ever (Python 3.11's `_pointer_type_cache`). Alone in a
+  test process, 1,500 looks: +10,756 KB (6.7-8.5 KB a look over the run)
+  and 1,501 types kept, a full collection before each reading - so not the
+  collector's raised thresholds. The type and library made once: 0 KB,
+  0 types. Awake 113.7 h since the full start (QueryUnbiasedInterruptTime)
+  is about 136,000 looks: 890-1,140 MB, against 1,031 MB held. A second,
+  smaller leak is not ruled out; watch the service after the fix.
+- **Where:** Windows only (elsewhere the function returns at once). Not in
+  1.0.1 or on `main`; in the Bangla pull request (#7), so it would have
+  shipped in 1.2.0. A moved window's own process runs the same gate.
+- **The same pattern, found by a scan of the source, not measured:**
+  `userdirs._windows_known_folder` and `jpeg.py`'s encoder `__init__`.
+- **Not fixed yet** - waiting for the maintainer's OK.
+
+## 2026-11-21 - a key stuck down, and a copy that did not go
+
+- **Reported by the maintainer, from use:** Ctrl sometimes stays pressed
+  without being held - scrolling zooms the page - until Ctrl is pressed
+  once (not every time; perhaps after long use; which computer not known);
+  and a copied text, very rarely, does not go over.
+- **The key, by reading:** each key event went where the pointer was at
+  that moment, so a key held across a crossing had its release sent to the
+  other computer - on Windows swallowed by the hook, on Linux behind a
+  grab taken while it was held - and the computer that saw it go down
+  never saw it come up; the other way round, the other computer kept it.
+  And a stall of a few seconds filled the send queue, which shed its oldest
+  frame, a release as readily as a position (the laptop's log: the link
+  dropped about ten times in three days).
+- **The copy, by reading:** the desk agent's "busy - look again" (another
+  program holding the clipboard, as a browser does a moment after Ctrl+C)
+  crossed to the service as None, the relay's "no answer", and was taken
+  for an empty clipboard: the copy was marked as seen. "the desk agent did
+  not answer a read" three times in the laptop's log.
+- **Built** (`fix/clipboard-busy-read`, then `fix/keys-release-where-pressed`
+  on it): busy and no answer mean look again, said once a run; a key
+  belongs where it was pressed until let go (the maintainer's choice) - in
+  the core, the Windows hook, and on Linux a keyboard taken once the keys
+  held there are let go, the kernel's record settling a lost release; the
+  queue sheds only positions. Tests: 3 relay, 3 core, 3 Windows hook,
+  4 Linux capture, 1 queue - each fails on the old code; ten parts taken
+  out in turn, every one caught. Full suite on the keys branch: 2482
+  passed, 5 skipped (`test_inject_win` left out: the laptop was in use).
+- **Found on the way:** the newer ruff flags `nishro_link.py`'s `setup` -
+  `--setup` could not run (the name was a local of `_engine` from a later
+  line), on `main` since 2026-09-26; CI installs ruff unpinned, so it
+  failed. Fixed on `fix/setup-name-clash` (a test that raised
+  UnboundLocalError first); `ruff check .` clean.
+- **On the laptop** 11:04 (dev install of `b6a5689`, all three); the AIO
+  reconnected by itself 12 s later. The AIO's build sent (bridge #366),
+  with checks M1-M4 for the two reports. **Not yet tried by hand.**
+
 ## 2026-11-18 - the laptop reset, and the development build back on it
 
 - **The laptop was reset** (Windows reinstalled, the files kept). The

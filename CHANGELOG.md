@@ -150,6 +150,8 @@ version, below.
   Windows Firewall rule (home and work networks, not public ones).
 
 ### Fixed
+- **`nishro-link --setup` stopped at once** with an error instead of asking
+  its questions - a name clash inside the program. It runs again.
 - **A key held while the pointer crossed could stay pressed** - Ctrl most
   noticeably: scrolling then zoomed the page until Ctrl was pressed again.
   Its release went to the computer the pointer had moved to. A key now
