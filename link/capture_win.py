@@ -83,6 +83,8 @@ class WinCapture:
         self._last = None            # last seen position, for deltas
         self._down_ctrl = set()
         self._down_keys = set()      # to tell a repeat from a fresh press
+        self._keys_here = set()      # pressed while Windows had the keyboard
+        self._keys_away = set()      # pressed for another computer
         self._mhook = self._khook = None
         self._tid = None
         self._mproc = HOOKPROC(self._mouse_proc)   # keep refs or they are GC'd
@@ -236,8 +238,16 @@ class WinCapture:
         # as fresh presses is what made a held key type exactly one character on
         # the other machine.
         if down:
-            value = protocol.KEY_REPEAT if vk in self._down_keys else protocol.KEY_DOWN
+            fresh = vk not in self._down_keys
+            value = protocol.KEY_DOWN if fresh else protocol.KEY_REPEAT
             self._down_keys.add(vk)
+            if fresh:
+                # Where a key is pressed, it stays until let go (the
+                # maintainer's choice, 2026-11-21): Windows has all of it,
+                # or none. Reported: Ctrl held while the pointer crossed had
+                # its release swallowed for the other computer - Windows saw
+                # it go down and never come up, and scrolling zoomed.
+                (self._keys_away if self._sup_kb else self._keys_here).add(vk)
         else:
             value = protocol.KEY_UP
             self._down_keys.discard(vk)
@@ -245,7 +255,17 @@ class WinCapture:
         code = keymap.vk_to_evdev(vk)
         if code is not None:
             self.sink.on_key(code, value)
-        return self._sup_kb
+        if vk in self._keys_here:
+            if not down:
+                self._keys_here.discard(vk)
+            return False
+        if vk in self._keys_away:
+            if not down:
+                self._keys_away.discard(vk)
+            return True
+        # A release whose press was never seen - held before this started:
+        # Windows may have the key down, and one release too many is harmless.
+        return self._sup_kb and down
 
 
 def _wheel_delta(mouse_data: int) -> int:
