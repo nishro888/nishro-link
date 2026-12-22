@@ -415,6 +415,19 @@ One more detail learned the hard way: devices are **re-scanned every two
 seconds**, so a keyboard that connects after start-up (a wireless one waking,
 a Bluetooth one after login) is picked up ([§23](#23-bugs-that-taught-something)).
 
+**A key ends where it began.** A key held while the pointer crosses belongs
+to the computer it was pressed on until it is let go: its repeats and its
+release go there, as a mouse button's release already did (the maintainer's
+choice, 2026-11-21). Before, each key event went where the pointer was at
+that moment, so Ctrl held across a crossing had its release swallowed for
+the other computer - Windows saw it go down and never come up, and scrolling
+zoomed the page until Ctrl was pressed again. On Windows the hook decides
+each key alone. Linux grabs a whole device or none of it, so a keyboard
+with a key held there is taken once that key is let go - meanwhile it still
+types there - and the kernel's own record of held keys settles a release
+that never came. The send queue, full in a stall, now sheds only pointer
+positions, never a key's or a button's release.
+
 **In one sentence:** low-level hooks and SendInput on Windows; evdev with a
 grab and uinput on Linux, because that is the one mechanism that works the
 same on Wayland, X11 and the login screen, at the price of the `input` group.

@@ -155,6 +155,49 @@ def test_a_button_pressed_over_there_is_let_go_of_there_after_coming_home():
     assert sent(n.local_button("left", False), "b") == [], "once only"
 
 
+CTRL, KEY_A = 29, 30
+
+
+def test_a_key_pressed_here_is_let_go_of_here_after_the_pointer_left():
+    """Reported (2026-11-21): Ctrl sometimes stayed pressed - scrolling
+    zoomed the page - until it was pressed again. Held while the pointer
+    crossed, its release went to the other computer, and this one never saw
+    it come up. A key now belongs to the computer it was pressed on until
+    it is let go (the maintainer's choice)."""
+    n = hub()
+    assert sent(n.local_key(CTRL, 1), "k") == []        # pressed here
+    n.local_pointer("laptop", 0, 384, -5, 0)            # then over to the aio
+    assert n.cursor_is_remote()
+    assert sent(n.local_key(CTRL, 2), "k") == [], "its repeats stay here"
+    assert sent(n.local_key(CTRL, 0), "k") == [], "and so does its release"
+    assert len(sent(n.local_key(KEY_A, 1), "k")) == 1, "a key pressed now goes over"
+
+
+def test_a_key_pressed_over_there_is_let_go_of_there_after_coming_home():
+    """The other way round, the other computer kept the key down: nothing
+    over there changed hands, so nothing let go of it."""
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)            # over to the aio
+    assert len(sent(n.local_key(CTRL, 1), "k")) == 1
+    n.local_motion(+50, 0)                              # home, still held
+    assert not n.cursor_is_remote()
+    reps = sent(n.local_key(CTRL, 2), "k")
+    assert [(m["d"], m["to"]) for m in reps] == [(2, "aio")], "its repeats go there"
+    ups = sent(n.local_key(CTRL, 0), "k")
+    assert ups == [dict(protocol.key(CTRL, False, epoch=n.epoch), to="aio")]
+    assert sent(n.local_key(CTRL, 0), "k") == [], "once only"
+
+
+def test_a_lost_link_forgets_where_keys_went_down():
+    """The other computer let go of everything when the link went (P3)."""
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)
+    n.local_key(CTRL, 1)
+    n.link_lost()
+    n.peer_online("aio")
+    assert sent(n.local_key(CTRL, 0), "k") == [], "the pointer is home: nothing to end"
+
+
 def test_a_button_let_go_of_where_it_was_pressed_goes_there_once():
     n = hub()
     n.local_pointer("laptop", 0, 384, -5, 0)
