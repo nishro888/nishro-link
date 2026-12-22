@@ -39,9 +39,12 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run a development install of `feat/files-paste-on-demand` with the
-  code of `581e606` (the paste fix): the AIO since 2026-11-03, the laptop
-  again since 2026-11-18, after a reset (TESTLOG). The maintainer's paste
+- The laptop runs a development install of `fix/setup-name-clash` at
+  `b6a5689` (2026-11-21: a key ends where it began, a busy clipboard read
+  looked at again, --setup); the AIO, the code of `581e606` (2026-11-03)
+  until it installs that build. Local branches stacked in merge order:
+  `feat/files-paste-on-demand` <- `fix/clipboard-busy-read` <-
+  `fix/keys-release-where-pressed` <- `fix/setup-name-clash`. The maintainer's paste
   laptop -> Files on the AIO worked (2026-11-02); dragging works both ways
   with the AIO's mouse, but a drag that went back and forth stuck - fixed
   in `204553a`, to try.
