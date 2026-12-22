@@ -45,6 +45,13 @@ DEFAULTS = {
     # default (R1): a moved window's pictures and what is typed into it
     # travel to the other computer, so it is the person's choice to make.
     "move_windows": False,
+    # Full or Lite, and the switches of each (features.py). Full's switches
+    # are the names here - move_windows, above, is one - and Lite's are kept
+    # together under "lite". Not set there: that feature's own default.
+    "mode": "full",
+    "drag_files": True,
+    "copy_images": True,
+    "lite": {},
     # Type Bangla for another computer's keyboard where Avro Keyboard is
     # running here, F12 switching it (bangla.py). On, because it does nothing
     # at all unless Avro is running - and then it is what F12 already means.

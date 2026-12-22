@@ -103,7 +103,7 @@ def test_extra_arguments_are_kept():
 def test_windows_starts_without_a_console_and_imports_from_the_repo():
     cmd = autostart.command()
     assert cmd[0].lower().endswith("pythonw.exe")
-    assert cmd[1] == "-c" and "link.nishro_link" in cmd[2]
+    assert cmd[1] == "-c" and "link.start" in cmd[2]
 
 
 # ---------------------------------------------------------------- Windows

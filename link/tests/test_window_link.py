@@ -6,6 +6,8 @@ connection dialled and proved like a link and never mistaken for one, the
 switch that has to be on at both ends, the hub asking a member to come and
 be shown a window, and bringing everything home.
 """
+import socket
+import threading
 import time
 
 import pytest
@@ -545,3 +547,79 @@ def test_bringing_one_window_home_leaves_the_others_where_they_are(moving):
     left = list(moving.hub.windows_away)
     assert left == ["laptop:w2"], left
     assert moving.frames[("aio", "w2")].closed is None, "the other frame went"
+
+
+# ------------------------------------------------------ Full and Lite
+def switch(node, mode="full", **on):
+    from link import features
+    node.set_features(mode, dict(features.switches({"mode": mode}), **on))
+
+
+def test_a_switch_changed_while_connected_is_known_over_there_at_once(moving):
+    """It used to be known only from the next connection: until then the
+    tray offered windows to a computer that refused them."""
+    moving.start()
+    wait(lambda: moving.hub.window_peers.get("aio") is True, "the hub to learn it")
+    switch(moving.aio, move_windows=False)
+    wait(lambda: moving.hub.window_peers.get("aio") is False, "the hub to hear it is off")
+    switch(moving.aio, move_windows=True)
+    wait(lambda: moving.hub.window_peers.get("aio") is True, "and on again")
+    switch(moving.hub, move_windows=False)
+    wait(lambda: moving.aio.window_peers.get("laptop") is False, "the member to hear it too")
+
+
+def test_lite_sends_one_window_at_a_time(moving):
+    moving.windows["w1"], moving.windows["w2"] = FakeWindow(), FakeWindow()
+    switch(moving.hub, "lite", move_windows=True)
+    moving.start()
+    wait(lambda: moving.aio.window_peers.get("laptop"), "the capability")
+    assert moving.hub.move_window_to("aio", "w1") == ""
+    wait(lambda: len(moving.hub.windows_away) == 1, "the first away")
+    assert "one at a time" in moving.hub.move_window_to("aio", "w2")
+
+
+def test_lite_is_shown_one_window_at_a_time_and_says_why(moving):
+    """The other computer is not in Lite, and sends a second one."""
+    moving.windows["w1"], moving.windows["w2"] = FakeWindow(), FakeWindow()
+    straight = moving.hub.serve_window
+
+    def serve(ch, kind, which, whose, notes=None):
+        """As the program does it: through the relay, which is what reads
+        why the other computer could not show the window."""
+        if which != "w2":
+            return straight(ch, kind, which, whose, notes)
+        near, far = socket.socketpair()
+        s = winmove.HomeSession(winmove.plain_channel(far), moving.windows[which],
+                                raw_encode)
+        moving.sessions.append(s)
+        threading.Thread(target=s.run, daemon=True).start()
+        trouble = {}
+        winmove.relay(ch, winmove.plain_channel(near), trouble=trouble)
+        return str(trouble.get("why") or "")
+    moving.hub.serve_window = serve
+    switch(moving.aio, "lite", move_windows=True)
+    moving.start()
+    wait(lambda: moving.aio.window_peers.get("laptop"), "the capability")
+    assert moving.hub.move_window_to("aio", "w1") == ""
+    wait(lambda: ("aio", "w1") in moving.frames, "the first one shown")
+    assert moving.hub.move_window_to("aio", "w2") == ""
+    wait(lambda: "one at a time" in str((moving.hub.window_trouble or {}).get("why")),
+         "the hub to be told why")
+    assert ("aio", "w2") not in moving.frames
+    assert list(moving.aio.windows_away) == ["laptop:w1"], "the first one stays"
+
+
+def test_going_to_lite_brings_windows_home_and_other_switches_do_not(moving):
+    moving.windows["w1"] = FakeWindow()
+    moving.start()
+    wait(lambda: moving.aio.window_peers.get("laptop"), "the capability")
+    assert moving.hub.move_window_to("aio", "w1") == ""
+    wait(lambda: len(moving.hub.windows_away) == 1 and ("aio", "w1") in moving.frames,
+         "it away")
+    switch(moving.hub, move_windows=True, copy_images=False)
+    switch(moving.hub, move_windows=True, drag_files=False)
+    time.sleep(0.3)
+    assert moving.hub.windows_away, "brought home by a switch that is not about windows"
+    switch(moving.hub, "lite", move_windows=True)
+    wait(lambda: not moving.hub.windows_away and not moving.aio.windows_away,
+         "it home, on going to Lite")

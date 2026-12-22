@@ -22,7 +22,6 @@ import struct
 import threading
 import time
 
-from .secure import SecureError
 
 # A frame bigger than this is broken or hostile, not a picture: a whole
 # 1920x1080 picture raw is ~8 MB, and pictures travel compressed. The cap is
@@ -255,6 +254,14 @@ def changed(old: bytes, new: bytes, w: int, h: int, tile: int = TILE, was=None):
     return out
 
 
+def _fps(n) -> float:
+    """A limit on pictures a second - from the settings, or from the other
+    computer, so anything that is not one means no limit of its own."""
+    if isinstance(n, bool) or not isinstance(n, (int, float)) or not 1 <= n <= MAX_FPS:
+        return MAX_FPS
+    return float(n)
+
+
 class Pacer:
     """How far ahead home may get of the window the person is actually
     looking at.
@@ -406,6 +413,28 @@ CANNOT_FRAME = b'{"t":"cannot"'
 def cannot(why: str) -> bytes:
     """A frame saying this computer cannot show the window, and why."""
     return pack({"t": "cannot", "why": str(why)[:300]})
+
+
+def refuse(ch, why: str, patience: float = 2.0) -> None:
+    """Say why a window cannot be shown, and end its channel once the other
+    end has heard it. It has sent the window's title and size by now, and a
+    connection closed with something unread is reset - which on Windows
+    throws away what is still on its way, the reason included. So what it
+    sent is read, until it ends its own side, or for `patience` seconds.
+    Waits, so never on the input path; never raises."""
+    end = time.monotonic() + patience
+    try:
+        ch.send(cannot(why))
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            ch.sock.settimeout(left)
+            ch.recv()
+    except (ChannelError, OSError):
+        pass                          # it has gone, or said nothing for that long
+    finally:
+        ch.close()
 
 
 # A frame telling the service of its own computer that it has the keyboard,
@@ -563,8 +592,11 @@ class HomeSession:
     """
 
     def __init__(self, ch, window, encode, log=None, pacer=None, clock=time.monotonic,
-                 typing=None):
+                 typing=None, fps=None):
         self.ch = ch
+        # Pictures a second, at most: this computer's limit (features.py), and
+        # the other's once its "ready" has said it - whichever is lower.
+        self.fps = _fps(fps)
         self.window = window
         self.encode = encode
         self.log = log or (lambda *_: None)
@@ -657,7 +689,7 @@ class HomeSession:
                 break
             self._retitle()
             spent = self.clock() - started
-            time.sleep(max(1.0 / MAX_FPS - spent, 0.0))
+            time.sleep(max(1.0 / self.fps - spent, 0.0))
 
     def _send_picture(self) -> bool:
         """One picture, or False if the window has gone."""
@@ -716,6 +748,7 @@ class HomeSession:
         t = header.get("t")
         if t == "ready":
             self.codecs = _codecs(header.get("codecs"))
+            self.fps = min(self.fps, _fps(header.get("fps")))
             self._ready.set()
         elif t == "ack":
             self.pacer.acked(header.get("n"))
@@ -837,10 +870,18 @@ class AwaySession:
     thread beyond those calls.
     """
 
-    def __init__(self, ch, frame, log=None):
+    def __init__(self, ch, frame, log=None, fps=None, clock=time.monotonic,
+                 sleep=time.sleep):
         self.ch = ch
         self.frame = frame
         self.log = log or (lambda *_: None)
+        # Pictures a second shown here, at most (features.py). Home is told,
+        # with "ready"; an older one does not know, and is held to it by
+        # when its pictures are acknowledged (_paced).
+        self.fps = _fps(fps)
+        self._clock = clock
+        self._sleep = sleep
+        self._acked = None            # when the last picture was acknowledged
         self.ended = None
         self.title = None
         self.size = None
@@ -885,9 +926,23 @@ class AwaySession:
             self.frame.draw(regions(header, payload))
             # Acknowledged only once it is actually shown: that is what paces
             # home, so a slow frame gets a slower but current window.
+            self._paced()
             self.ch.send(pack({"t": "ack", "n": int(header.get("n") or 0)}))
         elif t == "gone":
             self.stop(str(header.get("why") or GONE)[:32])
+
+    def _paced(self) -> None:
+        """Under a limit, acknowledgements are at least a picture apart: home
+        sends no more until they come (Pacer). A home that was told the limit
+        is already that slow, and nothing here waits. The wait is never more
+        than a tenth of a second or so, and what the person does in the frame
+        goes on from a thread of its own meanwhile."""
+        if self.fps < MAX_FPS:
+            if self._acked is not None:
+                wait = self._acked + 1.0 / self.fps - self._clock()
+                if wait > 0:
+                    self._sleep(min(wait, 1.0))
+            self._acked = self._clock()
 
     def _meta(self, header: dict) -> None:
         title = header.get("title")
@@ -904,9 +959,9 @@ class AwaySession:
             # Which pictures this end can DRAW, so home never sends one it
             # cannot: PNG always, JPEG where this system has a decoder. An
             # older home ignores the list and sends PNG, which is drawn.
-            self.ch.send(pack({"t": "ready",
-                               "codecs": list(getattr(self.frame, "codecs",
-                                                      ("png",)))}))
+            self.ch.send(pack(dict(
+                {"t": "ready", "codecs": list(getattr(self.frame, "codecs", ("png",)))},
+                **({"fps": self.fps} if self.fps < MAX_FPS else {}))))
         else:
             self.frame.retitle(self.title or "")
 
@@ -1011,7 +1066,13 @@ class BinChannel:
         del self._buf[:_LEN.size + length]
         try:
             return self._opener.open_bytes(sealed)
-        except SecureError as e:
+        except Exception as e:
+            # Looked up here, not at the top: a moved window's own process
+            # talks only to the service beside it (_Plain), and would load
+            # all of the encryption just for the name of this error.
+            from .secure import SecureError
+            if not isinstance(e, SecureError):
+                raise
             raise ChannelError(str(e)) from None
 
     def close(self) -> None:

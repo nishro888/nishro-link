@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-01
 
 ## Versions
 
@@ -33,20 +33,28 @@
     them, and files dragged from Windows over the edge go to the other
     computer's folder, pictured following the pointer over there. Work in
     progress: see "Next" 1.
+  - **Lite mode and Developer options (2026-12-01), for 1.2.0** (the
+    maintainer's choice): `fix/lighter-helpers` (4cb2266) then
+    `feat/lite-mode` (fe891c7), on top of `fix/avro-check-leak`, last in the
+    merge order. They add the switch for moving windows, which the window
+    never had. On the laptop, measured: 69 MB in Full, 56 MB in Lite. Not
+    tried by hand. Next: the AIO, the Lite checks in RELEASING.md section 3,
+    a day's memory (one step of 1 MB in the service is unexplained), and a
+    computer with 8 GB. The manual's pictures (settings, tray) are older
+    than it. TESTLOG 2026-12-01.
 
 ## The test machines
 
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- The laptop runs a development install of `fix/avro-check-leak` at
-  `eee3ce8` (2026-11-29: the look for Avro no longer leaks; before it, a
-  key ends where it began, a busy clipboard read looked at again, --setup);
-  the AIO, the same without the leak fix (`b6a5689`, 2026-11-21), which is
-  Windows only. Local branches stacked in merge order:
+- The laptop runs a development install of `feat/lite-mode` at `fe891c7`
+  (2026-12-01, 06:34), in Full; the AIO, `b6a5689` (2026-11-21), to be
+  updated to it next. Local branches stacked in merge order:
   `feat/files-paste-on-demand` <- `fix/clipboard-busy-read` <-
   `fix/keys-release-where-pressed` <- `fix/setup-name-clash` <-
-  `fix/avro-check-leak`. The leak came with the Bangla pull request (#7),
+  `fix/avro-check-leak` <- `fix/lighter-helpers` <- `feat/lite-mode`. The
+  leak came with the Bangla pull request (#7),
   so its fix must be in 1.2.0. Watched for 3 hours after the install: the
   service no longer grows (TESTLOG 2026-11-29). The maintainer's paste
   laptop -> Files on the AIO worked (2026-11-02); dragging works both ways
@@ -127,6 +135,10 @@
   freed on network threads (conftest; LESSONS), and test ports taken by
   outgoing connections (`link/tests/ports.py`). The three-device join race
   is fixed too.
+- **With Caps Lock on, two `test_window_win` tests fail** (Shift, Caps
+  Lock: capitals where none were typed). Turn it off before judging. The
+  Ctrl one failed once in a full run (2026-12-01), never again in 15 tries:
+  unexplained.
 - **`test_inject_win`'s exact-pointer test** fails while Nishro Link itself
   runs on the same laptop with the pointer on the other computer: it holds
   the pointer - or while someone uses the mouse. Not a fault in the code;
@@ -142,7 +154,9 @@
 - **Memory over days:** the fixed service was level over 3 hours of light
   use (TESTLOG 2026-11-29). To read again after some days of normal use,
   with moved windows and files sent: the service was 25.5 MB, the other
-  three 21-23 MB each, at 01:03 on 2026-11-30.
+  three 21-23 MB each, at 01:03 on 2026-11-30. With `fe891c7` on the laptop
+  since 06:34 on 2026-12-01, compare with its own figures instead (06:56, in
+  Full: service 25.2 MB, tray 17.0, paste helper 14.4, desk agent 13.9).
 - **The AIO once refused a window** (2026-10-15), cause unknown. Refusals
   now carry their reason - watch for it.
 - **Windows programs that will not hide** this way (their own per-pixel

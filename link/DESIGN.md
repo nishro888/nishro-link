@@ -788,6 +788,8 @@ link/
   files.py        bulk channel
   control_api.py  localhost HTTP for the tray UI
   node.py         one peer: capture + inject + baton  (replaces server/client)
+  start.py        where every process starts: a helper is run by itself,
+                  anything else is nishro_link.py's
   nishro_link.py  CLI
   tests/          in version control this time
 ```

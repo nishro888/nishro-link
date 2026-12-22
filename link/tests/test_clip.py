@@ -525,6 +525,27 @@ def test_an_image_survives_the_trip_through_a_dib():
     assert back.convert("RGB").tobytes() == im.tobytes()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' image conversion")
+def test_a_copied_image_is_not_copied_again_to_be_converted(monkeypatch):
+    """A 4K screenshot is 32 MB of pixels: a second copy of them, only to
+    give GDI+ their address, was a third of the 88 MB its copy took for a
+    moment (measured 2026-12-01)."""
+    import struct
+
+    from link import clip_win
+    w, h = 64, 32
+    dib = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 32, 0, w * h * 4, 0, 0, 0, 0) \
+        + bytes(range(256)) * (w * h * 4 // 256)
+    before = clip_win._dib_to_png(dib)
+    made = []
+    real = clip_win.ctypes.create_string_buffer
+    monkeypatch.setattr(clip_win.ctypes, "create_string_buffer",
+                        lambda *a: made.append(a) or real(*a))
+    assert clip_win._dib_to_png(dib) == before
+    assert before.startswith(b"\x89PNG")
+    assert not made, "the pixels were copied"
+
+
 # ------------------------------------------------- files (STATE, item 4.4)
 def _linux_tools(monkeypatch, answers):
     """xclip as the only tool, answering each command from `answers`:
@@ -699,3 +720,107 @@ def test_files_that_arrive_go_on_the_clipboard_and_are_not_sent_back():
     assert s.files_arrived(["C:/Users/u/Desktop/Nishro Link Files/a.txt"], "aio")
     assert b.text == (clip.FILES, ["C:/Users/u/Desktop/Nishro Link Files/a.txt"])
     assert s.poll(force=True) == [], "the files it just received went straight back"
+
+
+# ============================================== copying images switched off
+class Pictures:
+    """A clipboard that says whether its image was read."""
+
+    def __init__(self, value):
+        self.value, self.seq, self.read_whole = value, 1, 0
+
+    def read(self, images=True):
+        if isinstance(self.value, tuple) and self.value[0] == clip.IMAGE and not images:
+            return clip.IMAGE_LEFT
+        self.read_whole += 1
+        return self.value
+
+    def sequence(self):
+        return self.seq
+
+
+def without_images(value):
+    b = Pictures(value)
+    s = ClipboardSync("aio", read=b.read, write=lambda v: True, seq_fn=b.sequence)
+    on = {"images": False}
+    s.images = lambda: on["images"]
+    return s, b, on
+
+
+def test_with_images_off_one_copied_here_is_neither_read_nor_announced():
+    s, b, on = without_images((clip.IMAGE, b"\x89PNG" + b"x" * 100))
+    assert s.poll() == [] and s.poll(force=True) == []
+    assert b.read_whole == 0, "the image was read: what it costs is the reading"
+    on["images"] = True                          # on again, and the pointer leaves
+    assert only(s.poll(force=True), "clipmeta")[0]["formats"] == [clip.IMAGE]
+
+
+def test_text_still_goes_with_images_off():
+    s, b, _ = without_images("hello")
+    assert only(s.poll(), "clipmeta")[0]["formats"] == ["text"]
+
+
+def test_an_image_left_here_still_takes_the_place_of_files_waiting_there():
+    """It is the newest copy made, sent or not: files copied over there
+    before it must not come and take its place on this clipboard."""
+    s, b, _ = without_images("")
+    came = []
+    s.fetch_files = came.append
+    meta = protocol.clipmeta("laptop", 4, [clip.FILES], 10)
+    s.poll()
+    s.on_message(dict(meta))
+    b.value, b.seq = (clip.IMAGE, b"\x89PNG"), 2
+    s.poll()
+    s.pointer_here()
+    assert came == []
+    s.on_message(dict(meta, seq=5))              # files copied after it do come
+    s.poll(force=True)                           # the same image, looked at again
+    s.pointer_here()
+    assert len(came) == 1, "the same image was taken for a newer copy"
+
+
+def test_with_images_off_one_copied_over_there_is_not_asked_for():
+    s, _, on = without_images("")
+    said = []
+    s.log = said.append
+    meta = protocol.clipmeta("laptop", 4, [clip.IMAGE], 10)
+    assert s.on_message(dict(meta)) == []
+    assert "copying images is off here" in said[-1]
+    on["images"] = True
+    assert only(s.on_message(dict(meta, seq=5)), "clipget")
+
+
+def test_an_image_offered_is_let_go_of_when_images_go_off():
+    s, b, on = without_images((clip.IMAGE, b"\x89PNG" + b"x" * 100))
+    on["images"] = True
+    seq = only(s.poll(), "clipmeta")[0]["seq"]
+    assert s.on_message(protocol.clipget(seq, clip.IMAGE))
+    on["images"] = False
+    s.forget_image()
+    assert s.on_message(protocol.clipget(seq, clip.IMAGE)) == [] and s._offer is None
+    s2, b2, _ = without_images("some text")
+    seq = only(s2.poll(), "clipmeta")[0]["seq"]
+    s2.forget_image()
+    assert s2.on_message(protocol.clipget(seq, "text")), "text is not an image"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' clipboard")
+def test_windows_says_there_is_an_image_without_reading_it(monkeypatch):
+    from link import clip_win
+    monkeypatch.setattr(clip_win, "get_files", lambda: [])
+    monkeypatch.setattr(clip_win, "get_text", lambda: "")
+    monkeypatch.setattr(clip_win, "get_image", lambda: pytest.fail("the image was read"))
+    for there, want in ((True, clip.IMAGE_LEFT), (False, "")):
+        monkeypatch.setattr(clip_win, "has_image", lambda there=there: there)
+        assert clip.get(images=False) == want
+
+
+def test_linux_says_there_is_an_image_without_reading_it(monkeypatch):
+    calls = _linux_tools(monkeypatch, [("TARGETS", "image/png\nTARGETS\n")])
+    assert clip.get(images=False) == clip.IMAGE_LEFT
+    assert len(calls) == 1, calls
+
+
+def test_an_image_left_crosses_to_the_service_as_that_not_as_a_file():
+    wire = clip.to_wire(clip.IMAGE_LEFT, lambda: pytest.fail("a file was asked for"))
+    assert clip.from_wire(wire) == clip.IMAGE_LEFT
