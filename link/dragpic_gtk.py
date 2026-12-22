@@ -40,7 +40,7 @@ import sys
 import threading
 import urllib.parse
 
-from . import files
+from . import files, signs
 
 PAD_LINGER_MS = 1500            # the pad stays this long after "down", for a drop still coming
 LEAVE_MS = 400                  # off the pad this long, a drag has left it (it leaves to drop, too)
@@ -62,7 +62,17 @@ label.nl-count { background-color: #3584e4; color: white; font-weight: bold;
                  border-radius: 999px; padding: 1px 7px; }
 label.nl-where { background-color: rgba(0, 0, 0, 0.75); color: white;
                  border-radius: 6px; padding: 3px 8px; }
+window.nl-sign { background-color: transparent; }
+box.nl-sign { background-color: rgb(32, 32, 36); color: white;
+              border-radius: 9px; padding: 4px 9px; }
+box.nl-sign label { font-weight: bold; }
+box.nl-sign image { color: #60cdff; }
+box.nl-sign.nl-warn image { color: #ffb900; }
 """
+# The sign by the pointer (Sign): the icon theme's own.
+SIGN_ICONS = {"copy": "edit-copy-symbolic", "cut": "edit-cut-symbolic",
+              "paste": "edit-paste-symbolic", "warn": "dialog-warning-symbolic"}
+SIGN_FRAME_MS = 16
 
 
 class Picture:
@@ -159,6 +169,98 @@ class Picture:
         self.window.move(x // scale - self.hot[0], y // scale - self.hot[1])
 
     def hide(self) -> None:
+        if self.window is not None:
+            self.window.destroy()
+            self.window = None
+
+
+class Sign:
+    """The sign by the pointer - copied, cut, pasted - as sign_win draws it on
+    Windows: a small rounded badge at the arrow's tail that comes in, stays
+    and fades (signs.py). A popup of the X11 kind, as the picture is, told
+    where the pointer is: nothing under Wayland may ask. Every call on GTK's
+    own thread."""
+
+    def __init__(self, Gdk, GLib, Gtk, clock=None):
+        import time
+        self.Gdk, self.GLib, self.Gtk = Gdk, GLib, Gtk
+        self.clock = clock or time.monotonic
+        self.window = self.box = self.image = self.label = None
+        self.t0 = None
+        self._timer = None
+
+    def handle(self, msg: dict) -> bool:
+        self.show(str(msg.get("text") or "")[:60], str(msg.get("icon") or "copy"),
+                  int(msg.get("x") or 0), int(msg.get("y") or 0))
+        return False                    # once, from GLib.idle_add
+
+    def _make(self) -> None:
+        Gtk = self.Gtk
+        w = Gtk.Window(type=Gtk.WindowType.POPUP)
+        visual = w.get_screen().get_rgba_visual()
+        if visual is not None:
+            w.set_visual(visual)        # see-through round its corners
+        w.set_app_paintable(True)
+        w.get_style_context().add_class("nl-sign")
+        w.set_accept_focus(False)
+        w.set_keep_above(True)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box.get_style_context().add_class("nl-sign")
+        self.image, self.label = Gtk.Image(), Gtk.Label()
+        box.pack_start(self.image, False, False, 0)
+        box.pack_start(self.label, False, False, 0)
+        w.add(box)
+        self.window, self.box = w, box
+
+    def show(self, text: str, icon: str, x: int, y: int) -> None:
+        if self.window is None:
+            self._make()
+        style = self.box.get_style_context()
+        (style.add_class if icon == "warn" else style.remove_class)("nl-warn")
+        self.image.set_from_icon_name(SIGN_ICONS.get(icon, SIGN_ICONS["copy"]),
+                                      self.Gtk.IconSize.MENU)
+        self.label.set_text(text)
+        self.box.show_all()
+        natural = self.box.get_preferred_size()[1]
+        w, h = natural.width, natural.height
+        # Told in the screen's pixels; GTK places in its own units, which
+        # are bigger by the scale on a screen scaled up.
+        scale = max(1, self.window.get_scale_factor())
+        px, py = x // scale, y // scale
+        work = (-10 ** 6, -10 ** 6, 10 ** 6, 10 ** 6)
+        try:
+            display = self.Gdk.Display.get_default()
+            area = display.get_monitor_at_point(px, py).get_workarea()
+            work = (area.x, area.y, area.x + area.width, area.y + area.height)
+        except Exception:
+            pass                        # placed by the tail alone
+        self.window.move(*signs.place((px, py), (w, h), work))
+        showing = self.t0 is not None
+        self.t0 = self.clock() - (signs.IN_S if showing else 0.0)
+        self.window.set_opacity(0.0 if not showing else signs.OPACITY / 255)
+        self.window.show_all()
+        if self._timer is None:
+            self._timer = self.GLib.timeout_add(SIGN_FRAME_MS, self._tick)
+
+    def _tick(self) -> bool:
+        a = None if self.t0 is None else signs.opacity(self.clock() - self.t0)
+        if a is None:
+            self._timer = None
+            self.hide()
+            return False                # GLib lets the timer go
+        self.window.set_opacity(a / 255)
+        return True
+
+    def hide(self) -> None:
+        self.t0 = None
+        if self._timer is not None:
+            self.GLib.source_remove(self._timer)
+            self._timer = None
+        if self.window is not None:
+            self.window.hide()
+
+    def close(self) -> None:
+        self.hide()
         if self.window is not None:
             self.window.destroy()
             self.window = None
@@ -371,10 +473,13 @@ def main() -> int:
         return 1
     picture = Picture(Gdk, Gio, Gtk)
     pad = Pad(Gdk, GLib, Gtk, _say)
+    sign = Sign(Gdk, GLib, Gtk)
 
     def handle(msg):
         if msg.get("t") == "pad":
             pad.handle(msg)
+        elif msg.get("t") == "sign":
+            sign.handle(msg)
         else:
             picture.handle(msg)
         return False                    # once, from GLib.idle_add

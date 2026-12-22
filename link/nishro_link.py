@@ -725,6 +725,14 @@ def _engine(args, cfg, stop=None) -> int:
         # And a drag from here: its drop pad cannot find the pointer either,
         # so it is told where to stand and the pointer is put on it.
         n.pad_pins = True
+    # The sign by the pointer (signs.py), drawn where the person looks: by the
+    # desk agent on Windows - or this program, run as the person - and by the
+    # paste helper's GTK process on Linux, which is then kept up.
+    if sys.platform == "win32":
+        n.sign = lambda text, icon, x, y: n.injector.sign(text, icon)
+    else:
+        n.sign = n.paste.sign
+        n.sign_needs_helper = True
     if hub is not None:
         from .clip import ClipboardSync
         n.detect_desktop = hub.desktop
