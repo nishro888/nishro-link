@@ -63,6 +63,20 @@ BRIGHTNESS = {E["BRIGHTNESSDOWN"]: -10, E["BRIGHTNESSUP"]: +10}   # percent a pr
 # Power, sleep and wake are about the computer the keyboard is on: they never
 # go to another one (NodeCore.local_key), so they need no Windows key.
 SYSTEM = frozenset({116, 142, 143})     # KEY_POWER, KEY_SLEEP, KEY_WAKEUP
+
+# --- what Windows keeps for itself ---
+# A few combinations Windows takes before any program sees them, and will not
+# take from a program at all: played, they do nothing - on purpose, so that
+# no program can lock the screen by "typing" Win+L. From another computer's
+# keyboard each is done the way Windows offers instead
+# (WindowsInjector.reserved). Every other combination - Win, Ctrl, Shift and
+# Alt with any key - is played as pressed. A combination is the kinds of
+# modifier held, and the key struck.
+MOD_KIND = {29: "ctrl", 97: "ctrl", 42: "shift", 54: "shift", 56: "alt", 100: "alt",
+            125: "win", 126: "win"}
+WINDOWS_RESERVED = {
+    (frozenset({"win"}), E["L"]): "lock",
+}
 # letters A-Z  (VK 0x41-0x5A) and digits 0-9 (VK 0x30-0x39)
 for _c in range(0x41, 0x5B):
     _VK_NAME[_c] = chr(_c)

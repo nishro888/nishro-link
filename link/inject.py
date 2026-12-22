@@ -63,6 +63,11 @@ class WindowsInjector(Injector):
     KEYEVENTF_EXTENDED, KEYEVENTF_KEYUP = 0x0001, 0x0002
     KEYEVENTF_UNICODE = 0x0004
     MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x8000, 0x4000
+    # Windows' "extra information" on every event played: nought for the
+    # program itself. A test gives its injector a mark of its own, to tell
+    # its events from those the running service plays for another
+    # computer's keyboard and mouse (test_inject_win).
+    MARK = 0
     MAPVK_VK_TO_VSC_EX = 4
     CURSOR_SHOWING = 0x0001
     # A gap this long means driving has stopped and started again - the
@@ -83,6 +88,10 @@ class WindowsInjector(Injector):
         self._types()
         self._last_move_at = 0.0
         self._woken = False
+        # The modifiers held, as played here, and the keys swallowed for
+        # what Windows keeps for itself (keymap.WINDOWS_RESERVED).
+        self._mods = {}
+        self._swallowed = set()
 
     def _types(self):
         """The structures SendInput takes. INPUT must be EXACTLY the size
@@ -155,7 +164,7 @@ class WindowsInjector(Injector):
                 one = batch[i * 2 + j]
                 one.type = self.INPUT_KEYBOARD
                 one.u.ki = self._KEYBDINPUT(0, u, self.KEYEVENTF_UNICODE | up,
-                                            0, None)
+                                            0, self.MARK or None)
         sent = self.u.SendInput(n, batch, self.c.sizeof(self._INPUT))
         if sent != n:
             raise OSError(f"only {sent} of {n} character events were sent")
@@ -231,7 +240,7 @@ class WindowsInjector(Injector):
             int(round((x - vx) * 65535.0 / vw)),
             int(round((y - vy) * 65535.0 / vh)), 0,
             self.MOVE | self.MOUSEEVENTF_ABSOLUTE | self.MOUSEEVENTF_VIRTUALDESK,
-            0, None)
+            0, self.MARK or None)
         self._send(one)
 
     def set_origin(self, ox, oy):
@@ -245,15 +254,32 @@ class WindowsInjector(Injector):
             ("middle", True): self.MDOWN, ("middle", False): self.MUP,
         }.get((name, down))
         if flags is not None:
-            self.u.mouse_event(flags, 0, 0, 0, 0)
+            self.u.mouse_event(flags, 0, 0, 0, self.MARK)
 
     def wheel(self, dx, dy):
         if dy:
-            self.u.mouse_event(self.WHEEL, 0, 0, int(dy) * 120, 0)
+            self.u.mouse_event(self.WHEEL, 0, 0, int(dy) * 120, self.MARK)
         if dx:
-            self.u.mouse_event(self.HWHEEL, 0, 0, int(dx) * 120, 0)
+            self.u.mouse_event(self.HWHEEL, 0, 0, int(dx) * 120, self.MARK)
 
     def key(self, evdev_code, down):
+        kind = keymap.MOD_KIND.get(evdev_code)
+        if kind:
+            if down:
+                self._mods[evdev_code] = kind
+            else:
+                self._mods.pop(evdev_code, None)
+        elif evdev_code in self._swallowed:
+            if not down:
+                self._swallowed.discard(evdev_code)
+            return                        # its repeats and its release go too
+        elif down:
+            action = keymap.WINDOWS_RESERVED.get(
+                (frozenset(self._mods.values()), evdev_code))
+            if action:
+                self._swallowed.add(evdev_code)
+                self.reserved(action)
+                return
         step = keymap.BRIGHTNESS.get(evdev_code)
         if step is not None:
             if down:                      # a press, or a repeat of one held
@@ -281,10 +307,43 @@ class WindowsInjector(Injector):
             flags |= self.KEYEVENTF_EXTENDED
         scan &= 0xFF
         one = self._INPUT(type=self.INPUT_KEYBOARD)
-        one.u.ki = self._KEYBDINPUT(vk, scan, flags, 0, None)
+        one.u.ki = self._KEYBDINPUT(vk, scan, flags, 0, self.MARK or None)
         if not self._send(one):
             # Whatever went wrong, a key the person pressed must still land.
-            self.u.keybd_event(vk, scan, flags, 0)
+            self.u.keybd_event(vk, scan, flags, self.MARK)
+
+    # An unassigned virtual key. Played while the Windows key is held, it
+    # makes letting go of that key a combination rather than a press of its
+    # own - which would open Start.
+    MASK_VK = 0xE8
+
+    def reserved(self, action):
+        """Do what Windows will not take as keys from a program
+        (keymap.WINDOWS_RESERVED), the way it offers instead."""
+        if action == "lock":
+            self._tap(self.MASK_VK)       # Win is held: letting it go must not open Start
+            self._lock()
+
+    def _tap(self, vk):
+        for flags in (0, self.KEYEVENTF_KEYUP):
+            one = self._INPUT(type=self.INPUT_KEYBOARD)
+            one.u.ki = self._KEYBDINPUT(vk, 0, flags, 0, self.MARK or None)
+            self._send(one)
+
+    def _lock(self):
+        """Lock the screen. Allowed to a program on the person's desktop; the
+        desk agent is SYSTEM, so if Windows refuses it there, it is asked of
+        a program run as the person (winsvc.run_as_person)."""
+        if self.u.LockWorkStation():
+            return
+
+        def as_person():
+            import os
+            from . import winsvc
+            rundll = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                                  "System32", "rundll32.exe")
+            winsvc.run_as_person([rundll, "user32.dll,LockWorkStation"])
+        threading.Thread(target=as_person, daemon=True).start()
 
     def _brightness(self, step):
         """Windows has no brightness key a program can send: a laptop's are
