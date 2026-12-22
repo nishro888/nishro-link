@@ -15,10 +15,12 @@ files written in the person's Desktop take its permissions.
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import os
 import posixpath
 import subprocess
 import sys
+from ctypes import wintypes
 from pathlib import Path
 
 from . import files, session
@@ -275,16 +277,17 @@ _DESKTOP = "B4BFCC3A-DB2C-424C-B029-7FE99A87C641"
 _LOCAL_APP_DATA = "F1B32785-6FBA-4FCF-9D55-7B8E7F157091"
 
 
+class GUID(ctypes.Structure):
+    # Made once, here: POINTER() keeps every type it is given for ever, so one
+    # made at each call was never freed (bangla_gate.PROCESSENTRY32W).
+    _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+
 def _windows_known_folder(folder_id: str) -> str | None:
     """A known folder of the person at the screen - their Desktop, their
     LocalAppData - wherever it has been moved to (OneDrive, say)."""
-    import ctypes
     import uuid
-    from ctypes import wintypes
-
-    class GUID(ctypes.Structure):
-        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
-                    ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
 
     wanted = GUID()
     ctypes.memmove(ctypes.byref(wanted), uuid.UUID(folder_id).bytes_le, 16)
