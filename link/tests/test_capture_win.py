@@ -275,6 +275,42 @@ def test_a_held_key_is_reported_as_auto_repeat_not_as_new_presses():
     assert values[-1] == protocol.KEY_UP
 
 
+VK_LCTRL = 0xA2
+
+
+def test_a_key_pressed_here_reaches_windows_to_the_end_after_the_pointer_left():
+    """Reported (2026-11-21): Ctrl sometimes stayed pressed on its own -
+    scrolling zoomed - until pressed again. Held while the pointer crossed,
+    its release was swallowed for the other computer: Windows saw Ctrl go
+    down and never come up. Where a key is pressed, it stays until let go
+    (the maintainer's choice)."""
+    c, s = keycap()
+    c.set_suppress(False, False)
+    assert c._handle_key(WM_KEYDOWN, kb(VK_LCTRL)) is False      # Windows has it
+    c.set_suppress(True, True)                                   # the pointer left
+    assert c._handle_key(WM_KEYDOWN, kb(VK_LCTRL)) is False, "its repeats too"
+    assert c._handle_key(WM_KEYUP, kb(VK_LCTRL)) is False, "and its release"
+    assert c._handle_key(WM_KEYDOWN, kb(VK_D)) is True, "a key pressed now goes over"
+    assert c._handle_key(WM_KEYUP, kb(VK_D)) is True
+
+
+def test_a_key_pressed_for_the_other_computer_is_kept_from_windows_until_let_go():
+    c, s = keycap()
+    c.set_suppress(True, True)
+    assert c._handle_key(WM_KEYDOWN, kb(VK_D)) is True           # for the other one
+    c.set_suppress(False, False)                                 # home, still held
+    assert c._handle_key(WM_KEYDOWN, kb(VK_D)) is True, "its repeats go where it went"
+    assert c._handle_key(WM_KEYUP, kb(VK_D)) is True, "Windows never saw it pressed"
+    assert c._handle_key(WM_KEYDOWN, kb(VK_D)) is False, "pressed again here: Windows'"
+
+
+def test_a_release_with_no_press_seen_goes_to_windows():
+    """Pressed before Nishro Link was listening: Windows may hold it."""
+    c, s = keycap()
+    c.set_suppress(True, True)
+    assert c._handle_key(WM_KEYUP, kb(VK_D)) is False
+
+
 def test_pressing_the_same_key_again_after_release_is_a_fresh_press():
     c, s = keycap()
     for _ in range(2):
