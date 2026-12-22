@@ -474,11 +474,12 @@ class NodeCore:
         computer - and scrolling zoomed the page until Ctrl was pressed again.
         `down` is the key's value: 1 pressed, 2 repeating, 0 let go."""
         a = Actions()
-        if code in keymap.SYSTEM:
-            # Power, sleep and wake are about THIS computer. While the cursor is
-            # away its keyboard is held for the other one, so they are pressed
-            # here again - and a release follows its press here even if the
-            # cursor came home in between, or the key would stay down.
+        if code in keymap.LOCAL:
+            # Power, sleep and wake are about THIS computer, and so is Num Lock
+            # (keymap.LOCAL). While the cursor is away its keyboard is held for
+            # the other one, so they are pressed here again - and a release
+            # follows its press here even if the cursor came home in between,
+            # or the key would stay down.
             if self.cursor_is_remote() or code in self._home_keys:
                 a.inject.append(("key", code, down))
                 (self._home_keys.add if down else self._home_keys.discard)(code)
