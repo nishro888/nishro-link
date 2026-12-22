@@ -33,8 +33,9 @@ Words used below:
 
 ### What it must do
 
-- **R1 - A switch, off by default.** Settings -> *Move windows between
-  computers*, on each computer. A window moves from A to B only when both
+- **R1 - A switch, off by default.** Settings -> Developer options -> *Move
+  windows between computers*, on each computer (and in each mode, Full and
+  Lite: `features.py`). A window moves from A to B only when both
   have it on. Turning it off on either brings every window between them
   home.
 - **R2 - Move a window away from Windows:**
@@ -410,9 +411,11 @@ Worth keeping from it, because they were measured rather than reasoned:
 
 ## 5. Settings and the tray
 
-- **Settings -> Windows:** *Move windows between computers* - "A moved
-  window's pictures, and what you type into it, travel to the other computer,
-  encrypted like everything else on the link." Off by default. Below it, what
+- **Settings -> Developer options:** *Move windows between computers* - "A
+  moved window's pictures, and what you type into it, travel to the other
+  computer, encrypted like everything else." Off by default. (There was no
+  such switch in the window until 2026-12-01: only the control API had it.)
+  Planned, not built: below it, what
   this computer can do (for example, on GNOME without the extension: "Windows
   from here are shown on the other computer and stay here too").
 - **The tray:** *Move the active window to <device>* (Windows); *Show a

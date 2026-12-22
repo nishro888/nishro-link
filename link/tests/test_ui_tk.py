@@ -971,3 +971,48 @@ def test_a_refused_notifications_change_says_why(app, monkeypatch):
     app.notify.set(False)
     app._set_notify()
     assert "read-only" in app.msg.cget("text")
+
+
+# ----------------------------------------------- Full, Lite and their switches
+def test_the_mode_and_its_switches_apply_at_once_and_are_kept_apart(app):
+    from link import features
+    app._render(app.api.status())
+    assert app.run_mode.get() == "full" and app.features_of.cget("text") == "In Full mode"
+    assert {k: v.get() for k, v in app.feature_vars.items()} == \
+        features.switches({"mode": "full"})
+    app.feature_vars["move_windows"].set(True)
+    app._set_feature("move_windows")
+    assert app.api.node.move_windows is True
+
+    app.run_mode.set("lite")
+    app._set_run_mode()
+    assert app.api.cfg["mode"] == "lite" and app.api.status()["mode"] == "lite"
+    assert app.api.node.move_windows is False and app.api.node.drag_files is False
+    assert app.features_of.cget("text") == "In Lite mode"
+    assert {k: v.get() for k, v in app.feature_vars.items()} == \
+        {"move_windows": False, "drag_files": False, "copy_images": True}
+    app.feature_vars["copy_images"].set(False)
+    app._set_feature("copy_images")
+    assert app.api.node.copy_images is False
+
+    app.run_mode.set("full")
+    app._set_run_mode()
+    assert {k: v.get() for k, v in app.feature_vars.items()} == \
+        {"move_windows": True, "drag_files": True, "copy_images": True}
+    assert app.api.node.copy_images is True, "Lite's switch, not Full's"
+
+
+def test_the_window_follows_a_mode_changed_from_the_tray(app):
+    s = app.api.status()
+    app._render(dict(s, mode="lite", features={"move_windows": False, "drag_files": True,
+                                               "copy_images": False}))
+    assert app.run_mode.get() == "lite" and app.features_of.cget("text") == "In Lite mode"
+    assert app.feature_vars["drag_files"].get() and not app.feature_vars["copy_images"].get()
+
+
+def test_settings_show_each_feature_by_name(app):
+    from link import features
+    app.show_page("settings")
+    said = " | ".join(all_text(app.root))
+    for words in ["Performance", "Developer options", *[f.label for f in features.FEATURES]]:
+        assert words in said, words

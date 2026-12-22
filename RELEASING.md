@@ -85,6 +85,13 @@ Install over the previous version, as a user would.
 - [ ] **Moving windows** (switched on at both): a window from Windows to
       Linux and back with *Send back*; one from GNOME to Windows through
       GNOME's dialog; *Bring windows home*.
+- [ ] **Lite mode**, on each in turn, from the tray: the paste helper stops
+      within 15 seconds; text, an image and files copy and paste both ways;
+      with the left button held, the pointer stays there with either mouse,
+      and crosses once let go; files dragged to it arrive. A window on another
+      screen comes home when Lite goes on. Back to Full: dragging works again.
+      After a restart the mode is the same. Then with the other computer on
+      the previous 1.x release.
 - [ ] **Bangla**: with Avro Keyboard on Windows, F12 on the Linux keyboard,
       then typing - Bangla arrives, F12 again for English.
 

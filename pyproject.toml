@@ -45,7 +45,7 @@ Issues = "https://github.com/nishro888/nishro-link/issues"
 Changelog = "https://github.com/nishro888/nishro-link/blob/main/CHANGELOG.md"
 
 [project.gui-scripts]
-nishro-link = "link.nishro_link:main"
+nishro-link = "link.start:main"
 
 [build-system]
 requires = ["setuptools>=64"]
