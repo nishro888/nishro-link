@@ -774,7 +774,8 @@ class Window:
             alt = bool(self._mods & {VK_LMENU, VK_RMENU})
             msg = ((WM_SYSKEYDOWN if down else WM_SYSKEYUP) if alt
                    else (WM_KEYDOWN if down else WM_KEYUP))
-            user32.PostMessageW(target, msg, vk, _key_lp(vk, down, alt, again))
+            user32.PostMessageW(target, msg, vk, _key_lp(
+                vk, down, alt, again, code in keymap.EXTENDED_CODES))
 
     def _modifier(self, side, down) -> None:
         """A modifier pressed or let go over there. The modifier's own key
@@ -897,12 +898,13 @@ class Window:
                 user32.PostMessageW(hwnd, up, self._held, _lp(cx, cy))
 
 
-def _key_lp(vk, down, alt=False, again=False) -> int:
+def _key_lp(vk, down, alt=False, again=False, extended=False) -> int:
     """A key message's lParam, as Windows fills it in: the scan code (web
     pages tell keys apart by it), extended or not, Alt held, and whether the
-    key was already down (a repeat) or is going up."""
+    key was already down (a repeat) or is going up. `extended` for a key
+    whose virtual key alone does not say: the number pad's Enter."""
     lp = 1 | ((user32.MapVirtualKeyW(vk, 0) & 0xFF) << 16)
-    if vk in _EXTENDED:
+    if extended or vk in _EXTENDED:
         lp |= 1 << 24
     if alt:
         lp |= 1 << 29

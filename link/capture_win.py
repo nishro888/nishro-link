@@ -39,8 +39,12 @@ WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOUSEHWHEEL = 0x0200, 0x020A, 0x020E
 WM_LDOWN, WM_LUP = 0x0201, 0x0202
 WM_RDOWN, WM_RUP = 0x0204, 0x0205
 WM_MDOWN, WM_MUP = 0x0207, 0x0208
+# A mouse's back and forward buttons; which one, in mouseData's high word.
+WM_XDOWN, WM_XUP = 0x020B, 0x020C
+_XBUTTONS = {1: "back", 2: "forward"}
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 LLMHF_INJECTED, LLKHF_INJECTED = 0x00000001, 0x00000010
+LLKHF_EXTENDED = 0x00000001     # the number pad's Enter, told from the main one
 VK_LCTRL, VK_RCTRL = 0xA2, 0xA3
 
 ULONG_PTR = ctypes.c_size_t
@@ -208,6 +212,13 @@ class WinCapture:
         if msg in _BUTTONS:
             name, down = _BUTTONS[msg]
             self.sink.on_button(name, down)
+        elif msg in (WM_XDOWN, WM_XUP):
+            # Back and forward, which follow the pointer like any button.
+            # They used to be swallowed while it was away, and sent nowhere.
+            name = _XBUTTONS.get((ms.mouseData >> 16) & 0xFFFF)
+            if name is None:
+                return self._sup_mouse        # one we do not know: as before
+            self.sink.on_button(name, msg == WM_XDOWN)
         elif msg == WM_MOUSEWHEEL:
             self.sink.on_wheel(0, _wheel_delta(ms.mouseData))
         elif msg == WM_MOUSEHWHEEL:
@@ -252,7 +263,7 @@ class WinCapture:
             value = protocol.KEY_UP
             self._down_keys.discard(vk)
 
-        code = keymap.vk_to_evdev(vk)
+        code = keymap.vk_to_evdev(vk, bool(kb.flags & LLKHF_EXTENDED))
         if code is not None:
             self.sink.on_key(code, value)
         if vk in self._keys_here:
