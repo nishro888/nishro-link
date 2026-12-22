@@ -296,6 +296,98 @@ def console_user_sid():
         k32.CloseHandle(token)
 
 
+class _SECURITY_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", wintypes.LPVOID),
+                ("bInheritHandle", wintypes.BOOL)]
+
+
+def run_as_person(args, timeout: float = 10.0):
+    """What a short program prints, run as the person signed in at the
+    screen, in their session - for what Windows shows them and not SYSTEM: a
+    file list copied in Explorer is hidden from a SYSTEM process even in their
+    session (TESTLOG 2026-10-24). None if nobody is signed in there, or it
+    failed or took longer than `timeout`. Not the service - run as the person
+    already - it simply runs it."""
+    import subprocess
+    wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    userenv = ctypes.WinDLL("userenv", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    H, D, B = wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL
+    wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(H)]
+    wtsapi32.WTSQueryUserToken.restype = B
+    userenv.CreateEnvironmentBlock.argtypes = [ctypes.POINTER(wintypes.LPVOID), H, B]
+    userenv.CreateEnvironmentBlock.restype = B
+    userenv.DestroyEnvironmentBlock.argtypes = [wintypes.LPVOID]
+    k32.CreatePipe.argtypes = [ctypes.POINTER(H), ctypes.POINTER(H),
+                               ctypes.POINTER(_SECURITY_ATTRIBUTES), D]
+    k32.CreatePipe.restype = B
+    k32.SetHandleInformation.argtypes = [H, D, D]
+    k32.ReadFile.argtypes = [H, wintypes.LPVOID, D, ctypes.POINTER(D), wintypes.LPVOID]
+    k32.ReadFile.restype = B
+    k32.CloseHandle.argtypes = [H]
+    k32.WaitForSingleObject.argtypes = [H, D]
+    k32.WaitForSingleObject.restype = D
+    k32.TerminateProcess.argtypes = [H, wintypes.UINT]
+    adv.CreateProcessAsUserW.argtypes = [
+        H, wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.LPVOID, wintypes.LPVOID, B,
+        D, wintypes.LPVOID, wintypes.LPCWSTR, ctypes.POINTER(STARTUPINFOW),
+        ctypes.POINTER(PROCESS_INFORMATION)]
+    adv.CreateProcessAsUserW.restype = B
+
+    token = H()
+    if not wtsapi32.WTSQueryUserToken(console_session(), ctypes.byref(token)):
+        if ctypes.get_last_error() != ERROR_PRIVILEGE_NOT_HELD:
+            return None                      # the service, and nobody at the screen
+        try:                                 # not SYSTEM: this is the person
+            r = subprocess.run(list(args), capture_output=True, text=True,
+                               timeout=timeout, creationflags=CREATE_NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return r.stdout if r.returncode == 0 else None
+    env, read, write = wintypes.LPVOID(), H(), H()
+    pi = PROCESS_INFORMATION()
+    try:
+        if not userenv.CreateEnvironmentBlock(ctypes.byref(env), token, False):
+            env = wintypes.LPVOID()
+        sa = _SECURITY_ATTRIBUTES(ctypes.sizeof(_SECURITY_ATTRIBUTES), None, True)
+        if not k32.CreatePipe(ctypes.byref(read), ctypes.byref(write), ctypes.byref(sa), 0):
+            return None
+        k32.SetHandleInformation(read, 1, 0)       # HANDLE_FLAG_INHERIT: only the write end
+        si = STARTUPINFOW()
+        si.cb = ctypes.sizeof(si)
+        si.lpDesktop = "winsta0\\default"
+        si.dwFlags = STARTF_USESHOWWINDOW | 0x100   # STARTF_USESTDHANDLES
+        si.wShowWindow = SW_HIDE
+        si.hStdOutput = si.hStdError = write
+        cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline(list(args)))
+        if not adv.CreateProcessAsUserW(token, None, cmd, None, None, True,
+                                        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                                        env, None, ctypes.byref(si), ctypes.byref(pi)):
+            return None
+        k32.CloseHandle(write)
+        write = H()                                # its end, now: EOF when it exits
+        out = bytearray()
+
+        def drain():
+            buf, got = ctypes.create_string_buffer(65536), D()
+            while k32.ReadFile(read, buf, len(buf), ctypes.byref(got), None) and got.value:
+                out.extend(buf.raw[:got.value])
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        if k32.WaitForSingleObject(pi.hProcess, int(timeout * 1000)) == WAIT_TIMEOUT:
+            k32.TerminateProcess(pi.hProcess, 1)
+            return None
+        reader.join(2.0)
+        return out.decode("utf-8", "replace")
+    finally:
+        for h in (pi.hProcess, pi.hThread, read, write, token):
+            if h:
+                k32.CloseHandle(h)
+        if env:
+            userenv.DestroyEnvironmentBlock(env)
+
+
 def launch_in_console(cmdline: str, desktop: str = "Default") -> Proc:
     """Start `cmdline` as SYSTEM in the console session, on winsta0\\desktop."""
     _types()

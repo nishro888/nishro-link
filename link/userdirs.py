@@ -14,6 +14,7 @@ files written in the person's Desktop take its permissions.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import posixpath
 import subprocess
@@ -31,6 +32,46 @@ def desktop() -> str | None:
     if sys.platform == "win32":
         return _windows_desktop()
     return _linux_desktop()
+
+
+@contextlib.contextmanager
+def reading_as_person():
+    """Files copied here are read with the rights of the person at the
+    screen, on this thread, while this lasts - never the service's: a path
+    to a file only SYSTEM may read, copied by someone who may not, must not
+    send it to another computer. Windows: the service takes on their
+    identity for the moment (impersonation, per thread). Run as the person
+    already, nothing changes. Nobody signed in: OSError."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+    from ctypes import wintypes
+    wts = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    wts.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(wintypes.HANDLE)]
+    wts.WTSQueryUserToken.restype = wintypes.BOOL
+    adv.ImpersonateLoggedOnUser.argtypes = [wintypes.HANDLE]
+    adv.ImpersonateLoggedOnUser.restype = wintypes.BOOL
+    adv.RevertToSelf.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.WTSGetActiveConsoleSessionId.restype = wintypes.DWORD
+    token = wintypes.HANDLE()
+    if not wts.WTSQueryUserToken(k32.WTSGetActiveConsoleSessionId(), ctypes.byref(token)):
+        if ctypes.get_last_error() == ERROR_PRIVILEGE_NOT_HELD:
+            yield                            # not SYSTEM: this is the person
+            return
+        raise OSError("nobody is signed in on this computer to read the files as")
+    try:
+        if not adv.ImpersonateLoggedOnUser(token):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            yield
+        finally:
+            adv.RevertToSelf()
+    finally:
+        k32.CloseHandle(token)
 
 
 def files_folder() -> str:

@@ -24,6 +24,7 @@ discarded part is exactly what carries the cursor onto the next screen.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import queue
 import secrets
@@ -991,6 +992,9 @@ class Node:
         self._files_seq = 0
         self.files_dest = None        # () -> the "Nishro Link Files" folder
         self.on_files = None          # (top-level paths, from whom)
+        # How files copied here are read: with the rights of the person who
+        # copied them, never the service's own (userdirs.reading_as_person).
+        self.reading_as = contextlib.nullcontext
         # Moving windows between computers (docs/moving-windows.md). Off until
         # both sides switch it on; the program fills these in, and a machine
         # that cannot do either side simply leaves them unset.
@@ -1271,7 +1275,8 @@ class Node:
                     ch.send({"t": "ferr", "msg": "that copy is no longer offered"})
                     return
                 rec, progress = self._files_track("out", who)
-                files.send_over(ch, offer, seq, progress, stopped=lambda: self._stop)
+                with self.reading_as():
+                    files.send_over(ch, offer, seq, progress, stopped=lambda: self._stop)
                 self._files_done(rec, True, items=len(offer.items))
                 self._log(f"files: sent {offer.files} file(s), "
                           f"{files._size(offer.total)}, to {who}")
@@ -1346,7 +1351,8 @@ class Node:
     FILE_OFFERS_KEPT = 4
 
     def _clip_offer_files(self, seq: int, paths) -> int:
-        offer = files.Offer(paths)    # FilesError if it is more than one copy carries
+        with self.reading_as():
+            offer = files.Offer(paths)    # FilesError if it is more than one copy carries
         if offer.left_out:
             shown = ", ".join(f"{p} ({why})" for p, why in offer.left_out[:5])
             more = len(offer.left_out) - 5
@@ -1462,7 +1468,8 @@ class Node:
             if progress:
                 progress(done, total)
         try:
-            files.send_over(ch, offer, seq, both, stopped=lambda: self._stop)
+            with self.reading_as():
+                files.send_over(ch, offer, seq, both, stopped=lambda: self._stop)
         except (files.FilesError, OSError) as e:
             self._files_done(rec, False, why=str(e))
             raise

@@ -64,6 +64,67 @@ def test_a_member_sends_its_copy_to_the_hub(pair, src, tmp_path):
     assert (dest / "letter.docx").read_bytes() == (src / "letter.docx").read_bytes()
 
 
+class Reading:
+    """records the threads reading files as the person."""
+
+    def __init__(self):
+        self.inside = set()
+        self.entered = 0
+
+    def __call__(self):
+        import contextlib
+
+        @contextlib.contextmanager
+        def ctx():
+            me = threading.get_ident()
+            self.inside.add(me)
+            self.entered += 1
+            try:
+                yield
+            finally:
+                self.inside.discard(me)
+        return ctx()
+
+
+def test_files_copied_here_are_read_as_the_person_who_copied_them(pair, src, tmp_path):
+    """The service reads with the person's rights, never its own: building
+    the list and sending the contents both happen as them (userdirs)."""
+    reading = Reading()
+    pair.hub.reading_as = reading
+    real_offer = files.Offer
+    opened_as = []
+
+    class Watched(real_offer):
+        def __init__(self, paths, **kw):
+            opened_as.append(threading.get_ident() in reading.inside)
+            super().__init__(paths, **kw)
+
+        def pieces(self):
+            for piece in super().pieces():
+                opened_as.append(threading.get_ident() in reading.inside)
+                yield piece
+    files.Offer = Watched
+    try:
+        total = pair.hub._clip_offer_files(1, [str(src / "letter.docx")])
+        assert total == 5000
+        pair.aio.files_pull(1)
+    finally:
+        files.Offer = real_offer
+    assert opened_as and all(opened_as), "every read as the person"
+    assert (tmp_path / "aio" / files.FOLDER / "letter.docx").exists()
+
+
+def test_a_member_sends_as_the_person_too(pair, src, tmp_path):
+    reading = Reading()
+    pair.aio.reading_as = reading
+    got = []
+    pair.hub.on_files = lambda tops, who: got.append(tops)
+    pair.aio._clip_offer_files(2, [str(src / "letter.docx")])
+    pair.aio.files_push(2)
+    pair.wait(lambda: got, what="the hub to have the copy")
+    assert reading.entered == 2, "the list and the sending"
+
+
 def test_the_hub_asks_a_member_for_its_copy(pair, src, tmp_path):
     """The hub cannot dial a member: it asks over the link, and the member
     opens the files connection to send it."""
