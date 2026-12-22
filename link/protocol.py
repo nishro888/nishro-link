@@ -206,7 +206,7 @@ def hello(node: str, screens, policy: dict = None, pin: str = "",
           dev_id: str = None, join: bool = False, invite: bool = False,
           probe: bool = False, version: str = None, dh: str = None,
           files: dict = None, window: dict = None,
-          windows: bool = False) -> dict:
+          windows: bool = False, dragging: bool = True) -> dict:
     """Both peers send this; neither is 'the client'.
 
     `proof` answers the listener's challenge; `chal` is our own challenge for it
@@ -247,7 +247,25 @@ def hello(node: str, screens, policy: dict = None, pin: str = "",
         ev["window"] = dict(window)     # {"id": n} - a moved window's channel
     if windows:
         ev["windows"] = True            # this computer will move windows (R1)
+    if not dragging:
+        ev["dragging"] = False          # files are not dragged from it: can()
     return ev
+
+
+def can(windows: bool, dragging: bool) -> dict:
+    """What this computer will do from now on - to the hub, and from the hub
+    to its members - sent when a switch or the mode changes. The handshake
+    says the same, but a change used to wait for the next one.
+
+    `windows`: it moves windows to and from the other (R1). `dragging`:
+    files can be dragged from it over the edge. Where they cannot, nothing
+    over there could catch the drag, so whoever drives it keeps the pointer
+    on it while the left button is held (NodeCore._advance) - which is why
+    every computer is told, by the hub, in its list of devices. An older one
+    ignores all of this, and a drag it lets leave is stopped with Esc where
+    it is let go of (Node._play_owed), as a drag with no pad always was.
+    """
+    return {"t": "can", "windows": bool(windows), "dragging": bool(dragging)}
 
 
 def welcome(node: str, epoch: int, holder: str, layout: dict, screen: str,

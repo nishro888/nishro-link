@@ -293,6 +293,28 @@ def test_a_burst_arrives_in_order_and_ends_where_it_should():
         rx.close()
 
 
+# ========================================================== taken over
+def test_a_computer_hears_at_once_that_another_took_it_over():
+    """What looks for Avro only while another computer may type here
+    (bangla_gate) must hear of it as it happens - and not from the computer
+    whose own mouse is in use."""
+    from test_node_live import Pair
+    p = Pair().start().connected()
+    try:
+        told = []
+        p.aio.on_driven = lambda: told.append("aio")
+        p.hub.on_driven = lambda: told.append("hub")
+        p.hub.on_pointer(5, 400, -10, 0)
+        time.sleep(0.2)
+        assert told == [], "nobody has been taken over yet"
+        p.hub.on_pointer(0, 400, -10, 0)            # onto the AIO
+        p.wait(lambda: p.aio.driven_from() == "laptop", what="aio driven")
+        p.wait(lambda: "aio" in told, what="the AIO told")
+        assert "hub" not in told
+    finally:
+        p.stop()
+
+
 # ============================================================ keep-awake
 def test_a_driven_machine_keeps_its_radio_awake_and_stops_after():
     from test_node_live import Pair

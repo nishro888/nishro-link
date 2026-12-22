@@ -152,10 +152,16 @@ def _run(cmd, **kw):
 
 last_error = None      # why the last get() or set() failed, for the log
 
+# What get() answers where there is an image and copying images is off: that
+# there is one, so it counts as a newer copy - but never read, which is what
+# an image costs.
+IMAGE_LEFT = (IMAGE, b"")
 
-def get():
+
+def get(images: bool = True):
     """The clipboard: its text, ("image/png", bytes) for an image, or "" -
-    or None when another program held it just then: look again."""
+    or None when another program held it just then: look again. Without
+    `images`, an image is not read: IMAGE_LEFT."""
     global last_error
     last_error = None
     try:
@@ -169,6 +175,8 @@ def get():
             text = clip_win.get_text()
             if text is None or text:
                 return text
+            if not images:
+                return IMAGE_LEFT if clip_win.has_image() else ""
             png = clip_win.get_image()
             return (IMAGE, png) if png else ""
         for tool in _tools():
@@ -183,6 +191,8 @@ def get():
                         if paths:
                             return (FILES, paths)
                 if IMAGE in offered and not offered & TEXT_TYPES:
+                    if not images:
+                        return IMAGE_LEFT
                     r = _run(READ_IMAGE[tool], capture_output=True, timeout=10)
                     if r.returncode == 0 and r.stdout.startswith(b"\x89PNG"):
                         return (IMAGE, r.stdout)
@@ -264,6 +274,8 @@ def to_wire(value, spool):
     a function giving that path: asked only when there is an image."""
     if isinstance(value, tuple) and value[0] == FILES:
         return {"fmt": FILES, "paths": [str(p) for p in value[1]]}
+    if value == IMAGE_LEFT:
+        return {"fmt": IMAGE, "left": True}
     if isinstance(value, tuple):
         path = pathlib.Path(spool())
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -277,6 +289,8 @@ def from_wire(value):
     be anything, and nothing needs it on disk."""
     if isinstance(value, dict) and value.get("fmt") == FILES:
         return (FILES, [str(p) for p in value.get("paths") or []])
+    if isinstance(value, dict) and value.get("left"):
+        return IMAGE_LEFT
     if isinstance(value, dict) and value.get("file"):
         path = pathlib.Path(value["file"])
         try:
@@ -336,6 +350,10 @@ class ClipboardSync:
         # is what the clipboard holds: then it is not read here.
         self.offer_paste = None
         self.ours = None
+        # () -> are images copied here and over there brought across? Off
+        # (features.py), one copied here is not even read, and one copied
+        # over there is not asked for. Unset: they are.
+        self.images = None
         # Files copied over there wait for the pointer: fetched when it comes
         # here (pointer_here), so a copy pasted on the computer it was made
         # on - most of them - is not carried across as well.
@@ -352,6 +370,15 @@ class ClipboardSync:
         if not hasattr(self, "_cheap"):
             self._cheap = self._seq_fn() is not None
         return self._cheap
+
+    def _images(self) -> bool:
+        return self.images is None or bool(self.images())
+
+    def forget_image(self) -> None:
+        """Images have been switched off: the one offered last - up to 16 MB
+        of it - is let go of, and no longer given."""
+        if self._offer and self._offer[1] == IMAGE:
+            self._offer = None
 
     # ---- our side changed ----
     def poll(self, force: bool = False) -> list:
@@ -373,9 +400,18 @@ class ClipboardSync:
             if native == self._native and not force:
                 return []             # provably unchanged, and we paid almost nothing
             self._native = native
-        value = self._read()
+        value = self._read() if self._images() else self._read(images=False)
         if value is None:             # held by another program: look again
             self._native = None
+            return []
+        if value == IMAGE_LEFT:
+            # Still the newest copy made anywhere, so files waiting to come
+            # here must not take its place. Without its bytes, one image is
+            # told from the next by the change counter, where there is one.
+            key = (IMAGE, native)
+            if key != self._last:
+                self._last = key
+                self._copied()
             return []
         if isinstance(value, tuple) and value[0] == FILES:
             return self._offer_files([str(p) for p in value[1] or []])
@@ -495,6 +531,9 @@ class ClipboardSync:
         if fmt is None:
             return []                 # nothing we can take
         who, size = msg.get("origin") or msg.get("from") or "another device", msg.get("bytes", 0)
+        if fmt == IMAGE and not self._images():
+            self.log(f"clipboard: {who} copied an image - copying images is off here")
+            return []
         if size > (self.max_image_bytes if fmt == IMAGE else self.max_bytes):
             self.log(f"clipboard: {who} copied {_what(fmt)} of {_size(size)} - "
                      f"too big to bring across")

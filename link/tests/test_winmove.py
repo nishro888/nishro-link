@@ -794,3 +794,132 @@ def test_without_a_composer_keys_go_straight_into_the_window():
     s = winmove.HomeSession(ch=None, window=w, encode=None)
     s._input({"t": "in", "how": "key", "code": keymap.E["A"], "down": True})
     assert w.keys == [(keymap.E["A"], True)]
+
+
+# ------------------------------------------------ pictures a second (Lite)
+def test_a_limit_that_is_not_one_is_no_limit():
+    """It comes from the settings, and from the other computer."""
+    for bad in (None, 0, 0.5, -3, 26, 1e9, "10", True, float("nan"), [10]):
+        assert winmove._fps(bad) == winmove.MAX_FPS, bad
+    assert winmove._fps(10) == 10.0 and winmove._fps(1) == 1.0
+
+
+def test_home_keeps_to_the_lower_of_the_two_limits():
+    for ours, theirs, want in ((None, None, winmove.MAX_FPS), (None, 10, 10.0),
+                               (10, None, 10.0), (10, 20, 10.0), (20, 10, 10.0),
+                               (10, "fast", 10.0)):
+        s = winmove.HomeSession(ch=None, window=None, encode=None, fps=ours)
+        s._on({"t": "ready", "codecs": ["png"], **({} if theirs is None else
+                                                   {"fps": theirs})}, b"")
+        assert s.fps == want, (ours, theirs)
+
+
+class _AwayCh:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, frame):
+        self.sent.append(winmove.unpack(frame)[0])
+
+
+class _AwayFrame:
+    def open(self, title, w, h):
+        pass
+
+    def draw(self, regions):
+        pass
+
+
+def test_away_says_its_limit_only_where_it_has_one():
+    for fps, want in ((None, None), (winmove.MAX_FPS, None), (10, 10.0)):
+        ch = _AwayCh()
+        winmove.AwaySession(ch, _AwayFrame(), fps=fps)._meta(
+            {"t": "meta", "title": "x", "w": 10, "h": 10})
+        ready = [m for m in ch.sent if m["t"] == "ready"][0]
+        assert ready.get("fps") == want
+
+
+def test_a_home_that_never_heard_of_the_limit_is_held_to_it():
+    """An older one sends as fast as its pictures are acknowledged."""
+    now = {"t": 100.0}
+    waits = []
+
+    def sleep(s):
+        waits.append(round(s, 3))
+        now["t"] += s
+    ch = _AwayCh()
+    a = winmove.AwaySession(ch, _AwayFrame(), fps=10, clock=lambda: now["t"], sleep=sleep)
+    a._open = True
+    for n in range(1, 4):
+        a._on(*winmove.unpack(winmove.pic(n, [])))
+    assert waits == [0.1, 0.1], "the first at once, the others a tenth of a second apart"
+    now["t"] += 0.5                        # a pause longer than that
+    a._on(*winmove.unpack(winmove.pic(4, [])))
+    assert waits == [0.1, 0.1], "nothing to wait for"
+    assert [m["n"] for m in ch.sent if m["t"] == "ack"] == [1, 2, 3, 4], "each one all the same"
+
+
+def test_without_a_limit_acknowledgements_never_wait():
+    a = winmove.AwaySession(_AwayCh(), _AwayFrame(),
+                            sleep=lambda s: pytest.fail("it waited"))
+    a._open = True
+    for n in range(1, 5):
+        a._on(*winmove.unpack(winmove.pic(n, [])))
+
+
+# ------------------------------------------------ refusing a window
+def _tcp_pair():
+    import socket
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    near = socket.create_connection(srv.getsockname())
+    far, _ = srv.accept()
+    srv.close()
+    return winmove.plain_channel(near), winmove.plain_channel(far)
+
+
+def test_a_refusal_reaches_one_that_had_already_sent_something():
+    """The other computer sends the window's title and size at once. Closed
+    with that unread, the connection was reset, and on Windows the reset
+    threw away the reason with it: the window just came home."""
+    import threading
+    import time
+    ours, theirs = _tcp_pair()
+    theirs.send(winmove.pack({"t": "meta", "title": "x", "w": 10, "h": 10}))
+    time.sleep(0.1)                              # it is here, unread
+    t = threading.Thread(target=winmove.refuse, args=(ours, "one at a time"), daemon=True)
+    t.start()
+    time.sleep(0.4)                              # a busy computer: read only now
+    try:
+        header, _ = winmove.unpack(theirs.recv())
+        assert header == {"t": "cannot", "why": "one at a time"}
+    finally:
+        theirs.close()
+    t.join(3)
+    assert not t.is_alive(), "it stops as soon as the other end has gone"
+
+
+def test_a_refusal_never_waits_for_long():
+    """Even for one that goes on sending, or never closes its end."""
+    import threading
+    import time
+    for chatty in (False, True):
+        ours, theirs = _tcp_pair()
+        stop = threading.Event()
+
+        def talk(ch=theirs):
+            try:
+                while not stop.is_set():
+                    ch.send(winmove.pack({"t": "meta", "title": "x", "w": 1, "h": 1}))
+                    stop.wait(0.02)
+            except winmove.ChannelError:
+                pass
+        if chatty:
+            threading.Thread(target=talk, daemon=True).start()
+        began = time.monotonic()
+        winmove.refuse(ours, "no", patience=0.5)
+        took = time.monotonic() - began
+        stop.set()
+        theirs.close()
+        assert took < 2.0, f"{took:.1f} s (chatty: {chatty})"
