@@ -150,6 +150,13 @@ version, below.
   Windows Firewall rule (home and work networks, not public ones).
 
 ### Fixed
+- **A key held while the pointer crossed could stay pressed** - Ctrl most
+  noticeably: scrolling then zoomed the page until Ctrl was pressed again.
+  Its release went to the computer the pointer had moved to. A key now
+  belongs to the computer it was pressed on until it is let go; on Ubuntu,
+  that keyboard follows the pointer once the keys held there are let go. A
+  network stalled for a few seconds no longer loses a key's or a button's
+  release either - only pointer positions, which the next one replaces.
 - **A text copied on Windows sometimes never reached the other computer.**
   The program that copies it - a browser, say - can hold the clipboard for a
   moment after Ctrl+C; Nishro Link's look then came back "busy", which was

@@ -516,6 +516,12 @@ class _Seal:
         self.sealer = sealer
 
 
+def _sheddable(frame) -> bool:
+    """May a full queue let this frame go? A pointer position only: the next
+    one replaces it (pos). Never a key, a button, a marker or the close."""
+    return type(frame) is dict and frame.get("t") == "p"
+
+
 class LineChannel:
     """Buffered newline-delimited JSON over a socket.
 
@@ -588,15 +594,25 @@ class LineChannel:
             return
         except queue.Full:
             pass
-        try:
-            self._q.get_nowait()        # evict the oldest, almost always a position
+        # Only a POSITION may go: the next one replaces it. A key's or a
+        # button's release shed here stays down over there - reported
+        # 2026-11-21, Ctrl held on after a stall of a few seconds, scrolling
+        # zooming until it was pressed again. Still never a wait (P1).
+        with self._q.mutex:
+            q = self._q.queue
+            for i, old in enumerate(q):
+                if _sheddable(old):
+                    del q[i]
+                    break
+            else:
+                if _sheddable(event):
+                    self._dropped += 1  # nothing else may go: the new position does
+                    return
+                if q:
+                    q.popleft()         # only frames that matter: the oldest, as before
             self._dropped += 1
-        except queue.Empty:
-            pass
-        try:
-            self._q.put_nowait(event)
-        except queue.Full:
-            self._dropped += 1          # a drainer beat us to it; let this one go
+            q.append(event)
+            self._q.not_empty.notify()
 
     def seal(self, sealer, opener) -> None:
         """Encrypt from here on. Sending switches in the queue - frames already
