@@ -1,0 +1,1192 @@
+"""Pasting files copied on another computer (paste.py): nothing moves until
+a paste. Two real nodes on this machine, linked, each able to hold a promise
+- the helper that holds it on the real clipboard (paste_win, paste_tk) is
+played by the test, over the same loopback channel and one-use token.
+
+Asked for: "ctrl + c from a device and ctrl + v to other device should
+work ... paste will work in explorer or related software" - and not every
+copy fetched into a folder the moment the pointer arrived.
+"""
+import contextlib
+import os
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(__file__))
+
+from link import clip, files, paste, protocol                  # noqa: E402
+from link import node as node_mod                              # noqa: E402
+from test_files import tree                                    # noqa: E402
+from test_node_live import Pair                                # noqa: E402
+
+PASSWORD = "tiger-lemon-coral-radio"
+
+
+class FakeHelper:
+    """The helper's side of the channel: says hello with the token, writes
+    down what the service tells it, pastes when the test says so."""
+
+    def __init__(self, port, token, hello=True):
+        self.got = []
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.sock.settimeout(None)
+        self.ch = protocol.LineChannel(self.sock)
+        self.ch.send({"t": "hello", "token": token if hello else "wrong"})
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        while True:
+            try:
+                msg = self.ch.recv()
+            except OSError:
+                return
+            if msg is None:
+                return
+            self.got.append(msg)
+
+    def kinds(self):
+        return [m["t"] for m in self.got]
+
+    def offered(self):
+        return [m for m in self.got if m["t"] == "offer"]
+
+    def paste(self, seq):
+        self.ch.send({"t": "paste", "seq": seq})
+
+    def released(self, seq):
+        self.ch.send({"t": "released", "seq": seq})
+
+    def gone(self, seq):
+        self.ch.send({"t": "gone", "seq": seq})
+
+
+@pytest.fixture
+def pair(tmp_path):
+    p = Pair(pin=PASSWORD)
+    p.hub.files_dest = lambda: str(tmp_path / "laptop" / files.FOLDER)
+    p.aio.files_dest = lambda: str(tmp_path / "aio" / files.FOLDER)
+    p.helpers = {}
+    for node, name in ((p.hub, "laptop"), (p.aio, "aio")):
+        staging = tmp_path / name / "staging"
+
+        def launch(port, token, name=name):
+            p.helpers[name] = FakeHelper(port, token)
+            return p.helpers[name]
+        node.paste = paste.PasteBroker(node, launch, lambda s=staging: str(s),
+                                       log=lambda m: None)
+    p.start().connected()
+    try:
+        yield p
+    finally:
+        for node in (p.hub, p.aio):
+            node.paste.stop()
+        p.stop()
+
+
+@pytest.fixture
+def src(tmp_path):
+    s = tmp_path / "src"
+    (s / "Album" / "inner").mkdir(parents=True)
+    (s / "Album" / "inner" / "photo.jpg").write_bytes(os.urandom(200000))
+    (s / "Album" / "list.txt").write_text("one\ntwo")
+    (s / "letter.docx").write_bytes(os.urandom(5000))
+    return s
+
+
+def promised(pair, name):
+    pair.wait(lambda: name in pair.helpers and pair.helpers[name].offered(),
+              what=f"the promise on {name}'s clipboard")
+    return pair.helpers[name]
+
+
+def staged(tmp_path, name):
+    top = tmp_path / name / "staging"
+    return [p for p in top.iterdir()] if top.exists() else []
+
+
+# ============================================================ the promise
+def test_files_copied_on_the_hub_are_only_promised_when_the_pointer_comes(pair, src, tmp_path):
+    pair.hub_board.copy((clip.FILES, [str(src / "Album")]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the member
+    helper = promised(pair, "aio")
+    assert helper.offered()[0]["who"] == "laptop"
+    time.sleep(1.0)
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "nothing in the folder"
+    assert staged(tmp_path, "aio") == [], "and nothing fetched: nobody has pasted"
+    assert pair.aio_board.text != (clip.FILES,), "the real clipboard is the helper's"
+
+
+def test_a_paste_on_the_member_fetches_the_hubs_copy_file_by_file(pair, src, tmp_path):
+    pair.hub_board.copy((clip.FILES, [str(src / "Album"), str(src / "letter.docx")]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    helper = promised(pair, "aio")
+    seq = helper.offered()[0]["seq"]
+    helper.paste(seq)
+    pair.wait(lambda: "done" in helper.kinds(), what="the copy fetched for the paste")
+    kinds = helper.kinds()
+    assert kinds.index("listed") < kinds.index("landed") < kinds.index("done"), \
+        "the list first, then each file as it lands"
+    listed = next(m for m in helper.got if m["t"] == "listed")["items"]
+    assert sorted(i["p"] for i in listed if not i["d"]) == [
+        "Album/inner/photo.jpg", "Album/list.txt", "letter.docx"]
+    for landed in (m for m in helper.got if m["t"] == "landed"):
+        assert os.path.isfile(landed["path"]), "whole, where it says"
+    tops = next(m for m in helper.got if m["t"] == "done")["tops"]
+    assert tree(Path(tops[0])) == tree(src / "Album")
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "never into the folder"
+
+
+def test_a_paste_on_the_hub_asks_the_member_for_its_copy(pair, src, tmp_path):
+    pair.aio_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    helper = promised(pair, "laptop")                  # the hub's pointer is home
+    helper.paste(helper.offered()[0]["seq"])
+    pair.wait(lambda: "done" in helper.kinds(), what="the member's copy, pushed for the paste")
+    tops = next(m for m in helper.got if m["t"] == "done")["tops"]
+    assert open(tops[0], "rb").read() == (src / "letter.docx").read_bytes()
+    assert not (tmp_path / "laptop" / files.FOLDER).exists()
+
+
+class Writing:
+    """Stands in for Node.writing_as: which threads are inside it now."""
+
+    def __init__(self):
+        self.inside = set()
+
+    def __call__(self):
+        @contextlib.contextmanager
+        def ctx():
+            me = threading.get_ident()
+            self.inside.add(me)
+            try:
+                yield
+            finally:
+                self.inside.discard(me)
+        return ctx()
+
+
+def test_what_a_paste_fetches_is_made_as_the_person(pair, src, tmp_path, monkeypatch):
+    """The staging folder and everything fetched into it are made with the
+    person's rights (userdirs.writing_as_person): on Linux the service is
+    root, and the folder is in the person's own home - root's files there
+    were the person's to look at but not to remove."""
+    writing = Writing()
+    pair.aio.writing_as = writing
+    staging = str(tmp_path / "aio" / "staging")
+    made = []
+    real_mkdir = Path.mkdir
+
+    def mkdir(self, *a, **kw):
+        if str(self).startswith(staging):
+            made.append(("folder", threading.get_ident() in writing.inside))
+        return real_mkdir(self, *a, **kw)
+
+    def opened(path, mode="r", *a, **kw):
+        if "w" in mode and str(path).startswith(staging):
+            made.append(("file", threading.get_ident() in writing.inside))
+        return open(path, mode, *a, **kw)
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+    monkeypatch.setattr(files, "open", opened, raising=False)
+    pair.hub_board.copy((clip.FILES, [str(src / "Album"), str(src / "letter.docx")]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    helper = promised(pair, "aio")
+    helper.paste(helper.offered()[0]["seq"])
+    pair.wait(lambda: "done" in helper.kinds(), what="the copy fetched for the paste")
+    assert ("folder", True) in made and ("file", True) in made
+    assert all(inside for _, inside in made), f"made as root: {made}"
+
+
+def test_pasted_again_it_is_all_there_at_once(pair, src, tmp_path):
+    pair.aio_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    helper = promised(pair, "laptop")
+    seq = helper.offered()[0]["seq"]
+    helper.paste(seq)
+    pair.wait(lambda: "done" in helper.kinds(), what="the first paste")
+    first = len(helper.got)
+    helper.paste(seq)
+    pair.wait(lambda: helper.kinds()[first:].count("done") == 1, what="the second paste")
+    assert helper.kinds()[first:] == ["listed", "landed", "done"], \
+        "told again from what is staged - not fetched again"
+
+
+def test_the_staged_copy_goes_only_once_nothing_holds_the_promise(pair, src, tmp_path):
+    """Something else copied takes the clipboard, but a paste may still be
+    taking files from the staging folder: it goes when the helper says
+    nothing holds the promise any more."""
+    pair.aio_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    helper = promised(pair, "laptop")
+    seq = helper.offered()[0]["seq"]
+    helper.paste(seq)
+    pair.wait(lambda: "done" in helper.kinds(), what="the paste")
+    assert staged(tmp_path, "laptop")
+    helper.released(seq)
+    pair.wait(lambda: not pair.hub.paste.owned(), what="the clipboard no longer ours")
+    time.sleep(0.3)
+    assert staged(tmp_path, "laptop"), "a paste may still be taking from it"
+    helper.gone(seq)
+    pair.wait(lambda: staged(tmp_path, "laptop") == [], what="the staging folder gone")
+
+
+def test_a_new_copy_leaves_a_paste_of_the_last_one_alone(pair, src, tmp_path):
+    pair.aio_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    helper = promised(pair, "laptop")
+    first = helper.offered()[0]["seq"]
+    helper.paste(first)
+    pair.wait(lambda: "done" in helper.kinds(), what="the paste")
+    pair.aio_board.copy((clip.FILES, [str(src / "Album")]))
+    pair.wait(lambda: len(helper.offered()) == 2, what="the newer copy promised")
+    assert helper.offered()[1]["seq"] != first
+    assert len(staged(tmp_path, "laptop")) == 1, "the first copy's files are still there"
+    told = len(helper.got)
+    helper.paste(first)                     # the paste of the first, still running
+    pair.wait(lambda: helper.kinds()[told:].count("done") == 1, what="the first copy, again")
+    helper.gone(first)
+    pair.wait(lambda: staged(tmp_path, "laptop") == [], what="its staging folder gone")
+    assert pair.hub.paste.owned(), "the newer promise is still on the clipboard"
+
+
+class FetchesNothing:
+    """A node that only notes what a paste asked it to fetch."""
+
+    def __init__(self):
+        self.targets = []
+
+    def files_fetch(self, msg, target):
+        self.targets.append(target)
+
+
+@pytest.fixture
+def lone(tmp_path):
+    """A broker, its helper and the node it asks, with nothing on the network."""
+    node, helpers = FetchesNothing(), []
+
+    def launch(port, token):
+        helpers.append(FakeHelper(port, token))
+        return helpers[-1]
+    broker = paste.PasteBroker(node, launch, lambda: str(tmp_path / "staging"),
+                               log=lambda m: None)
+    try:
+        assert broker.offer({"seq": 5, "origin": "aio", "bytes": 1})
+        yield broker, node, helpers[0]
+    finally:
+        broker.stop()
+
+
+def wait_for(cond, what, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return
+        time.sleep(0.02)
+    pytest.fail(f"timed out waiting for {what}")
+
+
+def test_a_fetch_nothing_wants_any_more_is_stopped_and_its_folder_goes(lone):
+    """The paste was stopped and something else copied: the rest of the copy
+    is not fetched, and its staging folder goes when the fetch ends."""
+    broker, node, helper = lone
+    helper.paste(5)
+    wait_for(lambda: node.targets, "the fetch to start")
+    target = node.targets[0]
+    item = {"path": str(Path(target.dest) / "big.iso"), "size": 9, "dir": False}
+    target.listed(type("Receive", (), {"items": [item]})())
+    wait_for(lambda: "listed" in helper.kinds(), "the helper told the list")
+    helper.released(5)
+    helper.gone(5)
+    wait_for(lambda: not broker.owned(), "the promise let go of")
+    time.sleep(0.2)
+    assert Path(target.dest).exists(), "kept while the fetch is still writing into it"
+    with pytest.raises(files.FilesError, match="stopped"):
+        target.landed(0, item["path"])
+    target.failed("the paste was stopped")
+    assert not Path(target.dest).exists()
+
+
+def test_staging_folders_left_behind_go_before_a_new_one_is_made(lone, tmp_path):
+    broker, node, helper = lone
+    dead = tmp_path / "staging" / "0bad-3"
+    dead.mkdir(parents=True)
+    (dead / "half.bin").write_bytes(b"x" * 10)
+    helper.paste(5)
+    wait_for(lambda: node.targets, "the fetch to start")
+    assert not dead.exists()
+    assert Path(node.targets[0].dest).is_dir()
+
+
+def test_while_the_promise_is_held_the_clipboard_is_not_read(pair, src):
+    """Reading our own promise would be reading ourselves - and on Linux it
+    would start the fetch."""
+    pair.aio_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    promised(pair, "laptop")
+    reads = []
+    pair.hub.clip._read = lambda: reads.append(1) or ""
+    assert pair.hub.clip.poll(force=True) == []
+    assert reads == []
+
+
+def test_without_a_helper_files_come_as_they_did(tmp_path, src):
+    """No promise can be held - no helper - and nothing is lost: the copy is
+    fetched into the folder when the pointer comes, as before."""
+    p = Pair(pin=PASSWORD)
+    p.aio.files_dest = lambda: str(tmp_path / "aio" / files.FOLDER)
+    p.aio.paste = paste.PasteBroker(p.aio, lambda port, token: None,
+                                    lambda: str(tmp_path / "staging"), log=lambda m: None)
+    p.start().connected()
+    try:
+        p.hub_board.copy((clip.FILES, [str(src / "letter.docx")]))
+        p.wait(lambda: p.aio.clip._files_waiting, what="the copy announced")
+        p.hub_cap.sink.on_pointer(0, 384, -5, 0)
+        dest = tmp_path / "aio" / files.FOLDER
+        p.wait(lambda: (dest / "letter.docx").exists(), what="the folder, the old way")
+    finally:
+        p.aio.paste.stop()
+        p.stop()
+
+
+def test_a_file_gone_before_its_turn_is_told_to_the_paste(pair, src, monkeypatch):
+    """Not left to wait: Explorer would wait hours for a file that never
+    lands. The helper hears that it will not come, and why."""
+    real = files.Offer.fresh
+
+    def fresh(self):
+        now = real(self)
+        (src / "Album" / "list.txt").unlink()              # listed, then gone
+        return now
+    monkeypatch.setattr(files.Offer, "fresh", fresh)
+    pair.hub_board.copy((clip.FILES, [str(src / "Album")]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    helper = promised(pair, "aio")
+    helper.paste(helper.offered()[0]["seq"])
+    pair.wait(lambda: "done" in helper.kinds(), what="the copy fetched for the paste")
+    listed = next(m for m in helper.got if m["t"] == "listed")["items"]
+    skipped = [m for m in helper.got if m["t"] == "skipped"]
+    assert [(listed[m["i"]]["p"], m["why"]) for m in skipped] == [("Album/list.txt", "gone")]
+    assert helper.kinds().index("skipped") < helper.kinds().index("done")
+
+
+def test_a_copy_the_other_side_never_sends_fails_the_paste(pair, src, monkeypatch):
+    monkeypatch.setattr(paste, "LISTED_S", 1.0)
+    pair.aio_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    helper = promised(pair, "laptop")
+    seq = helper.offered()[0]["seq"]
+    pair.aio.file_offers.clear()                         # the member forgets it
+    helper.paste(seq)
+    pair.wait(lambda: "failed" in helper.kinds(), what="the paste to fail", timeout=10)
+
+
+def test_a_helper_without_the_token_is_not_listened_to(tmp_path):
+    broker = paste.PasteBroker(None, lambda port, token: FakeHelper(port, token, hello=False),
+                               lambda: str(tmp_path), log=lambda m: None)
+    try:
+        t0 = time.monotonic()
+        assert broker.offer({"seq": 1, "origin": "aio"}) is False
+        assert time.monotonic() - t0 < paste.HELLO_S + 2
+    finally:
+        broker.stop()
+
+
+# ================================================ dragging over the edge
+# One drag is one press of the left button; it ends when that button comes
+# up, however it does, and nothing of it outlives the release (Node.
+# _drag_follows). The pads here are the test's: they say "up", what is
+# dragged and what was dropped when the test says so, numbered as the
+# service numbered their showing.
+def pads(helper):
+    return [m["on"] for m in helper.got if m["t"] == "pad"]
+
+
+def pads_said(helper):
+    return [m for m in helper.got if m["t"] == "pad"]
+
+
+def pad_spots(helper):
+    return [m.get("at") for m in helper.got if m["t"] == "pad" and m["on"]]
+
+
+def up(helper):
+    """The pad says it is up - the latest showing asked for. Its number."""
+    gen = [m for m in helper.got if m["t"] == "pad" and m["on"]][-1]["gen"]
+    helper.ch.send({"t": "pad_up", "gen": gen})
+    return gen
+
+
+def say(helper, t, paths=(), gen=None):
+    msg = {"t": t, "paths": [str(p) for p in paths]}
+    if gen is not None:
+        msg["gen"] = gen
+    helper.ch.send(msg)
+
+
+def pictures(helper):
+    return [m.get("info") for m in helper.got if m["t"] == "picture"]
+
+
+def told_where(helper):
+    return [(m["x"], m["y"]) for m in helper.got if m["t"] == "picture_at"]
+
+
+def linux_member(pair):
+    """The aio as on Linux: its pad cannot find the pointer."""
+    pair.aio.pad_pins = True
+    pair.aio.paste._helper()
+    pair.hub.paste._helper()
+    return pair.helpers["aio"]
+
+
+def aio_drives(pair):
+    pair.aio_cap.sink.on_pointer(500, 500, 20, 0)
+    pair.wait(lambda: pair.aio_core.holds(), what="the aio driving")
+
+
+def linux_drag_over(pair, pad, paths=()):
+    """The aio's own mouse drags in Files over the edge: it waits there for
+    its pad, the pad says it is up (and what is dragged), and it goes over.
+    The showing's number."""
+    pair.aio_cap.sink.on_button("left", True)              # pressed in Files, here
+    pair.aio_cap.sink.on_motion(5000, 0)                    # to the edge: kept there
+    pair.wait(lambda: pads(pad) and pads(pad)[-1] is True, what="the aio's pad up")
+    gen = up(pad)
+    if paths:
+        say(pad, "dragging", paths, gen)
+    pair.wait(lambda: not pair.aio_core.crossing_held, what="the drag let go over")
+    pair.aio_cap.sink.on_motion(30, 0)                      # over to the laptop
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="the drag over the edge")
+    return gen
+
+
+def test_the_pad_is_up_only_while_a_held_button_is_over_there(pair):
+    """The drop pad (paste_win) must catch a drag that crosses - and never
+    one that stays on this screen."""
+    pair.hub.paste._helper()                       # started at once, as the program does
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)      # held here: nothing yet
+    time.sleep(0.3)
+    assert pads(helper) == []
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)    # over to the aio, still held
+    pair.wait(lambda: pads(helper) == [True], what="the pad up")
+    pair.hub_cap.sink.on_button("left", False)
+    pair.wait(lambda: pads(helper) == [True, False], what="the pad down")
+
+
+def test_the_pad_starts_a_helper_that_could_not_start_before(tmp_path, monkeypatch):
+    """After a restart the service starts before anyone signs in, and the
+    helper cannot; a drag later must still find a pad. The pad starts one -
+    once, not at every movement of the pointer."""
+    monkeypatch.setattr(paste, "RETRY_S", 0.3)
+    launched, helpers = [], []
+
+    def launch(port, token):
+        launched.append(1)
+        if len(launched) == 1:
+            return None                         # nobody signed in yet
+        helpers.append(FakeHelper(port, token))
+        return helpers[-1]
+    broker = paste.PasteBroker(None, launch, lambda: str(tmp_path), log=lambda m: None)
+    try:
+        broker.ensure()                         # with the service
+        wait_for(lambda: len(launched) == 1, "the start with the service")
+        time.sleep(0.1)
+        assert broker._ch is None and not broker.ready()
+        broker.pad(True)                        # a drag, later
+        broker.pad(True)
+        wait_for(lambda: broker._ch is not None, "a helper started by the pad")
+        assert len(launched) == 2, "one start, not one a movement"
+        assert broker.ready()
+        broker.pad(True, gen=7)
+        wait_for(lambda: pads(helpers[0]) == [True], "the pad up")
+        assert pads_said(helpers[0])[0]["gen"] == 7, "the showing numbered"
+    finally:
+        broker.stop()
+
+
+def test_files_dropped_over_there_go_to_its_folder(pair, src, tmp_path):
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    pair.wait(lambda: pads(helper) == [True], what="the pad up")
+    gen = up(helper)
+    dragged = [str(src / "Album"), str(src / "letter.docx")]
+    say(helper, "dragging", dragged, gen)
+    pair.wait(lambda: pair.hub.dragging == dragged, what="the hub to know the drag")
+    pair.wait(lambda: pair.hub._pad_ready_gen == gen, what="the pad's word heard")
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_button("left", False)     # let go, over there
+    assert ("button", "left", False) in pair.hub_inj.calls, \
+        "the release played at home too, so the drag there ends on the pad"
+    say(helper, "dropped", dragged, gen)
+    dest = tmp_path / "aio" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists() and (dest / "Album").exists(),
+              what="the dropped files in the aio's folder")
+    assert tree(dest / "Album") == tree(src / "Album")
+    assert pair.aio_board.text != (clip.FILES,), "not onto its clipboard"
+
+
+def test_a_release_before_the_pad_is_up_waits_for_it(pair):
+    """Let go of the moment it crossed: played at home only once the pad
+    is up - before, it would drop the files on whatever is under the
+    pointer here, and Windows moves files dropped in a folder there."""
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    pair.wait(lambda: pads(helper) == [True], what="the pad asked up")
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_button("left", False)     # at once
+    pair.hub_cap.sink.on_motion(40, 0)             # and on, over there
+    time.sleep(0.3)
+    assert ("button", "left", False) not in pair.hub_inj.calls, "not before the pad is up"
+    up(helper)
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls,
+              what="played onto the pad once it is up")
+
+
+def test_a_button_held_here_never_stays_down_here(pair):
+    """Held on the desktop here (a selection, a window's edge - no files) and
+    let go of over there: the desktop here is let go of too, once the pad
+    is up, or the button stayed down here until the next click."""
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    pair.wait(lambda: pads(helper) == [True], what="the pad up")
+    up(helper)
+    pair.wait(lambda: pair.hub._pad_ready_gen > 0, what="the pad's word heard")
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_button("left", False)     # no drag of files ever said
+    assert ("button", "left", False) in pair.hub_inj.calls
+
+
+def test_with_no_pad_a_drag_is_stopped_before_its_button_is_let_go(pair, monkeypatch):
+    """No pad came: Esc first - the drag stopped, as Esc stops it - and only
+    then the release, which drops nothing anywhere."""
+    monkeypatch.setattr(node_mod, "PAD_WAIT_S", 0.3)
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    pair.wait(lambda: pads(helper) == [True], what="the pad asked up")
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_button("left", False)     # and the pad never says it is up
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls, timeout=3,
+              what="the release, after a while")
+    calls = pair.hub_inj.calls
+    first = calls.index(("button", "left", False))
+    assert calls[:first][-2:] == [("key", node_mod.KEY_ESC, 1),
+                                  ("key", node_mod.KEY_ESC, 0)], "Esc just before it"
+    up(helper)                                     # late: nothing played twice
+    time.sleep(0.3)
+    assert calls.count(("button", "left", False)) == 1
+
+
+def test_a_click_made_over_there_raises_no_pad_here(pair):
+    """A press sent to the other computer is that computer's: no drag can
+    begin here with it. Every click the aio's mouse made on the laptop used
+    to raise the aio's pad and leave its mouse with its desktop."""
+    pad = linux_member(pair)
+    there = pair.helpers["laptop"]
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop, no button
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)              # a click in a window there
+    pair.aio_cap.sink.on_motion(20, 0)
+    pair.aio_cap.sink.on_button("left", False)
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls,
+              what="the click played on the laptop")
+    pair.hub_cap.sink.on_pointer(600, 300, 30, 0)          # and the laptop's own mouse
+    pair.wait(lambda: pair.hub_core.holds(), what="the laptop driving")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the aio
+    pair.wait(lambda: pair.hub_core.cursor_is_remote(), what="the pointer on the aio")
+    pair.hub_cap.sink.on_button("left", True)              # a click there
+    pair.hub_cap.sink.on_button("left", False)
+    time.sleep(0.3)
+    assert pads(pad) == [] and pads(there) == [], "no pad on either"
+    assert not getattr(pair.aio_cap, "mice_open", []), "the aio's mouse never left with its desktop"
+
+
+def test_a_drag_on_the_hub_made_by_the_members_mouse_is_dropped_on_the_member(
+        pair, src, tmp_path):
+    """The aio's mouse drives the laptop, drags files in Explorer there and
+    brings them home over the edge. The laptop's pad catches them where its
+    pointer was left (nothing parks it - its own mouse is still); the aio
+    pictures them following its own pointer; letting go there sends the
+    release to the laptop, where the button is held, and the drop puts them
+    in the aio's folder. Reported: "after the cursor entered aio, nothing
+    happens, releasing left button nothing happens"."""
+    pair.hub.paste._helper()
+    pair.aio.paste._helper()
+    pad, there = pair.helpers["laptop"], pair.helpers["aio"]
+    pair.aio.picture, pair.aio.picture_at = pair.aio.paste.picture, pair.aio.paste.picture_at
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)              # pressed in Explorer there
+    pair.wait(lambda: pair.hub_core.pressed_here_for_another("left"),
+              what="the button held on the laptop")
+    time.sleep(0.2)
+    assert pads(pad) == [], "a drag on the laptop's own screen is left alone"
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home to the aio, still held
+    pair.wait(lambda: pads(pad) == [True], what="the laptop's pad up")
+    assert pad_spots(pad) == ["pointer"], "where its pointer was left, not parked"
+    gen = up(pad)
+    dragged = [str(src / "letter.docx")]
+    say(pad, "dragging", dragged, gen)
+    pair.wait(lambda: pictures(there), what="the picture on the aio")
+    pair.aio_cap.sink.on_pointer(300, 200, -3, 0)          # the aio's own mouse moves it
+    pair.wait(lambda: (300, 200) in told_where(there), what="the picture following it")
+    pair.hub_inj.calls.clear()
+    pair.aio_cap.sink.on_button("left", False)             # let go, on the aio
+    pair.wait(lambda: pictures(there)[-1] is None, what="the picture gone with the button")
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls,
+              what="the release played on the laptop, over its pad")
+    pair.wait(lambda: pads(pad)[-1] is False, what="the pad down after it")
+    assert pads_said(pad)[-1]["linger"] is True
+    say(pad, "dropped", dragged, gen)
+    dest = tmp_path / "aio" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the file in the aio's folder")
+    assert (dest / "letter.docx").read_bytes() == (src / "letter.docx").read_bytes()
+
+
+def test_the_drivers_release_waits_for_the_pad_and_lands_on_it(pair, src, tmp_path):
+    """The laptop drives the aio, drags in Files there, brings it home and
+    lets go at once - before the aio's pad is up. The release is played on
+    the aio only once it is, and onto it: the pointer put on the pad first."""
+    pad = linux_member(pair)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # the laptop's mouse, over to the aio
+    pair.wait(lambda: not pair.aio_core.cursor_is_remote(), what="the pointer on the aio")
+    pair.hub_cap.sink.on_button("left", True)              # pressed in Files there
+    pair.wait(lambda: pair.aio_core.pressed_here_for_another("left"),
+              what="the button held on the aio")
+    pair.hub_cap.sink.on_motion(5000, 0)                    # home to the laptop, held
+    pair.wait(lambda: pads(pad) == [True], what="the aio's pad up")
+    assert pad_spots(pad) == ["pointer"]
+    pair.aio_inj.calls.clear()
+    pair.hub_cap.sink.on_button("left", False)             # let go, at once
+    pair.wait(lambda: not pair.aio_core.pressed_here_for_another("left"),
+              what="the release on the aio")
+    time.sleep(0.2)
+    assert ("button", "left", False) not in pair.aio_inj.calls, "not before the pad is up"
+    gen = up(pad)
+    pair.wait(lambda: ("button", "left", False) in pair.aio_inj.calls,
+              what="the release played once the pad is up")
+    shown = pads_said(pad)[0]
+    calls = pair.aio_inj.calls
+    i = calls.index(("button", "left", False))
+    assert calls[i - 2:i] == [("move_abs", shown["x"], shown["y"] + 1),
+                              ("move_abs", shown["x"], shown["y"])], "onto the pad first"
+    say(pad, "dropped", [src / "letter.docx"], gen)
+    dest = tmp_path / "laptop" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the file in the laptop's folder")
+
+
+def test_a_drag_abandoned_by_a_handover_lands_nowhere(pair, src, tmp_path):
+    """The aio's mouse brings a drag from the laptop home; then the laptop's
+    own touchpad takes control back. The button held for the aio is let go
+    of on the laptop - onto its pad, which waits for it - and the drop that
+    makes is not sent: nobody let go of anything."""
+    pair.hub.paste._helper()
+    pad = pair.helpers["laptop"]
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)
+    pair.wait(lambda: pair.hub_core.pressed_here_for_another("left"), what="held there")
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home to the aio, held
+    pair.wait(lambda: pads(pad) == [True], what="the laptop's pad up")
+    gen = up(pad)
+    say(pad, "dragging", [src / "letter.docx"], gen)
+    pair.wait(lambda: pair.hub._pad_ready_gen == gen, what="the pad's word heard")
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_pointer(600, 300, 30, 0)          # the laptop's own touchpad
+    pair.wait(lambda: pair.hub_core.holds(), what="control back on the laptop")
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls, what="let go of")
+    pair.wait(lambda: pads(pad)[-1] is False, what="the pad told to go")
+    assert pads_said(pad)[-1]["linger"] is True, "after a moment: the release lands on it"
+    say(pad, "dropped", [src / "letter.docx"], gen)
+    time.sleep(0.5)
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "abandoned, not sent"
+
+
+def test_a_handover_before_the_pad_is_up_still_lets_go_onto_it(pair, src, tmp_path):
+    """Control taken back before the pad had said it is up: the button is
+    still let go of only onto the pad - the pointer has come home, but what
+    is under it there may be a folder - and nothing is sent."""
+    pair.hub.paste._helper()
+    pad = pair.helpers["laptop"]
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)
+    pair.wait(lambda: pair.hub_core.pressed_here_for_another("left"), what="held there")
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home to the aio, held
+    pair.wait(lambda: pads(pad) == [True], what="the laptop's pad asked up")
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_pointer(600, 300, 30, 0)          # the laptop's own touchpad
+    pair.wait(lambda: pair.hub_core.holds(), what="control back on the laptop")
+    time.sleep(0.2)
+    assert ("button", "left", False) not in pair.hub_inj.calls, "not before the pad is up"
+    gen = up(pad)
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls, what="let go onto it")
+    say(pad, "dropped", [src / "letter.docx"], gen)
+    time.sleep(0.5)
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "abandoned, not sent"
+
+
+def test_a_picture_is_told_only_after_the_pointer_has_arrived(pair, src):
+    """What is dragged known before it goes over: the picture is told in the
+    same breath as the crossing - and must not reach the laptop first, which
+    would take it for a picture of a pointer that is not there."""
+    pad = linux_member(pair)
+    seen = []
+    pair.hub.picture = lambda info: seen.append((bool(info), pair.hub_core.cursor_is_remote()))
+    aio_drives(pair)
+    linux_drag_over(pair, pad, [src / "letter.docx"])
+    pair.wait(lambda: seen, what="the picture on the laptop")
+    assert seen[0] == (True, False), "the pointer there first, then its picture"
+
+
+def test_a_drag_from_the_linux_members_own_screen_is_dropped_on_the_hub(pair, src, tmp_path):
+    """Files dragged in Files on the aio with its own mouse, over the edge,
+    let go of on the laptop. Taken as it went over, the aio's mouse never
+    let the desktop see the button come up, and the drag stayed stuck there
+    ("dragging works from win to linux but not in reverse"). Now the drag
+    waits at the edge until its pad is up there; over the edge the pointer
+    is held on the pad with the mice left with the desktop - opened before
+    the keyboard is taken, never between - the release drops the files on
+    the pad, and they go to the laptop's folder."""
+    pad = linux_member(pair)
+    shown = []
+    pair.hub.picture = shown.append
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)              # pressed in Files, here
+    pair.aio_cap.sink.on_motion(5000, 0)                    # to the edge
+    pair.wait(lambda: pads(pad) == [True], what="the aio's pad up")
+    asked = pads_said(pad)[0]
+    assert asked["at"] == "parked"
+    assert 120 <= asked["x"] <= 1920 - 121 and 120 <= asked["y"] <= 1080 - 121, \
+        "where the pointer left, off the edges"
+    pair.aio_cap.sink.on_motion(30, 0)
+    time.sleep(0.2)
+    assert not pair.aio_core.cursor_is_remote(), "kept at the edge until its pad is up"
+    assert not getattr(pair.aio_cap, "mice_open", [])
+    gen = up(pad)
+    dragged = [str(src / "letter.docx")]
+    say(pad, "dragging", dragged, gen)
+    pair.wait(lambda: not pair.aio_core.crossing_held, what="free to go over")
+    pair.aio_cap.events.clear()
+    pair.aio_inj.calls.clear()
+    pair.aio_cap.sink.on_motion(30, 0)                      # over to the laptop
+    pair.wait(lambda: getattr(pair.aio_cap, "mice_open", []) == [True],
+              what="the mice left with the desktop")
+    assert pair.aio_cap.events[:2] == [("open", True), ("suppress", True, True)], \
+        "the mice opened before anything was taken"
+    spot = (asked["x"], asked["y"])
+    assert [c for c in pair.aio_inj.calls if c[0] == "move_abs"][:2] == \
+        [("move_abs", spot[0], spot[1] + 1), ("move_abs", spot[0], spot[1])], "put on the pad"
+    pair.wait(lambda: shown and shown[-1], what="the picture on the laptop")
+    pair.aio_inj.calls.clear()
+    pair.aio_cap.sink.on_motion(30, -10)                    # moving over there...
+    pair.aio_cap.sink.on_motion(30, -10)
+    held = [c for c in pair.aio_inj.calls if c[0] == "move_abs"]
+    assert len(held) == 2 and held[0] != held[1] and \
+        set(held) == {("move_abs", spot[0], spot[1] + 1), ("move_abs", spot[0], spot[1])}, \
+        "...and the pointer here held on the pad, a pixel apart each time"
+    pair.aio_inj.calls.clear()
+    pair.aio_cap.sink.on_button("left", False)             # let go, over there
+    pair.wait(lambda: pair.aio_cap.mice_open == [True, False], what="the mice taken again")
+    pair.wait(lambda: pads(pad) == [True, False], what="the pad told to go")
+    assert pads_said(pad)[-1]["linger"] is True, "down after a moment: the drop is still to come"
+    assert ("button", "left", False) not in pair.aio_inj.calls, \
+        "the desktop saw that release itself"
+    pair.wait(lambda: shown[-1] is None, what="the picture gone with the button")
+    say(pad, "dropped", dragged, gen)
+    dest = tmp_path / "laptop" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the file in the laptop's folder")
+    assert (dest / "letter.docx").read_bytes() == (src / "letter.docx").read_bytes()
+
+
+def test_the_picture_goes_the_moment_the_button_comes_up(pair, src):
+    """Reported: "i released mouse button still while hovering on laptop it
+    showed the dragging scene!" The picture waited for the pad to say the
+    drag was over - and a pad gone first never said it. Now it goes with the
+    button, whatever the pad says or does not."""
+    pad = linux_member(pair)
+    shown = []
+    pair.hub.picture = shown.append
+    pair.hub._picture_gone = lambda who: None   # the laptop's own safety nets: tested apart
+    aio_drives(pair)
+    linux_drag_over(pair, pad, [src / "letter.docx"])
+    pair.wait(lambda: shown and shown[-1], what="the picture on the laptop")
+    pair.aio_cap.sink.on_button("left", False)             # and the pad says nothing at all
+    pair.wait(lambda: shown[-1] is None, what="the picture gone with the button")
+
+
+def test_over_home_and_over_again_is_one_drag_until_the_button_comes_up(
+        pair, src, tmp_path):
+    """The drag reported stuck: over to the laptop, back home without
+    letting go, over again, let go there. The pad goes at once at home, a
+    new showing comes the second time - the first one's late word is not
+    news - the picture goes with the button, and the drop reaches the
+    laptop."""
+    pad = linux_member(pair)
+    shown = []
+    pair.hub.picture = shown.append
+    letter = [src / "letter.docx"]
+    aio_drives(pair)
+    first = linux_drag_over(pair, pad, letter)
+    pair.wait(lambda: shown and shown[-1], what="the picture on the laptop")
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home, still held
+    pair.wait(lambda: pads(pad) == [True, False] and shown[-1] is None,
+              what="pad and picture gone at home")
+    assert pads_said(pad)[-1]["linger"] is False, "at once: the drop may be meant for here"
+    assert pair.aio_core.crossing_held, "kept here again until a pad is up"
+    pair.aio_cap.sink.on_motion(5000, 0)                    # out again: waits at the edge
+    pair.wait(lambda: pads(pad) == [True, False, True], what="a second showing")
+    second = pads_said(pad)[-1]["gen"]
+    assert second != first
+    assert pair.aio.dragging == [str(letter[0])], "still the same drag: what it is is known"
+    say(pad, "dragging", [src / "Album"], first)           # the first showing's, late
+    time.sleep(0.2)
+    assert pair.aio.dragging == [str(letter[0])], "an older showing's word is not news"
+    assert up(pad) == second
+    say(pad, "dragging", letter, second)
+    pair.wait(lambda: not pair.aio_core.crossing_held, what="free to go over")
+    pair.aio_cap.sink.on_motion(30, 0)                      # over again
+    pair.wait(lambda: shown[-1] is not None, what="the picture back")
+    pair.aio_cap.sink.on_button("left", False)             # let go there
+    pair.wait(lambda: shown[-1] is None, what="the picture gone with the button")
+    say(pad, "dropped", letter, second)
+    dest = tmp_path / "laptop" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the file in the laptop's folder")
+
+
+def test_a_drag_let_go_of_at_home_leaves_nothing_behind(pair, src):
+    """Over, home again, let go of here - dropped on this screen as any
+    drag. Going over afterwards with nothing held shows no picture of it,
+    raises no pad and is not held at the edge."""
+    pad = linux_member(pair)
+    shown = []
+    pair.hub.picture = shown.append
+    aio_drives(pair)
+    linux_drag_over(pair, pad, [src / "letter.docx"])
+    pair.wait(lambda: shown and shown[-1], what="the picture on the laptop")
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home, held
+    pair.wait(lambda: shown[-1] is None, what="the picture gone at home")
+    pair.aio_cap.sink.on_button("left", False)             # let go, here
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over, nothing held
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="over at once")
+    time.sleep(0.3)
+    assert shown[-1] is None, "no picture of a drag that is over"
+    assert pads(pad) == [True, False], "and no pad"
+
+
+def test_a_drag_that_turns_back_from_the_edge_takes_its_pad_down_at_once(pair):
+    pad = linux_member(pair)
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # to the edge
+    pair.wait(lambda: pads(pad) == [True], what="the pad up under it")
+    pair.aio_cap.sink.on_motion(-200, 0)                    # back in
+    pair.wait(lambda: pads(pad) == [True, False], what="the pad down")
+    assert pads_said(pad)[-1]["linger"] is False, "at once: the drop is meant for here"
+    pair.aio_cap.sink.on_motion(5000, 0)                    # and to the edge again
+    pair.wait(lambda: pads(pad) == [True, False, True], what="a new showing")
+
+
+def test_let_go_of_while_waiting_at_the_edge_it_stays_here(pair, src, tmp_path):
+    pad = linux_member(pair)
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)
+    pair.aio_cap.sink.on_motion(5000, 0)
+    pair.wait(lambda: pads(pad) == [True], what="the pad up")
+    gen = up(pad)
+    pair.aio_cap.sink.on_button("left", False)             # let go at the edge, still here
+    say(pad, "dropped", [src / "letter.docx"], gen)        # dropped on the pad here
+    time.sleep(0.5)
+    assert not (tmp_path / "laptop" / files.FOLDER).exists(), "nothing goes anywhere"
+
+
+def test_a_pad_that_never_comes_lets_the_drag_go_after_a_while(pair, monkeypatch):
+    monkeypatch.setattr(node_mod, "GATE_MOST_S", 0.4)
+    pad = linux_member(pair)
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)
+    pair.aio_cap.sink.on_motion(5000, 0)
+    pair.wait(lambda: pads(pad) == [True], what="the pad asked up")
+    pair.wait(lambda: not pair.aio_core.crossing_held, timeout=3, what="no longer kept")
+    pair.aio_cap.sink.on_motion(50, 0)
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="over, without a pad")
+    assert not getattr(pair.aio_cap, "mice_open", []), "the mice stay taken without a pad"
+
+
+def test_a_late_pad_changes_nothing_once_the_button_is_let_go(pair):
+    """Let go before the pad was up: the mice stay taken - a release seen
+    with nothing to take it would drop the files wherever the pointer is."""
+    pad = linux_member(pair)
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)
+    pair.aio_cap.sink.on_motion(5000, 0)
+    pair.wait(lambda: pads(pad) == [True], what="the pad asked up")
+    pair.aio_cap.sink.on_button("left", False)
+    pair.wait(lambda: pads(pad) == [True, False], what="the pad down")
+    up(pad)                                                # late
+    time.sleep(0.3)
+    assert not getattr(pair.aio_cap, "mice_open", [])
+    assert not pair.aio_core.cursor_is_remote() and not pair.aio_core.crossing_held
+
+
+def test_coming_home_with_the_button_held_takes_the_pad_down_at_once(pair):
+    """Back on its own screen, still holding: the drag goes on here, and a
+    lingering pad would catch the drop meant for this screen. The mice are
+    given back with everything else, and only then counted as closed."""
+    pad = linux_member(pair)
+    aio_drives(pair)
+    linux_drag_over(pair, pad)
+    pair.wait(lambda: getattr(pair.aio_cap, "mice_open", []) == [True], what="mice open")
+    pair.aio_cap.events.clear()
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home, still held
+    pair.wait(lambda: pads(pad) == [True, False], what="the pad down")
+    assert pads_said(pad)[-1]["linger"] is False
+    pair.wait(lambda: pair.aio_cap.mice_open == [True, False], what="the mice closed")
+    assert pair.aio_cap.events[:2] == [("suppress", False, False), ("open", False)], \
+        "given back first: never taken between"
+    pair.aio_inj.calls.clear()
+    pair.aio_cap.sink.on_motion(-20, 0)                     # moving here now
+    assert not [c for c in pair.aio_inj.calls if c[0] == "move_abs"], "no longer held"
+
+
+def test_esc_over_there_stops_the_drag_and_nothing_is_sent(pair, src, tmp_path):
+    """Esc stops a drag, as anywhere: the picture goes at once, the drag here
+    ends as Esc ends it, the key is not typed over there, and nothing is
+    sent when the button comes up."""
+    pair.hub.paste._helper()
+    pad = pair.helpers["laptop"]
+    shown = []
+    pair.aio.picture = shown.append
+    letter = [src / "letter.docx"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the aio
+    pair.wait(lambda: pads(pad) == [True], what="the pad up")
+    gen = up(pad)
+    say(pad, "dragging", letter, gen)
+    pair.wait(lambda: shown and shown[-1], what="the picture on the aio")
+    pair.aio_inj.calls.clear()
+    pair.hub_inj.calls.clear()
+    pair.hub_cap.sink.on_key(node_mod.KEY_ESC, 1)
+    pair.hub_cap.sink.on_key(node_mod.KEY_ESC, 0)
+    pair.wait(lambda: shown[-1] is None, what="the picture gone at Esc")
+    assert pair.hub_inj.calls[:2] == [("key", node_mod.KEY_ESC, 1),
+                                      ("key", node_mod.KEY_ESC, 0)], "ended here as Esc ends it"
+    time.sleep(0.2)
+    assert not [c for c in pair.aio_inj.calls if c[0] == "key"], "not typed over there"
+    pair.hub_cap.sink.on_button("left", False)
+    say(pad, "dropped", letter, gen)
+    time.sleep(0.5)
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "stopped: nothing sent"
+
+
+def test_esc_where_a_drag_is_pictured_stops_it_on_the_computer_dragging(pair, src, tmp_path):
+    pair.hub.paste._helper()
+    pair.aio.paste._helper()
+    pad = pair.helpers["laptop"]
+    shown = []
+    pair.aio.picture = shown.append
+    letter = [src / "letter.docx"]
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)              # pressed in Explorer
+    pair.wait(lambda: pair.hub_core.pressed_here_for_another("left"), what="held there")
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home to the aio
+    pair.wait(lambda: pads(pad) == [True], what="the laptop's pad up")
+    gen = up(pad)
+    say(pad, "dragging", letter, gen)
+    pair.wait(lambda: shown and shown[-1], what="the picture on the aio")
+    pair.hub_inj.calls.clear()
+    pair.aio_cap.sink.on_key(node_mod.KEY_ESC, 1)          # Esc on the aio
+    pair.aio_cap.sink.on_key(node_mod.KEY_ESC, 0)
+    pair.wait(lambda: shown[-1] is None, what="the picture gone at Esc")
+    pair.wait(lambda: ("key", node_mod.KEY_ESC, 1) in pair.hub_inj.calls,
+              what="the drag on the laptop ended as Esc ends it")
+    pair.aio_cap.sink.on_button("left", False)
+    pair.wait(lambda: ("button", "left", False) in pair.hub_inj.calls, what="let go of there")
+    say(pad, "dropped", letter, gen)
+    time.sleep(0.5)
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "stopped: nothing sent"
+
+
+def test_esc_on_the_keyboard_of_the_computer_dragging_stops_it_too(pair, src, tmp_path):
+    """The aio's mouse drags in Explorer on the laptop and brings it home;
+    Esc on the laptop's own keyboard - which follows the pointer to the
+    aio - is that drag's: it stops it, and is not typed on the aio."""
+    pair.hub.paste._helper()
+    pad = pair.helpers["laptop"]
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.aio_cap.sink.on_button("left", True)
+    pair.wait(lambda: pair.hub_core.pressed_here_for_another("left"), what="held there")
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # home to the aio
+    pair.wait(lambda: pads(pad) == [True], what="the laptop's pad up")
+    gen = up(pad)
+    pair.aio_inj.calls.clear()
+    pair.hub_cap.sink.on_key(node_mod.KEY_ESC, 1)          # the laptop's keyboard
+    pair.hub_cap.sink.on_key(node_mod.KEY_ESC, 0)
+    pair.wait(lambda: pair.hub._cancelled, what="the drag stopped")
+    time.sleep(0.2)
+    assert not [c for c in pair.aio_inj.calls if c[0] == "key"], "not typed on the aio"
+    pair.aio_cap.sink.on_button("left", False)
+    say(pad, "dropped", [src / "letter.docx"], gen)
+    time.sleep(0.5)
+    assert not (tmp_path / "aio" / files.FOLDER).exists(), "stopped: nothing sent"
+
+
+def test_a_picture_never_outlives_the_button_or_the_pointer(pair):
+    """Shown here for a drag over there, and that computer never says it is
+    over: the mouse driving lets go - gone; shown again, and the pointer
+    leaves - gone."""
+    shown = []
+    pair.hub.picture = shown.append
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer on the laptop")
+    pair.hub._picture_news({"on": True, "n": 1, "names": ["a.txt"]}, "aio")
+    assert shown[-1]
+    pair.aio_cap.sink.on_button("left", True)
+    pair.aio_cap.sink.on_button("left", False)
+    pair.wait(lambda: shown[-1] is None, what="gone with the button")
+    pair.hub._picture_news({"on": True, "n": 1, "names": ["a.txt"]}, "aio")
+    assert shown[-1]
+    pair.aio_cap.sink.on_motion(-5000, 0)                   # the pointer goes home
+    pair.wait(lambda: shown[-1] is None, what="gone with the pointer")
+
+
+def test_the_drop_goes_where_the_button_was_let_go_of(pair, src, tmp_path):
+    """The pointer moved on before the pad told of the drop: the files still
+    go where it was let go of, not where the pointer is now."""
+    pair.hub.paste._helper()
+    pad = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the aio
+    pair.wait(lambda: pads(pad) == [True], what="the pad up")
+    gen = up(pad)
+    pair.wait(lambda: pair.hub._pad_ready_gen == gen, what="the pad's word heard")
+    pair.hub_cap.sink.on_button("left", False)             # let go on the aio
+    pair.hub_cap.sink.on_motion(5000, 0)                   # and home at once
+    pair.wait(lambda: not pair.hub_core.cursor_is_remote(), what="the pointer home")
+    say(pad, "dropped", [src / "letter.docx"], gen)
+    dest = tmp_path / "aio" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the file in the aio's folder")
+
+
+def test_a_drop_from_another_showing_or_too_late_is_not_sent(pair, src, tmp_path, monkeypatch):
+    monkeypatch.setattr(node_mod, "DROP_WAIT_S", 0.3)
+    pair.hub.paste._helper()
+    pad = pair.helpers["laptop"]
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    pair.wait(lambda: pads(pad) == [True], what="the pad up")
+    gen = up(pad)
+    pair.wait(lambda: pair.hub._pad_ready_gen == gen, what="the pad's word heard")
+    pair.hub_cap.sink.on_button("left", False)
+    say(pad, "dropped", [src / "letter.docx"], gen + 5)    # some other showing's
+    time.sleep(0.5)                                        # and this one's, too late
+    say(pad, "dropped", [src / "letter.docx"], gen)
+    time.sleep(0.5)
+    assert not (tmp_path / "aio" / files.FOLDER).exists()
+
+
+def test_a_drop_with_no_drag_known_is_not_sent(pair, src, tmp_path):
+    """The pad is up only for a drag; a drop nobody let go of goes nowhere."""
+    pair.aio.paste._helper()
+    helper = pair.helpers["aio"]
+    aio_drives(pair)
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop, no button
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="the crossing")
+    say(helper, "dropped", [src / "letter.docx"])
+    time.sleep(0.5)
+    assert not (tmp_path / "laptop" / files.FOLDER).exists()
+
+
+def test_files_dragged_across_are_pictured_following_the_pointer_there(pair, src, tmp_path):
+    """Asked for: "the source pc shows it but the destination pc should also
+    show that". The computer the pointer is on shows the drag - told where
+    the pointer is, where its picture cannot ask (Wayland). Going home takes
+    the picture away; so does letting go, and the files go to the folder."""
+    pair.hub.paste._helper()
+    pair.aio.paste._helper()
+    pad, there = pair.helpers["laptop"], pair.helpers["aio"]
+    pair.aio.picture, pair.aio.picture_at = pair.aio.paste.picture, pair.aio.paste.picture_at
+    pair.hub_cap.sink.on_button("left", True)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the aio, held
+    pair.wait(lambda: pads(pad) == [True], what="the pad up")
+    gen = up(pad)
+    dragged = [str(src / "Album"), str(src / "letter.docx")]
+    say(pad, "dragging", dragged, gen)
+    pair.wait(lambda: pictures(there), what="the picture on the aio")
+    assert pictures(there) == [{"n": 2, "who": "laptop", "names": ["Album", "letter.docx"],
+                                "dirs": [True, False]}], "names only, never where they are"
+    pair.wait(lambda: told_where(there), what="where the pointer is, at once")
+    first = len(told_where(there))
+    pair.hub_cap.sink.on_motion(-40, 25)                   # moving over there
+    pair.wait(lambda: len(told_where(there)) > first, what="the picture told it moved")
+    pair.hub_cap.sink.on_motion(5000, 0)                   # home again, still held
+    pair.wait(lambda: pictures(there)[-1] is None, what="the picture gone with the pointer")
+    say(pad, "drag_left", [], gen)                         # the pad went down
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # and over again
+    pair.wait(lambda: pads(pad) == [True, False, True], what="a new showing")
+    again = up(pad)
+    say(pad, "dragging", dragged, again)
+    pair.wait(lambda: pictures(there)[-1] is not None, what="the picture back")
+    pair.wait(lambda: pair.hub._pad_ready_gen == again, what="the pad's word heard")
+    pair.hub_cap.sink.on_button("left", False)             # let go, over there
+    pair.wait(lambda: pictures(there)[-1] is None, what="the picture gone with the button")
+    say(pad, "dropped", dragged, again)
+    dest = tmp_path / "aio" / files.FOLDER
+    pair.wait(lambda: (dest / "letter.docx").exists(), what="the files in the aio's folder")
+
+
+def test_files_dragged_from_the_member_are_pictured_on_the_hub(pair, src, tmp_path):
+    """Where the picture asks for itself where the pointer is (Windows), it
+    is never told."""
+    pair.aio.paste._helper()
+    pair.hub.paste._helper()
+    pad, there = pair.helpers["aio"], pair.helpers["laptop"]
+    pair.hub.picture = pair.hub.paste.picture
+    aio_drives(pair)
+    pair.aio_cap.sink.on_button("left", True)              # a member that can find its pointer
+    pair.aio_cap.sink.on_motion(5000, 0)                    # over to the laptop
+    pair.wait(lambda: pads(pad) == [True], what="the aio's pad up")
+    say(pad, "dragging", [src / "letter.docx"], up(pad))
+    pair.wait(lambda: pictures(there), what="the picture on the laptop")
+    assert pictures(there)[0]["names"] == ["letter.docx"]
+    assert pictures(there)[0]["who"] == "aio"
+    say(pad, "drag_left", [], pads_said(pad)[-1]["gen"])
+    pair.wait(lambda: pictures(there)[-1] is None, what="the picture gone")
+    assert told_where(there) == []
+
+
+def test_an_older_drags_end_leaves_a_newer_picture_alone(pair):
+    shown = []
+    pair.aio.picture = shown.append
+    pair.aio._picture_news({"on": True, "n": 1, "names": ["a.txt"]}, "laptop")
+    pair.aio._picture_news({"on": False}, "desk")          # some other computer's, late
+    assert shown[-1] is not None
+    pair.aio._picture_news({"on": False}, "laptop")
+    assert shown[-1] is None
+
+
+def test_a_drop_made_here_sends_nothing(pair, src, tmp_path):
+    pair.hub.paste._helper()
+    helper = pair.helpers["laptop"]
+    helper.ch.send({"t": "dropped", "paths": [str(src / "letter.docx")]})
+    time.sleep(1.0)
+    assert not (tmp_path / "aio" / files.FOLDER).exists()

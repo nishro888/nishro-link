@@ -44,6 +44,13 @@ from .shake import Shake
 
 CLAIM_RETRY_MS = 400     # how long to wait before asking for control again
 CLAIM_TRIES = 4          # then stop waiting: ~1.6s from first ask to self-rescue
+PICTURE_FRAME_S = 1 / 60  # a drag's picture is told where the pointer is at most this often
+PIN_MARGIN = 120          # px: the pointer held for a drop pad stays this far inside its screen
+PAD_WAIT_S = 1.0          # a release owed to a drop pad waits this long for it to be up
+GATE_MOST_S = 2.0         # a drag kept at the edge waits this long, at most, for its pad
+GATE_BAND = 48            # px: moved this far from where it waited, a drag is staying here
+DROP_WAIT_S = 5.0         # a drop is taken this long after the release that made it
+KEY_ESC = 1               # evdev's number, as keymap counts keys on both systems
 
 # "Leave this setting alone". Needed because None is a value reconfigure() has to
 # be able to SET - unpairing is peer_addr = None - and a sentinel that collides
@@ -62,9 +69,16 @@ class Actions:
     inject: list = field(default_factory=list)
     gave_up: bool = False        # we stopped waiting for control and took it back
     placement_changed: bool = False   # the hub's arrangement changed; persist it
+    # A move kept from leaving this machine (NodeCore.crossing_held): it
+    # pushed against an edge with a doorway behind it.
+    held_at_edge: bool = False
+    # Buttons held here for another were let go of by us, not by the person
+    # (a handover, a lost link): whatever they were dragging is abandoned.
+    forced_release: bool = False
 
     def __bool__(self) -> bool:
-        return bool(self.send or self.inject or self.placement_changed)
+        return bool(self.send or self.inject or self.placement_changed
+                    or self.held_at_edge or self.forced_release)
 
 
 class NodeCore:
@@ -125,6 +139,13 @@ class NodeCore:
         self._held_keys: set = set()
         self._home_keys: set = set()      # power/sleep/wake pressed here for us
         self._held_buttons: set = set()
+        # Buttons of OURS pressed on another computer: name -> that computer.
+        # Its release goes there too, wherever the pointer is by then.
+        self._pressed_on: dict = {}
+        # Set by the shell (Node._drag_follows): the pointer may not leave
+        # this machine for now - a drag of files from here waits at the edge
+        # until its drop pad is up to catch it.
+        self.crossing_held = False
 
         if is_hub:                       # the hub starts out holding its own baton
             self.baton.apply(self.arbiter.grant)
@@ -402,12 +423,28 @@ class NodeCore:
         return a
 
     def local_button(self, name: str, down: bool) -> Actions:
+        """A button goes up where it went down. Pressed over there and let go
+        of after the pointer left - for a drag of files from that computer,
+        let go of on this one - the release still goes to the computer that
+        has it held; otherwise it stays down there and the drag with it."""
         a = Actions()
         if not self.holds():
             return self._maybe_claim(a, self.claims.button(down), "click")
+        went = self._pressed_on.pop(name, None)
+        now = None
         if self.cursor_is_remote():
-            a.send.append(self._to_owner(protocol.button(name, down, epoch=self.epoch)))
+            msg = self._to_owner(protocol.button(name, down, epoch=self.epoch))
+            now = msg["to"]
+            a.send.append(msg)
+            if down:
+                self._pressed_on[name] = now
+        if not down and went and went != now:
+            a.send.append(dict(protocol.button(name, False, epoch=self.epoch), to=went))
         return a
+
+    def pressed_here_for_another(self, name: str) -> bool:
+        """Is `name` held down on this computer for the one driving it?"""
+        return name in self._held_buttons
 
     def local_wheel(self, dx: int, dy: int) -> Actions:
         a = Actions()
@@ -705,6 +742,7 @@ class NodeCore:
         # The grant's own `held` set is authoritative for what should be down,
         # and across a handover that set is empty by construction.
         self._release_injected(a)
+        self._pressed_on.clear()     # released there, as the line above does here
         self.cursor.warp(g.screen, g.x, g.y)
         if self.layout.is_local(g.screen):
             a.inject.append(("move_abs", g.x, g.y))
@@ -714,7 +752,16 @@ class NodeCore:
     def _advance(self, a: Actions, dx: int, dy: int) -> None:
         """Move the virtual cursor and say what that means on the wire."""
         was_remote = self.cursor_is_remote()
-        spot = self.cursor.move(dx, dy, allowed=self.reachable())
+        allowed = self.reachable()
+        if self.crossing_held and not was_remote:
+            # Kept on this machine for now: tried first as it would go, and
+            # if that leaves, done again with only our own screens open - the
+            # pointer slides along the edge, as at a wall - and said.
+            probe = Cursor(self.layout, self.cursor.screen, self.cursor.x, self.cursor.y)
+            if not self.layout.is_local(probe.move(dx, dy, allowed=allowed).screen):
+                allowed = {m.name for m in self.layout.machines() if m.owner == self.node}
+                a.held_at_edge = True
+        spot = self.cursor.move(dx, dy, allowed=allowed)
         if self.arbiter:
             self.arbiter.move_cursor(spot.screen, spot.x, spot.y)
         if self.cursor_is_remote():
@@ -809,6 +856,7 @@ class NodeCore:
             a.inject.append(("key", code, False))
         for name in sorted(self._held_buttons):
             a.inject.append(("button", name, False))
+            a.forced_release = True
         self._held_keys.clear()
         self._held_buttons.clear()
 
@@ -830,6 +878,7 @@ class NodeCore:
         """The connection died. P2 and P3, immediately and without asking anyone."""
         a = Actions()
         self._release_injected(a)
+        self._pressed_on.clear()
         self.baton.lost()
         self.online.clear()
         if self.cursor.screen not in self.reachable():
@@ -864,6 +913,29 @@ class _Link:
         self.since = time.time()
         self.rtt_ms = None
         self.ping_at = {}
+
+
+class _FolderTarget:
+    """Files dropped here from another computer go to the folder - Desktop >
+    Nishro Link Files - and are the person's (Node.files_fetch)."""
+
+    watch = None
+
+    def __init__(self, node, who):
+        self.node, self.who = node, who
+        self.dest = node._files_folder()
+
+    def done(self, tops):
+        self.node._log(f"files: {len(tops)} item(s) dropped from {self.who} "
+                       f"are in {files.FOLDER}")
+        if self.node.on_files:
+            try:
+                self.node.on_files(tops, self.who)
+            except Exception:
+                pass
+
+    def failed(self, why):
+        self.node._log(f"files: what {self.who} dropped did not arrive: {why}")
 
 
 class Node:
@@ -995,6 +1067,76 @@ class Node:
         # How files copied here are read: with the rights of the person who
         # copied them, never the service's own (userdirs.reading_as_person).
         self.reading_as = contextlib.nullcontext
+        # And how files that arrive are written: as that person too, made
+        # theirs as they are made (userdirs.writing_as_person).
+        self.writing_as = contextlib.nullcontext
+        # Copies fetched for a paste (paste.py) rather than for the folder:
+        # (from whom, copy number) -> where they go and who is told.
+        self._file_targets = {}
+        self.paste = None              # paste.PasteBroker, where there is one
+        # Dragging files over the edge (docs/manual.md, "Dragging files
+        # across"; _drag_follows). A drag is one press of the left button
+        # made here - by this computer's own mouse, where its desktop saw it
+        # go down, or by the computer driving this one, pressed here for it -
+        # and it ends when that button comes up, however that happens:
+        # nothing of it outlives the release.
+        self._left_held = False         # our own mouse's left button is down
+        self._left_home = False         # ...and this desktop saw it go down
+        self._drag_held = False         # a drag, as _drag_follows last saw it
+        self._drag_how = None           # ...made by "parked" (our mouse) or "pointer"
+        self._cancelled = False         # stopped (Esc, a handover): it lands nowhere
+        self._dropped = False           # its drop came: one per drag
+        # The drop pad (paste_win, dragpic_gtk), asked up for a drag over the
+        # edge - each showing with a new number, which everything the pad
+        # says carries, so news of an older showing is never taken for this
+        # one's.
+        self._pad_on = None             # None, or where it is: "parked", "pointer"
+        self._pad_gen = 0               # the latest showing asked for
+        self._pad_ready_gen = 0         # the latest that said it is up
+        self._pad_asked = None          # this drag's showing, once it has one
+        # Where the pad cannot find the pointer (Wayland tells nobody where it
+        # is): the pad is told where to stand, and the pointer is put on it
+        # once it is up (pad_ready) - and, for this computer's own mouse,
+        # held there while the mice are left with the desktop, so that letting
+        # go is seen here. The program sets pad_pins on Linux.
+        self.pad_pins = False
+        self._pad_spot = None           # where the pad stands, in our pixels
+        self._gate_at = None            # where a drag waits at the edge for it (Linux)
+        self._gate_until = None         # ...until then at most
+        self._gate_gave_up = False
+        self._pin = None                # where the pointer is held, while it is
+        self._pin_flip = 0
+        self._mice_open = False         # capture_linux.open_mice, as we last set it
+        self._abs_at = None             # where we last put the pointer ourselves
+        # A release this desktop is owed for a drag that went over the edge:
+        # played here onto the pad only - and, while it waits for the pad,
+        # whatever was to be played here after it waits too, in order.
+        self._owed = False
+        self._owed_gen = None
+        self._owed_spot = None
+        self._held_back = []
+        self._held_for = None           # the showing they wait for
+        self._held_spot = None
+        self._held_until = None
+        # Where a drop goes: the computer the pointer was on when the button
+        # came up - for that drag's showing, and for DROP_WAIT_S.
+        self._drop_to = None
+        self._drop_gen = None
+        self._drop_until = 0.0
+        self.dragging = None            # the files dragged, once the pad has said
+        self._drops = 0
+        self._esc_eaten = False         # an Esc that stopped a drag: its release is ours too
+        # And its picture on the computer the pointer is on (Node._picture_follows
+        # there, _picture_news here): what is said of the drag, the computer
+        # showing it now, and - here - who is dragging what is shown.
+        self._drag_info = None
+        self._picture_to = None
+        self._picture_from = None
+        self.picture = None           # (info or None) -> shown following the pointer, or not
+        self.picture_at = None        # (x, y) -> where the pointer is, for a picture
+        self._picture_spot = None     # that cannot ask (Wayland): the latest, to send
+        self._picture_wake = threading.Event()
+        self._picture_thread = None
         # Moving windows between computers (docs/moving-windows.md). Off until
         # both sides switch it on; the program fills these in, and a machine
         # that cannot do either side simply leaves them unset.
@@ -1265,9 +1407,11 @@ class Node:
 
     def _files_serve(self, ch, who: str, want: dict) -> None:
         """The hub's side of a files connection: send a copy it offers, or
-        receive one a member sends."""
+        receive one a member sends - into the folder, or for a paste
+        (files_fetch)."""
         kind, seq = want.get("want"), want.get("seq")
         rec = None
+        target = self._file_targets.pop((who, seq), None) if kind == "push" else None
         try:
             if kind == "pull":
                 offer = self.file_offers.get(seq)
@@ -1276,20 +1420,39 @@ class Node:
                     return
                 rec, progress = self._files_track("out", who)
                 with self.reading_as():
-                    files.send_over(ch, offer, seq, progress, stopped=lambda: self._stop)
-                self._files_done(rec, True, items=len(offer.items))
-                self._log(f"files: sent {offer.files} file(s), "
-                          f"{files._size(offer.total)}, to {who}")
+                    sent = files.send_over(ch, offer, seq, progress,
+                                           stopped=lambda: self._stop)
+                self._files_done(rec, True, items=len(sent.items))
+                self._files_sent(sent, offer, who)
             elif kind == "push":
                 rec, progress = self._files_track("in", who)
                 told = {}
-                tops = files.receive_over(ch, self._files_folder(), progress, told)
+                dest = target.dest if target else self._files_folder()
+                with self.writing_as():
+                    tops = files.receive_over(ch, dest, progress, told,
+                                              target.watch if target else None)
                 self._files_done(rec, True, items=len(tops), told=told)
-                self._files_arrived(tops, who)
+                if target:
+                    target.done(tops)
+                else:
+                    self._files_arrived(tops, who)
         except (files.FilesError, OSError) as e:
             if rec is not None:
                 self._files_done(rec, False, why=str(e))
+            if target:
+                target.failed(str(e))
             self._log(f"files: {who}: {e}")
+
+    def _files_sent(self, sent, offer, who: str) -> None:
+        """Said where a copy was sent from: how much went - read at the
+        paste, so not always what was copied - and what could not go."""
+        self._log(f"files: sent {sent.files} file(s), {files._size(sent.total)}, to {who}")
+        left = sent.left_since(offer)
+        if left:
+            shown = ", ".join(f"{p} ({why})" for p, why in left[:5])
+            more = len(left) - 5
+            self._log(f"files: {len(left)} item(s) copied here could not go: {shown}"
+                      + (f" and {more} more" if more > 0 else ""))
 
     def _files_track(self, way: str, who: str):
         """One copy crossing, as the status shows it: its record, and the
@@ -1345,10 +1508,20 @@ class Node:
         sync.log = self._log_async
         sync.offer_files = self._clip_offer_files
         sync.fetch_files = self._clip_fetch_files
+        sync.offer_paste = self._clip_offer_paste
+        sync.ours = self._clip_ours
 
     # How many copies of files are still offered: an older one asked for
     # after a newer copy is simply gone.
     FILE_OFFERS_KEPT = 4
+
+    def _clip_offer_paste(self, msg: dict) -> bool:
+        """Files copied over there, the pointer here: onto this clipboard as
+        a promise, fetched at a paste - where there is a paste helper."""
+        return self.paste is not None and self.paste.offer(msg)
+
+    def _clip_ours(self) -> bool:
+        return self.paste is not None and self.paste.owned()
 
     def _clip_offer_files(self, seq: int, paths) -> int:
         with self.reading_as():
@@ -1434,8 +1607,9 @@ class Node:
             ch.close()
             raise
 
-    def files_pull(self, seq: int, progress=None) -> list:
-        """A member takes the hub's copy `seq`; the top-level paths it saved."""
+    def files_pull(self, seq: int, progress=None, target=None) -> list:
+        """A member takes the hub's copy `seq`; the top-level paths it saved -
+        in the folder, or for a paste (`target`, files_fetch)."""
         ch, hub = self._files_channel("pull", seq)
         rec, track = self._files_track("in", hub)
 
@@ -1445,15 +1619,84 @@ class Node:
                 progress(done, total)
         told = {}
         try:
-            tops = files.receive_over(ch, self._files_folder(), both, told)
+            dest = target.dest if target else self._files_folder()
+            with self.writing_as():
+                tops = files.receive_over(ch, dest, both, told,
+                                          target.watch if target else None)
         except (files.FilesError, OSError) as e:
             self._files_done(rec, False, why=str(e))
             raise
         finally:
             ch.close(flush=1.0)
         self._files_done(rec, True, items=len(tops), told=told)
-        self._files_arrived(tops, hub)
+        if target:
+            target.done(tops)
+        else:
+            self._files_arrived(tops, hub)
         return tops
+
+    # Numbers for copies dropped rather than copied, kept apart from the
+    # clipboard's: both share file_offers.
+    DROP_SEQ = 1 << 30
+
+    def send_dropped(self, paths, to=None) -> bool:
+        """Files dragged from here and dropped on another computer: sent to
+        it - `to`, or the one the pointer is on - into its folder (Desktop >
+        Nishro Link Files), not onto its clipboard. False if that is not
+        another computer."""
+        if to is None:
+            with self._lock:
+                screen = self.core.cursor.screen
+                to = (self.core.layout.get(screen).owner
+                      if screen in self.core.layout.names() else None)
+        if not to or to == self.core.node:
+            return False
+        self._drops += 1
+        seq = self.DROP_SEQ + self._drops
+        total = self._clip_offer_files(seq, [str(p) for p in paths])
+        self._send({"t": "fdrop", "seq": seq, "bytes": total, "n": len(paths), "to": to})
+        self._log(f"files: {len(paths)} item(s) dropped on {to} ({files._size(total)})"
+                  f" - sending")
+        return True
+
+    def _dropped_here(self, msg: dict, who: str) -> None:
+        """Files dropped on this computer from another: fetched at once,
+        into the folder - the tray says when they are there."""
+        self._log(f"files: {who} dropped {msg.get('n', '?')} item(s) here "
+                  f"({files._size(int(msg.get('bytes') or 0))})")
+        try:
+            self.files_fetch({"seq": msg.get("seq"), "origin": who},
+                             _FolderTarget(self, who))
+        except (files.FilesError, OSError) as e:
+            self._log(f"files: what {who} dropped could not be fetched: {e}")
+
+    def files_fetch(self, msg: dict, target) -> None:
+        """Fetch the copy announced in `msg` for a paste: into `target.dest`,
+        `target.watch` told as it comes, then target.done(tops) - or
+        target.failed(why). Never onto this clipboard: the paste is there
+        already (paste.py). The hub asks the member, which pushes; a member
+        pulls from the hub."""
+        seq, who = msg.get("seq"), msg.get("origin") or msg.get("from")
+        if self.core.is_hub:
+            with self._links_lock:
+                linked = who in self.links
+            if not linked:
+                raise files.FilesError(f"{who} is not connected")
+            self._file_targets[(who, seq)] = target
+            self.files_request(who, seq)
+            return
+        if who != self.trusted_peer:
+            raise files.FilesError(f"files copied on {who} would have to come "
+                                   f"through {self.trusted_peer}, which does not "
+                                   f"pass them on yet")
+
+        def pull():
+            try:
+                self.files_pull(seq, target=target)
+            except (files.FilesError, OSError) as e:
+                self._log(f"files: could not fetch copy {seq}: {e}")
+                target.failed(str(e))
+        threading.Thread(target=pull, daemon=True, name="files-paste").start()
 
     def files_push(self, seq: int, progress=None) -> None:
         """A member sends its copy `seq` to the hub."""
@@ -1469,14 +1712,14 @@ class Node:
                 progress(done, total)
         try:
             with self.reading_as():
-                files.send_over(ch, offer, seq, both, stopped=lambda: self._stop)
+                sent = files.send_over(ch, offer, seq, both, stopped=lambda: self._stop)
         except (files.FilesError, OSError) as e:
             self._files_done(rec, False, why=str(e))
             raise
         finally:
             ch.close(flush=1.0)
-        self._files_done(rec, True, items=len(offer.items))
-        self._log(f"files: sent {offer.files} file(s), {files._size(offer.total)}, to {hub}")
+        self._files_done(rec, True, items=len(sent.items))
+        self._files_sent(sent, offer, hub)
 
     def _files_push_quietly(self, seq) -> None:
         try:
@@ -1892,14 +2135,53 @@ class Node:
     # sendall, no print, no clipboard, no config write. See P1.
     def on_pointer(self, x, y, dx, dy):
         self._act(self.core.local_pointer, self.core.local_screen(), x, y, dx, dy)
+        if self._picture_from is not None and self.picture_at is not None:
+            # Another computer's drag pictured here, and this computer's own
+            # mouse moving it: the picture follows it as it follows one moved
+            # from over there (_inject).
+            with self._lock:
+                spot = (None if self.core.cursor_is_remote()
+                        else (self.core.cursor.x, self.core.cursor.y))
+            if spot is not None:
+                self._picture_moved(*spot)
 
     def on_motion(self, dx, dy):
         self._act(self.core.local_motion, dx, dy)
+        if self._pin is not None:
+            # The mice are with the desktop, which has moved the pointer too:
+            # back onto the pad. Each time a pixel apart - the same place
+            # twice is no movement at all to the kernel, which drops it.
+            with self._lock:
+                pin = self._pin
+                if pin is not None:
+                    self._pin_flip ^= 1
+                    self._inject(("move_abs", pin[0], pin[1] + self._pin_flip))
 
     def on_button(self, name, down):
         if down:
             self.typing.interrupted()       # a flag: safe on the hook thread
-        self._act(self.core.local_button, name, down)
+        with self._lock:
+            if name == "left":
+                if down:
+                    # A drag of files from here can begin only where this
+                    # desktop saw the button go down - not with a press sent
+                    # to another computer, which raised this one's pad for
+                    # every click made over there.
+                    self._left_home = not self.core.suppress_mouse() or self._pin is not None
+                self._left_held = bool(down)
+            self._act(self.core.local_button, name, down)
+            if name == "left" and not down:
+                if self._owed == "parked":
+                    # Dragged from here with this computer's own mouse, let go
+                    # of over there: the release went there and the desktop
+                    # here never saw it (Windows takes it from it), so it is
+                    # played here - onto the pad (_play_owed).
+                    self._play_owed(("button", "left", False))
+                self._left_home = False
+                if self._picture_from is not None:
+                    # Another computer's drag pictured here, and the mouse
+                    # driving let go: over, whatever that computer says next.
+                    self._picture_gone(self._picture_from)
 
     def on_wheel(self, dx, dy):
         self._act(self.core.local_wheel, dx, dy)
@@ -1907,11 +2189,38 @@ class Node:
     def on_key(self, code, down):
         if down:
             self.typing.interrupted()       # this computer's own keyboard
+        if code == KEY_ESC and self._esc_stops_a_drag(down):
+            return
         self._act(self.core.local_key, code, down)
 
     def on_failsafe(self):
         self._act(self.core.local_failsafe)
+        with self._lock:
+            self._cancel_drag("the failsafe", esc=False)
         self._log_async("failsafe - control released, local input restored")
+
+    def _esc_stops_a_drag(self, value) -> bool:
+        """Esc while files dragged from here are over another computer stops
+        the drag, as Esc stops any drag. This computer's own keyboard, its
+        drag over there (whichever mouse made it): kept from going over too,
+        being that drag's Esc. Another computer's drag pictured here, this
+        computer's pointer: told to that computer, and left to this desktop
+        as well. True if it was the drag's to keep."""
+        with self._lock:
+            if not value:
+                eaten, self._esc_eaten = self._esc_eaten, False
+                return eaten                   # its release with its press
+            if value != 1:
+                return self._esc_eaten         # the repeats of one kept
+            if self._drag_held and self.core.cursor_is_remote():
+                self._esc_eaten = True
+                self._cancel_drag("Esc")
+                return True
+            if self._picture_from is not None and not self.core.cursor_is_remote():
+                who = self._picture_from
+                self._send({"t": "fstop", "to": who})
+                self._picture_gone(who)
+        return False
 
     # --------------------------------------------------------- the machinery
     def _act(self, fn, *args) -> None:
@@ -1930,14 +2239,407 @@ class Node:
             self._apply(a)
             self._sync_suppression()
 
+    def _drag_now(self):
+        """(held, how): a drag possible here now - our own mouse's left
+        button down where this desktop saw it go down ("parked": this
+        computer parks its pointer while it drives another), or pressed here
+        for the computer driving this one ("pointer")."""
+        if self._left_held and self._left_home:
+            return True, "parked"
+        if self.core.pressed_here_for_another("left"):
+            return True, "pointer"
+        return False, None
+
+    def _drag_follows(self, a: Actions = None) -> None:
+        """The drag's life, read again after anything that may change it.
+        Lock held; flags and messages only, never a wait.
+
+        Begun: nothing is known of it yet. Over the edge: the drop pad is up
+        to catch it - for our own mouse where this computer parks its
+        pointer, for another's where the pointer was left - and the computer
+        the pointer is on pictures it once the pad has said what it is
+        (_picture_follows). Home again, still held: the pad goes at once, or
+        it would catch the drop meant for this screen, and the picture with
+        it. Let go of - anywhere, however - it is over: the picture goes that
+        moment ("i released mouse button still while hovering on laptop it
+        showed the dragging scene!" - it used to wait for the pad's word,
+        which never came once the pad had gone first), the pad a moment
+        later, for the drop that release is making, and the drop goes to the
+        computer the pointer was on then (drop_news); let go of here,
+        stopped, or abandoned, nowhere.
+
+        On Linux, with this computer's own mouse, the drag waits at the edge
+        until its pad is up (_gate_moves, _gate_shut): only then may the
+        mice be left with the desktop, and a release over there before that
+        was lost to it - the drag stayed stuck here until the next click."""
+        held, how = self._drag_now()
+        remote = self.core.cursor_is_remote()
+        if held and not self._drag_held:
+            self._drag_begun(how)
+        elif not held and self._drag_held:
+            self._drag_over(remote)
+        gated = held and how == "parked" and self.pad_pins
+        if gated and not remote:
+            self._gate_moves(a)
+        else:
+            self._gate_at = None
+        want = None
+        if held and remote:
+            want = how
+        elif gated and self._gate_at is not None:
+            want = "parked"                     # up under it, where it waits
+        if want != self._pad_on:
+            if want is None:
+                self._pad_down(linger=not held)     # still held: it came home
+            else:
+                self._pad_up(want)
+        self._pin_follows(held, how, remote)
+        self.core.crossing_held = gated and not remote and self._gate_shut()
+        self._picture_follows()
+
+    def _drag_begun(self, how: str) -> None:
+        self._drag_held, self._drag_how = True, how
+        self._cancelled = self._dropped = False
+        self.dragging = self._drag_info = None
+        self._pad_asked = None
+        self._owed = False
+        self._gate_at = self._gate_until = None
+        self._gate_gave_up = False
+
+    def _drag_over(self, remote: bool) -> None:
+        """Let go of. Where its drop goes, and the release this desktop is
+        still owed: one it never sees itself - the driving computer's, or on
+        Windows our own mouse's, which went over there with the pointer."""
+        self._drag_held = False
+        self.dragging = self._drag_info = None
+        self._gate_at = self._gate_until = None
+        # Over the edge as it ended - its pad still up (a handover may have
+        # just brought the pointer home) - or not at all.
+        if not (remote or self._pad_on is not None):
+            return
+        if remote and self._pad_asked is not None and not (self._cancelled or self._dropped):
+            self._drop_to = self.core.layout.get(self.core.cursor.screen).owner
+            self._drop_gen = self._pad_asked
+            self._drop_until = time.monotonic() + DROP_WAIT_S
+        if self._drag_how == "pointer":
+            self._owed = "pointer"              # played as it comes (_apply)
+        elif not self.pad_pins:
+            self._owed = "parked"               # played by on_button
+        if self._owed:
+            self._owed_gen, self._owed_spot = self._pad_asked, self._pad_spot
+
+    def _gate_moves(self, a) -> None:
+        """Linux, our own mouse's drag, still on this screen: where it waits
+        at the edge. Pushed against an edge with another computer behind it
+        (kept there by NodeCore.crossing_held): waiting there, and its pad
+        comes up under it. Gone back in from there: not leaving after all."""
+        if a is not None and a.held_at_edge:
+            if self._gate_at is None:
+                self._gate_until = time.monotonic() + GATE_MOST_S
+            self._gate_at = (self.core.cursor.x, self.core.cursor.y)
+        elif self._gate_at is not None:
+            gx, gy = self._gate_at
+            if abs(self.core.cursor.x - gx) + abs(self.core.cursor.y - gy) > GATE_BAND:
+                self._gate_at = self._gate_until = None
+
+    def _gate_shut(self) -> bool:
+        """Kept on this screen for now? Until its pad is up - if one can come
+        at all, and for GATE_MOST_S at most (_drag_timeouts)."""
+        if self._gate_gave_up or not self._pad_possible():
+            return False
+        return not (self._pad_on is not None and self._pad_asked is not None
+                    and self._pad_ready_gen == self._pad_asked)
+
+    def _pad_possible(self) -> bool:
+        ready = getattr(self.paste, "ready", None)
+        return bool(ready and ready())
+
+    def _pad_up(self, want: str) -> None:
+        if self.paste is None:
+            return
+        self._pad_gen += 1
+        self._pad_on, self._pad_asked = want, self._pad_gen
+        self._pad_spot = self._pad_place(want) if self.pad_pins else None
+        self.paste.pad(True, want, self._pad_spot, gen=self._pad_gen)
+        self._log_async(f"files: a button held over the edge - the drop pad asked up ({want})")
+
+    def _pad_down(self, linger: bool) -> None:
+        """Let go of: down a moment later, for the drop that release makes.
+        Come home with it still held: down at once."""
+        self._pad_on = None
+        if self.paste is not None:
+            self.paste.pad(False, linger=linger, gen=self._pad_gen)
+
+    def _pad_place(self, want: str):
+        """Where the pad stands and the pointer is put, in this screen's
+        pixels (pad_pins): where the pointer was left - by this computer's
+        own mouse as it went over (home), or where the one driving this put
+        it last - and kept PIN_MARGIN inside the screen, off its edges and
+        corners, where the desktop keeps things of its own."""
+        s = self.core.layout.get(self.core.layout.mine()[0])
+        if want == "pointer" and self._abs_at is not None:
+            x, y = self._abs_at
+        else:
+            _, x, y = self.core.home
+        m = PIN_MARGIN
+        return (min(max(int(x), m), max(m, s.w - 1 - m)),
+                min(max(int(y), m), max(m, s.h - 1 - m)))
+
+    def _pin_follows(self, held: bool, how, remote: bool) -> None:
+        """Linux, our own mouse's drag over there, its pad up: the pointer
+        here is held on the pad (on_motion) and the mice are left with the
+        desktop (_sync_suppression), so that letting go is seen here and
+        drops the files on the pad."""
+        want = (held and how == "parked" and self.pad_pins and remote
+                and self._pad_on is not None and self._pad_spot is not None
+                and self._pad_asked == self._pad_ready_gen)
+        if want and self._pin is None:
+            self._pin = self._pad_spot
+            x, y = self._pin
+            self._inject(("move_abs", x, y + 1))   # a change, or it is no movement
+            self._inject(("move_abs", x, y))
+            self._log_async(f"files: the drop pad is up - the pointer held on it at "
+                            f"{x},{y}, the mouse left with the desktop until it is let go")
+        elif not want:
+            self._pin = None
+
+    def pad_ready(self, gen=None) -> None:
+        """The pad says it is up (paste_win, dragpic_gtk). What waited for it
+        goes on: a release owed to it is played onto it; a drag kept at the
+        edge may go over (Linux); over there the pointer is put on it - the
+        pad cannot come to the pointer, which Wayland shows nobody - and, for
+        this computer's own mouse, held there while the mice are left with
+        the desktop (_pin_follows): while they were taken the desktop never
+        saw the button come up, and the drag stayed stuck here ("not in
+        reverse"). A showing that is not this drag's changes nothing else."""
+        with self._lock:
+            if gen is None:
+                gen = self._pad_gen             # a helper that does not number them
+            if self._held_back and gen == self._held_for:
+                self._flush_held(stopped=False)
+            if gen != self._pad_asked or gen <= self._pad_ready_gen:
+                return
+            self._pad_ready_gen = gen
+            if self._pad_on == "pointer" and self.pad_pins and self._pad_spot is not None:
+                x, y = self._pad_spot
+                self._inject(("move_abs", x, y + 1))
+                self._inject(("move_abs", x, y))
+                self._log_async(f"files: the drop pad is up - the pointer put on it at {x},{y}")
+            elif self._pad_on == "parked" and not self.core.cursor_is_remote():
+                self._log_async("files: the drop pad is up at the edge - the drag may go over")
+            self._drag_follows()
+            self._sync_suppression()
+
+    def _play_owed(self, what) -> None:
+        """The release this desktop is owed for a drag that went over the
+        edge: played onto the pad and nowhere else - a release with nothing
+        under the pointer to take it drops the files wherever that is. The
+        pad up: now. Coming: when it says so (pad_ready), and whatever was to
+        be played here after it waits with it, in order. None to be had, or
+        none within PAD_WAIT_S: the drag is stopped first, with Esc."""
+        self._owed = False
+        gen = self._owed_gen
+        if gen is not None and gen == self._pad_ready_gen:
+            self._inject(what)
+            return
+        self._held_back = [what]
+        self._held_for, self._held_spot = gen, self._owed_spot
+        self._held_until = time.monotonic() + PAD_WAIT_S
+        if gen is None:
+            self._flush_held(stopped=True)
+
+    def _flush_held(self, stopped: bool) -> None:
+        held, self._held_back = self._held_back, []
+        self._held_for = self._held_until = None
+        if not held:
+            return
+        if stopped:
+            self._log_async("files: no drop pad to let go on - the drag was stopped "
+                            "with Esc first")
+            self._inject(("key", KEY_ESC, 1))
+            self._inject(("key", KEY_ESC, 0))
+        elif self.pad_pins and self._held_spot is not None:
+            # Onto the pad first: the desktop looks again at what is under
+            # the pointer only when it moves.
+            x, y = self._held_spot
+            self._inject(("move_abs", x, y + 1))
+            self._inject(("move_abs", x, y))
+        for what in held:
+            self._inject(what)
+
+    def _cancel_drag(self, why, esc: bool = True) -> None:
+        """Stop the drag in progress: it lands nowhere. Lock held. With
+        `esc` it ends here at once too, as Esc ends a drag - played into
+        this desktop, where the drag is."""
+        if not self._drag_held or self._cancelled:
+            return
+        self._cancelled = True
+        if why:
+            self._log_async(f"files: the drag was stopped ({why}) - nothing is sent")
+        if esc:
+            self._inject(("key", KEY_ESC, 1))
+            self._inject(("key", KEY_ESC, 0))
+        self._picture_follows()
+
+    def _drag_timeouts(self) -> None:
+        """The heartbeat's: what waits for a pad does not wait for ever."""
+        now = time.monotonic()
+        if self._held_back and self._held_until is not None and now >= self._held_until:
+            self._flush_held(stopped=True)
+        if (self.core.crossing_held and self._gate_until is not None
+                and now >= self._gate_until and not self._gate_gave_up):
+            self._gate_gave_up = True
+            self._log_async("files: the drop pad did not come up - the drag goes over "
+                            "without it; let go of over there, it stays on this screen "
+                            "until clicked or Esc")
+            self._drag_follows()
+
+    def drag_news(self, paths, gen=None) -> None:
+        """The pad's news (paste.py): the files being dragged onto it, or none
+        any more (None). Heard only from this drag's showing, and only while
+        it is held: an older showing's word, or one that comes after the
+        release, changes nothing."""
+        info = _drag_info(paths) if paths else None
+        with self._lock:
+            if not self._drag_held or (gen is not None and gen != self._pad_asked):
+                return
+            self.dragging = list(paths) if paths else None
+            self._drag_info = info
+            self._picture_follows()
+
+    def drop_news(self, paths, gen=None) -> bool:
+        """The pad took a drop (paste.py): the files go to the computer the
+        pointer was on when the button came up - decided then, not now, for
+        it may have moved on since - once, for that drag's showing, and not
+        long after. Dropped here, stopped or abandoned: nowhere. False if
+        nothing was sent."""
+        with self._lock:
+            to = None
+            if (self._drop_to and (gen is None or gen == self._drop_gen)
+                    and time.monotonic() < self._drop_until):
+                to = self._drop_to
+            elif (self._drag_held and not (self._cancelled or self._dropped)
+                  and self.core.cursor_is_remote()
+                  and (gen is None or gen == self._pad_asked)):
+                # Before its release has reached us: where the pointer is.
+                to = self.core.layout.get(self.core.cursor.screen).owner
+                self._dropped = True
+                self._picture_follows()
+            self._drop_to = None
+        if not to or to == self.core.node:
+            self._log("files: dropped here, not over another computer - nothing sent")
+            return False
+        return self.send_dropped(paths, to=to)
+
+    def _picture_follows(self) -> None:
+        """Files dragged from here, the pointer on another computer: that one
+        shows them following its pointer, as a drag looks there
+        (_picture_news) - and one the pointer has left stops, as does one
+        whose drag is over or stopped, that moment. Asked for: "the source pc
+        shows it but the destination pc should also show that". Lock held;
+        messages only, never a wait."""
+        want = None
+        if (self._drag_held and self.dragging and not (self._cancelled or self._dropped)
+                and self.core.cursor_is_remote()):
+            screen = self.core.cursor.screen
+            if screen in self.core.layout.names():
+                owner = self.core.layout.get(screen).owner
+                if owner and owner != self.core.node:
+                    want = owner
+        if want == self._picture_to:
+            return
+        if self._picture_to:
+            self._send({"t": "fdrag", "to": self._picture_to, "on": False})
+        if want:
+            self._send(dict(self._drag_info or {}, t="fdrag", to=want, on=True))
+        self._picture_to = want
+
+    def _picture_news(self, msg: dict, who: str) -> None:
+        """Files `who` is dragging, with the pointer here: their picture
+        follows it - or no more. Letting go copies them into the folder
+        (fdrop), whatever is under the pointer."""
+        on = bool(msg.get("on"))
+        with self._lock:
+            if not on and self._picture_from != who:
+                return                  # an older drag's, after a newer one began
+            self._picture_from = who if on else None
+            spot = (self.core.cursor.x, self.core.cursor.y) if on else None
+        info = None
+        if on:
+            info = {"n": max(1, int(msg.get("n") or 1)), "who": who,
+                    "names": [str(x)[:255] for x in (msg.get("names") or [])][:3],
+                    "dirs": [bool(x) for x in (msg.get("dirs") or [])][:3]}
+        self._show_picture(info)
+        if spot is not None:
+            self._picture_moved(*spot)
+
+    def _picture_gone(self, who: str) -> None:
+        """`who` dropped its files here, or its link went: no picture of its
+        drag stays behind."""
+        with self._lock:
+            if who is None or self._picture_from != who:
+                return
+            self._picture_from = None
+        self._show_picture(None)
+
+    def _show_picture(self, info) -> None:
+        show = self.picture
+        if show is None:
+            return
+        try:
+            show(info)
+        except Exception as e:
+            self._log_async(f"files: the picture of a drag could not be shown: {e!r}")
+
+    def _picture_moved(self, x, y) -> None:
+        """The pointer moved here while a drag's picture is up, and the
+        picture cannot ask where it is: the latest spot goes to it from a
+        thread of its own - never from the input path."""
+        if self.picture_at is None or self._picture_from is None:
+            return
+        self._picture_spot = (int(x), int(y))
+        self._picture_wake.set()
+        if self._picture_thread is None:
+            self._picture_thread = threading.Thread(target=self._picture_sender,
+                                                    daemon=True, name="drag-picture")
+            self._picture_thread.start()
+
+    def _picture_sender(self) -> None:
+        while not self._stop:
+            self._picture_wake.wait(1.0)
+            self._picture_wake.clear()
+            spot, self._picture_spot = self._picture_spot, None
+            if spot is not None and self._picture_from is not None:
+                try:
+                    self.picture_at(*spot)
+                except Exception:
+                    pass
+                time.sleep(PICTURE_FRAME_S)
+
     def _apply(self, a: Actions) -> None:
+        # Where the pointer went goes out first: a drag's picture told to the
+        # computer it is now on must not get there before the pointer does.
         for msg in a.send:
             if msg.get("t") == "find":
                 self._log_async(f"find the pointer: it is on {msg.get('s')} - "
                                 f"asked it to show where")
             self._send(msg)                             # queued; never blocks
+        if a.forced_release and self._drag_how == "pointer":
+            self._cancel_drag(None, esc=False)      # let go of by us: it lands nowhere
+        self._drag_follows(a)
+        if self._picture_from is not None and self.core.cursor_is_remote():
+            # Another computer's drag pictured here, and the pointer gone from
+            # here: no picture of it stays behind, whatever that one says.
+            self._picture_gone(self._picture_from)
         for what in a.inject:
-            self._inject(what)
+            if self._held_back:
+                self._held_back.append(what)    # behind a release waiting for its pad
+            elif self._owed == "pointer" and what == ("button", "left", False):
+                self._play_owed(what)
+            else:
+                self._inject(what)
+        if self._owed == "pointer":
+            self._owed = False                  # no release came with it: none owed
         if a.placement_changed and self.on_placement:
             try:
                 self.on_placement([dict(b) for b in self.core.placement or []])
@@ -1967,6 +2669,9 @@ class Node:
         try:
             if kind == "move_abs":
                 self.injector.move_abs(what[1], what[2])
+                self._abs_at = (what[1], what[2])
+                if self._picture_from is not None:
+                    self._picture_moved(what[1], what[2])
                 # The capture measures real movement against where it last saw
                 # the pointer, so it has to hear about the ones we make.
                 note = getattr(self.capture, "note_injected", None)
@@ -1990,7 +2695,20 @@ class Node:
 
     def _sync_suppression(self) -> None:
         m, k = self.core.suppress_mouse(), self.core.suppress_keyboard()
+        # The mice are left with the desktop while the pointer is held on a
+        # drop pad (_pin_follows): opened before anything is taken, and taken
+        # again only after anything is given back, so that a release cannot
+        # fall between the two.
+        opener = getattr(self.capture, "open_mice", None)
+        open_ = self._pin is not None and opener is not None
+        if open_ and not self._mice_open:
+            opener(True)
+            self._mice_open = True
         self.capture.set_suppress(m, k, not self.core.cursor_is_remote())
+        if not open_ and self._mice_open:
+            self._mice_open = False
+            if opener is not None:
+                opener(False)
         self._note(m, k)
 
     def _note(self, m: bool, k: bool) -> None:
@@ -2248,6 +2966,7 @@ class Node:
         while not self._stop:
             time.sleep(self.TICK_S)
             with self._lock:
+                self._drag_timeouts()
                 self._sync_suppression()
             if self.connected():
                 a = None
@@ -3309,6 +4028,20 @@ class Node:
                         continue
                     if not to:
                         self._send(msg, skip=name)   # everyone's: pass it on too
+                if t == "fdrag":
+                    self._picture_news(msg, msg.get("from") or name)
+                    continue
+                if t == "fstop":
+                    # Esc where our drag is pictured (_esc_stops_a_drag there).
+                    with self._lock:
+                        self._cancel_drag(f"Esc on {msg.get('from') or name}")
+                    continue
+                if t == "fdrop":
+                    self._picture_gone(msg.get("from") or name)
+                    threading.Thread(target=self._dropped_here,
+                                     args=(msg, msg.get("from") or name),
+                                     daemon=True, name="files-drop").start()
+                    continue
                 if t.startswith("clip"):
                     try:
                         self._clip_q.put_nowait(msg)   # never block the reader
@@ -3316,6 +4049,11 @@ class Node:
                         pass
                     continue
                 self._act(self.core.on_message, msg)
+                if (t == "b" and msg.get("k") == "left" and not msg.get("d")
+                        and self._picture_from is not None):
+                    # The mouse driving this one let go, with a drag pictured
+                    # here: over, whatever the computer dragging says next.
+                    self._picture_gone(self._picture_from)
                 if t == "roster" and not hub and self.on_devices:
                     try:
                         self.on_devices("roster", None,
@@ -3327,6 +4065,9 @@ class Node:
         finally:
             mine = self._unregister(name, ch)
             if mine:
+                # A drag's picture from over there goes with the link - on a
+                # member, every other computer's comes through this one.
+                self._picture_gone(name if hub else self._picture_from)
                 if hub:
                     self._act(self.core.peer_lost, name)
                     if name in self._leaving:
@@ -3372,6 +4113,15 @@ class Node:
         elif t == "err":
             self._log(f"{name} says: {msg.get('msg')}")
         # "ka": arriving was its whole job (and it fed the watchdog above)
+
+
+def _drag_info(paths) -> dict:
+    """What a drag's picture is drawn from over there: how many, and the
+    first few names, folder or not - never the paths themselves."""
+    first = [str(p) for p in list(paths)[:3]]
+    return {"n": len(paths),
+            "names": [os.path.basename(p.rstrip("/\\")) or p for p in first],
+            "dirs": [os.path.isdir(p) for p in first]}
 
 
 def _grant_msg(g: Grant) -> dict:

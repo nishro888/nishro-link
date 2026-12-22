@@ -552,8 +552,117 @@ chunks: text up to 1 MiB, an image up to 16 MB, as PNG.
   them. Each chunk waits for the queue to be nearly empty, and they go no
   faster than about 3 MB/s.
 
+**Files come only when something pastes them.** They are announced like the
+rest, but the receiving clipboard holds a *promise*, and nothing travels
+until a paste asks for it.
+
+- On Windows the promise is an OLE data object offering *virtual files*
+  (`FileGroupDescriptorW` and `FileContents`): Explorer asks for each file's
+  contents in turn and shows its own progress. On Linux a small Tk program
+  owns the selection and answers `x-special/gnome-copied-files` and
+  `text/uri-list` only when asked.
+- The promise is held by a **helper running as the person** signed in,
+  started by the service: the clipboard's owner must live in the person's
+  session, and a service cannot. The helper asks the service, over a
+  loopback connection that proves itself with a token; the service fetches
+  into a staging folder and tells the helper as each file lands, so a paste
+  can start on the first file while the rest come. A second paste takes the
+  staged copy. The staging folder goes once nothing holds the promise: the
+  clipboard has moved on and no paste is still taking from it - on Linux,
+  where Files does not say when it has finished, ten minutes after the
+  last paste. A fetch nothing wants any more is stopped.
+- The first design fetched as soon as the pointer arrived, into a folder.
+  That moved every copy, pasted or not, and put files somewhere nobody had
+  chosen. It is kept as the fallback when the helper cannot start.
+- **On Ubuntu the files still come when the pointer arrives.** Files reads
+  the clipboard at every change and every folder load, to dim cut files,
+  and asks for the same list a paste asks for - so the look and a paste
+  cannot be told apart, and the look fetches. Kept for 1.2.0, and said in
+  the manual (the maintainer's choice, 2026-11-03); fetching a file only
+  when it is opened - a FUSE staging folder, as Windows' virtual files do
+  it - would end it.
+- **Reading copied files as the person.** Windows hides the list of copied
+  files (`CF_HDROP`) from a process running as SYSTEM, even one in the
+  person's session; text and images it does not hide. So the service asks a
+  short-lived program started as the person for the list, and reads the
+  files while impersonating the person, on one thread only - it reads
+  nothing the person could not. Linux does the same with the thread's file
+  identity (`setfsuid`/`setfsgid`, called directly: glibc's wrappers change
+  every thread).
+- **A paste gets the files as they are then.** Ctrl+C only lists them, and
+  the paste may come hours later. The list made at the copy used to be sent
+  and the files read at the paste, so one file deleted in between stopped a
+  1 GB folder whole, and the other computer was told only that the
+  connection dropped (2026-11-02). Now the copy is listed again when the
+  paste starts, as Explorer and Files do; a file gone, held open by another
+  program, or shorter than listed by its turn is left out and named, and the
+  rest arrive; one that grew comes as long as it was listed. Whatever stops
+  a copy is said to the other side, which stops too, at once - and a
+  receiver that stops reads on until the sender hangs up before it closes,
+  so a TCP reset cannot take the reason with it.
+- **Dragging across.** A drag in Explorer is a loop inside Explorer that
+  follows the real pointer - which Nishro Link parks at the centre of the
+  main screen while the pointer is on another computer. So while the left
+  button is held and the pointer is away, an invisible window, the *drop
+  pad*, waits under the parked pointer. A drag that crosses rests on it; on
+  release the release is played at home too, the drop lands on the pad, and
+  the files go to the other computer's **Nishro Link Files**. The pad is
+  shown at no other time, so it never catches a drag that stays on the
+  screen. When the other computer's mouse is the one dragging here, nothing
+  parks the pointer: the pad goes where it was left, and the release - let
+  go of over there - is sent back here, because a button goes up where it
+  went down.
+- **Dragging across from Ubuntu.** There a drag belongs to the Wayland
+  compositor, which also keeps the state of each mouse button per device:
+  once Nishro Link has taken the mouse (the pointer went over), the
+  compositor never sees that button come up, and a release from Nishro
+  Link's own virtual mouse does not end a press made on the real one. So
+  the pad - an X11 window through XWayland, the kind a program may place,
+  laid over the whole screen less one pixel (all of it, and GNOME takes it
+  for a full-screen window and hides its top bar) - is put up first; once
+  it says it is up, the mouse alone is given back to the desktop and its
+  pointer held on the pad, so the real release drops the files on it. Not
+  before: a release seen with nothing to take it would drop the files
+  wherever the pointer happened to be. Held, not left to wander: the
+  desktop's own corners and dock are above any window. And so a drag from
+  Ubuntu waits at the edge until its pad is up (a tenth of a second, about;
+  two at most): let go of over there while the mouse was still taken, the
+  release was lost and the drag stayed stuck here until the next click.
+  The pad is one window for the helper's life, hidden and shown again,
+  never a new one: a drag that went over, came home and went over again
+  was never handed to a second window.
+- **A drag ends with its button.** One drag is one press of the left
+  button made where it can drag something: on this desktop by its own
+  mouse (a press sent to another computer begins nothing here), or here
+  for the computer driving this one. Everything about it follows that
+  button, not the pad's word: the picture over there goes the moment the
+  button comes up, the pad a moment later, for the drop that release
+  makes, and the drop goes to the computer the pointer was on at the
+  release - decided then, once. The picture once waited for the pad to say
+  the drag was over; a pad gone first never said it, and the picture
+  stayed after the button was let go. The computer showing the picture
+  takes it down itself when the mouse driving it lets go, or the pointer
+  leaves. Each showing of the pad is numbered, so an older one's late word
+  is never taken for this one's. A release this desktop must be played -
+  the driving computer's, or on Windows its own mouse's, which went over
+  there - is played only onto the pad, waiting for it to be up; with no pad
+  to be had, the drag is stopped with Esc first. Taken away by a handover
+  or a lost link, nobody let go of anything: it lands nowhere. Esc on
+  either keyboard stops a drag over there, as Esc stops any drag.
+- **The drag's picture over there.** The computer the pointer is on shows
+  the files following its pointer, as its own drags look (Explorer's icons,
+  count and "+ Copy to" tip; on GNOME the icon theme's), while the drag
+  itself stays at home. A real drag started over there would look the same
+  but drop into whatever is under the pointer - a bigger feature, and one
+  other software of this kind has never made reliable - while letting go
+  anywhere means the folder, so a picture is the honest thing. Windows lets
+  the picture ask where the pointer is; under Wayland nothing may, so the
+  node tells it (at most 60 times a second, never from the input path), and
+  it is a popup of the X11 kind, the one a program may place itself.
+
 **In one sentence:** announce on copy, fetch in paced chunks, text or PNG, so
-a large copy never holds up the pointer.
+a large copy never holds up the pointer; files only when pasted, through a
+helper that runs as the person.
 
 ---
 

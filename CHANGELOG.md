@@ -62,17 +62,34 @@ version, below.
     it on the Ubuntu screen, and keys go to whichever window has the focus
     there. Moving one **to** Ubuntu works fully.
 - **Files over the clipboard.** Copy files or folders (Ctrl+C) in Explorer
-  or Files, move to the other computer and paste them in a folder there
-  (Ctrl+V). They come over in the background when the pointer arrives - a
-  copy pasted where it was made never travels - on a connection of their
-  own, proved and sealed like the link, so a big copy never holds up the
-  pointer. They land in **Desktop > Nishro Link Files**, on the Desktop of
-  the person signed in at that screen, and that computer's clipboard then
-  holds them. Up to 2 GB a copy; a newer copy on either computer takes
-  their place. In a group of three or more, files go to and from the hub;
-  between two other devices, not yet. An older 1.x neither offers nor
-  fetches them. The tray says when files have arrived, or why not, and how far a
-  big copy has got.
+  or Files, move to the other computer and paste them where you want them
+  (Ctrl+V) - in a folder, or in a program that takes pasted files. Nothing
+  travels until something pastes: the paste fetches them, and Explorer
+  shows its usual progress while they come. (On Ubuntu, Files looks at the
+  clipboard whenever it changes, which fetches them as soon as the pointer
+  arrives.) Pasted again, they come at once,
+  from the first paste. They travel on a connection of their own, proved
+  and sealed like the link, so a big copy never holds up the pointer. Up to
+  2 GB a copy; a newer copy on either computer takes their place. In a
+  group of three or more, files go to and from the hub; between two other
+  devices, not yet. An older 1.x neither offers nor fetches them. The tray
+  says when files have arrived, or why not, and how far a big copy has got.
+  A paste gets the files as they are when it is made, as Explorer and Files
+  do: a copied file deleted since, or one held open by another program, is
+  left out and named, and the rest still come. A copy that stops says why
+  on both computers, stops at once on both, and leaves nothing half-written.
+  Names too long for the other computer (Linux counts 255 bytes, three to a
+  Bangla letter) are shortened, keeping their extension.
+- **Drag files to the other computer.** Drag files or folders out of
+  Explorer or Files, over the edge onto the other computer's screen, and
+  let go: they are copied into **Desktop > Nishro Link Files** there, on
+  the Desktop of the person signed in at that screen. Either computer's
+  mouse can drag. While you drag, that computer shows the files following
+  its pointer, the way its own drags look, until the moment you let go.
+  **Esc** on either keyboard stops a drag and copies nothing; so does
+  bringing it back and dropping it on its own screen. Dragging from
+  Ubuntu, the pointer waits a moment at the edge while the drop is made
+  ready over there.
 - **A tray icon**: Nishro Link's everyday controls without opening the window -
   in the notification area on Windows, in the top bar on Linux. Its menu:
   what is happening ("Connected · 2 of 2 online"), **Sharing** on and off,
