@@ -4,6 +4,107 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 - Ubuntu's keyboard, the number pad, side buttons, the sign; the pull requests
+
+- **Asked by the maintainer**, for overnight: the AIO's keyboard typing
+  nothing while the laptop's mouse drives it; the laptop's number pad on the
+  AIO; then the whole of 1.2.0 gone over - accuracy, reliability,
+  connectivity, resources, security - and pull requests opened so CI runs.
+  Added before he went: a mouse's back and forward buttons, and "a signal
+  at the arrow's tail" when a copy, cut or paste has worked, both in 1.2.0.
+- **The AIO's keyboard** (`aadd00f`): Linux took every device whenever
+  either stream was swallowed. The AIO's own look at its devices while the
+  laptop drives: both mice taken, all five devices of its keyboard left
+  typing. 7 tests; 8 deliberate breaks, each caught.
+- **The number pad** (`fe4d728`) - and Print Screen, Pause, Menu, F13-F24,
+  in no table before. 23 tests; 17 breaks caught. **Side buttons**
+  (`45ff54a`, `7d32ed1`): 7 tests; 6 breaks caught.
+- **The sign by the pointer** (`2bd7936`): 31 breaks caught; drawn for real
+  on the laptop - four signs, 60-146 px wide, 27 high. The laptop's full
+  suite: 2,684 passed, 5 skipped, 1 failed - a test's list of the switches
+  without the new one, corrected, its tests then passing (18 min, Caps Lock
+  off).
+- **The AIO, from a source copy of `2bd7936`**, nothing installed: 578
+  passed, 28 skipped; the slow set 129 passed; `test_dragpic_gtk` with its
+  display, 7 passed - the GTK sign's three among them. The copy before had
+  three failures: a test helper without `import ctypes.wintypes`, which
+  Linux does not import by itself - fixed.
+- **Built from `2bd7936`**, locally, nothing published: the `.deb` (523 KB,
+  1.2.0~dev, its own checks passed) and the Windows program folder (35.3
+  MB; its smoke test passed: it starts, its control page answers, Tk is
+  in it). The new modules are in both.
+- **The review**, for security: copied files read and written as the
+  person, the control API, text from another computer drawn as text and
+  never as markup, the password's design (as written: PBKDF2, a PAKE
+  next). Found: on Linux the helpers' tokens were on their command lines -
+  fixed in #27.
+- **Pull requests #14-#27** (STATE). The first CI runs: lint fails on
+  #14-#20 (ruff F823, the `--setup` bug that #21 fixes); every Windows job
+  on #14-#25 fails one test, the handle's, whose PowerShell printed nothing
+  there - #26 asks Windows instead. Everything else passed on each run read:
+  Linux 3.10, 3.12 and 3.14, Ubuntu 20.04 and Debian 11 with their own
+  Python, the `.deb` and its installs, Windows 3.8 to 3.12 but for that one
+  test.
+- **#27, helper tokens on standard input**: 13 tests, 13 breaks caught; the
+  files it touches, 169 passed. Not yet tried by the AIO's installed
+  service: a paste of files there will.
+- **The AIO, from a source copy of `b0f5f70`**, nothing installed: the
+  files #27 touches, 111 passed, 9 skipped (Windows only); the real
+  process test ran there and passed. The `.deb` built from it fetched and
+  taken apart, not installed: its checksum as sent, its root scripts, unit,
+  udev rule and polkit files byte for byte those installed, its Python byte
+  for byte the source's. And it confirmed the finding: after the November
+  install, `ps` had listed `--paste-helper <port> <token>` in the open.
+- **CI, every pull request read** (03:00-03:35): #14-#25 only the two
+  failures above; **#26 green, 15 of 15**. #27's first run failed on every
+  Linux Python older than 3.14 - 3.10, 3.12, and Ubuntu 20.04's and Debian
+  11's own: the real process test finished its helper with
+  `communicate()`, which before 3.14 flushes standard input and raises on
+  the pipe the token was given on and closed ("flush of closed file").
+  3.14 passed, on CI and on the AIO, which is why no test machine showed
+  it. Nothing in the program calls `communicate()` on a helper; `197bc78`
+  leaves the process with no standard input, as one started without a
+  pipe, so nothing can trip on it, and adds the first real test of the
+  installed service's own way: as root, through runuser, as another
+  account. It ran in CI's containers, which test as root - the token came
+  through runuser, the helper ran as that account, and runuser's command
+  line, read by that account from /proc, did not hold it (2,575 passed, the
+  98 skips unchanged). 14 breaks caught. **#27 then green, 15 of 15.**
+- **Windows 3.11 in #27's first run timed out once** in
+  `test_paste.py::test_a_paste_on_the_member_fetches_the_hubs_copy_file_by_file`:
+  no "done" within its 5 s; here it takes 0.9 s. Not #27's: that test gives
+  the broker its own launcher. Not reproduced: 40 runs of it alone and 3 of
+  its file passed here. The test throws the paste broker's log away, so the
+  failure could not say where it stopped. Nor was it threads left over by
+  earlier tests: counted before each test up to and with `test_paste.py`
+  (1,831 passed, 6 skipped), at most 142 at once and 63 at that test,
+  every one of them waiting - send loops of channels never closed, the
+  hub's 30-second timers - none busy.
+- **The suite's one warning, fixed** (#28): a stand-in helper's
+  thread raised when the service hung up on it - by design - and pytest
+  named the test after it. Before: with warnings as errors, 1 failed every
+  time; after, 5 of 5 passed, and test_window_service plus the token tests,
+  38 passed, with warnings as errors. Both breaks caught. CI's containers,
+  which have GTK and Tk, show five more warnings, none a fault: GTK 3
+  calls GTK itself marks deprecated (the drag pad's whole-screen size, the
+  sign's window opacity, and that test's) and a Tk variable collected off
+  the main thread in a window test (Debian 11 only, when the collector
+  runs). For after 1.2.0.
+- **The final code, built and checked** (03:36-03:42): the `.deb` (1.2.0~dev,
+  537 KB, its own checks passed) and the Windows program folder (35.3 MB,
+  smoke test passed), from `197bc78`'s code. The AIO, from a source copy
+  of that code, nothing installed, thread exceptions as errors: the files
+  #27 touches, 111 passed, 10 skipped (Windows only, and the runuser test,
+  which needs root), no warnings. The `.deb` taken apart: against the one
+  built from `b0f5f70`, only `window_service.py` differs, and the build
+  time in its changelog; its root scripts and the files root runs, byte
+  for byte those installed. On the laptop, the test files up to and with
+  `test_paste.py` at this code: 1,831 passed, 6 skipped.
+- **Commit ids above are the night's.** The next morning #27's two
+  commits (`b0f5f70`, `197bc78`) were squashed into one, the
+  maintainer's choice, and #28 and #29 moved onto it - no file changed,
+  the trees compared.
+
 ## 2026-12-01 - lighter helpers, Lite mode, Developer options
 
 - **Asked by the maintainer:** Nishro Link light enough for computers with
