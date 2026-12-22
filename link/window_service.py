@@ -12,7 +12,9 @@ moved window and the service passes frames between the two
 
 The token is made here, used once, and never written down: it is what stops
 anything else on the computer from pretending to be the helper and being
-handed a window.
+handed a window. On Linux it is not put on the helper's command line either,
+which anyone on the computer can read: it goes on its standard input
+(SECRET_ON_STDIN).
 """
 from __future__ import annotations
 
@@ -147,11 +149,12 @@ def _package_parent():
 def launch_in_session(port: int, token: str, kind: str, which: str,
                       whose: str, log):
     """Start the helper where the screen is, however this system does that."""
-    args = self_command() + ["--window-host", str(port), token, kind,
-                             str(which), str(whose)]
     if sys.platform == "win32":
-        return _launch_windows(args, log)
-    return _launch_linux(args, log)
+        return _launch_windows(self_command() + ["--window-host", str(port), token,
+                                                 kind, str(which), str(whose)], log)
+    return _launch_linux(self_command() + ["--window-host", str(port), SECRET_ON_STDIN,
+                                           kind, str(which), str(whose)],
+                         log, secret=token)
 
 
 def _launch_windows(args, log):
@@ -170,8 +173,20 @@ def _launch_windows(args, log):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
-def _launch_linux(args, log):
-    """As the person whose session is in front of the screen.
+# On Linux a helper's token goes on its standard input, and this in its place
+# on the command line. A command line is no secret there: any account on the
+# computer can read /proc/<pid>/cmdline for as long as the process runs, and
+# runuser, which stays as the helper's parent, shows the whole of it too. Found
+# in the review before 1.2.0: whoever read the paste helper's token could take
+# its place for as long as the service ran. On Windows only the same account
+# and Administrators can read a command line, and the service's way into the
+# session (winsvc) takes no standard input, so there the token stays on it.
+SECRET_ON_STDIN = "-"
+
+
+def _launch_linux(args, log, secret=None):
+    """As the person whose session is in front of the screen; `secret`, if
+    any, given on its standard input (SECRET_ON_STDIN).
 
     Its standard error is kept, so that when it does not turn up the reason
     can be passed on instead of a guess: the first failure here was a module
@@ -184,8 +199,34 @@ def _launch_linux(args, log):
             return None
         args = session.command(args, who,
                                extra_env={"PYTHONPATH": str(_package_parent())})
-    return subprocess.Popen(args, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT)
+    proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=None if secret is None else subprocess.PIPE)
+    if secret is not None:
+        give_secret(proc, secret)
+    return proc
+
+
+def give_secret(proc, secret: str) -> None:
+    """One line on the helper's standard input, which is then closed. A helper
+    already gone cannot take it, and then never says hello - noticed as any
+    helper that does not start is.
+
+    The process is then left as one with no standard input at all, which is
+    the truth from here on: before Python 3.14, communicate() on a process
+    whose input pipe was closed raises "flush of closed file". Seen on CI on
+    every Linux Python older than that, from a test that finished its helper
+    that way; nothing here does, but nothing should be able to trip on it."""
+    try:
+        proc.stdin.write((secret + "\n").encode("ascii"))
+        proc.stdin.flush()
+    except (OSError, ValueError):
+        pass
+    finally:
+        try:
+            proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+        proc.stdin = None
 
 
 # How long the helper is given to put the window back by itself before it is
@@ -324,21 +365,22 @@ def _ask_session_for_windows(log):
     srv.listen(1)
     srv.settimeout(LIST_TIMEOUT)
     port = srv.getsockname()[1]
-    args = self_command() + ["--list-windows", str(port), token]
     proc = None
     try:
         if sys.platform == "win32":
             from . import winsvc
+            args = self_command() + ["--list-windows", str(port), token]
             proc = winsvc.launch_in_console(subprocess.list2cmdline(args))
         else:
             from . import session
-            cmd = args
+            cmd = self_command() + ["--list-windows", str(port), SECRET_ON_STDIN]
             if session.running_as_root():
                 who = session.active()
                 if who is None:
                     return []
-                cmd = session.command(args, who)
-            proc = subprocess.Popen(cmd)
+                cmd = session.command(cmd, who)
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+            give_secret(proc, token)
         conn, _ = srv.accept()
         ch = winmove.plain_channel(conn)
         try:

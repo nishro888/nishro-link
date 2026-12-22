@@ -92,6 +92,13 @@ password** as well.
 The control API listens on 127.0.0.1 (this computer only) and needs the token
 from that file.
 
+The helpers the service starts in the session of the person at the screen -
+the paste helper, a moved window's part, the list of windows - reach it over
+127.0.0.1 too, and prove themselves with a random token it gives them. On
+Linux the token goes on the helper's standard input, not its command line:
+any account on a Linux computer can read every process's command line. (On
+Windows only the same account and the Administrators can.)
+
 **Stopping and starting the service** - what **Quit** does, and opening Nishro
 Link again - is allowed without a password to anyone signed in on Windows (the
 installer grants interactive users the right to start and stop this one
