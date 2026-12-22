@@ -64,6 +64,7 @@ import hmac
 import json
 import queue
 import secrets
+import select
 import socket
 import threading
 import time
@@ -551,6 +552,18 @@ class LineChannel:
     def backlog(self) -> int:
         """Frames queued and not yet sent."""
         return self._q.qsize()
+
+    def ready(self) -> bool:
+        """Would recv() return at once - a frame already read, the far side's
+        bytes, or its hang-up? For a side that only sends, to hear a stop
+        without waiting for one (files.send_over)."""
+        if self._lines:
+            return True
+        try:
+            readable, _, _ = select.select([self.sock], [], [], 0)
+        except (OSError, ValueError):
+            return True               # closed under us: recv() says so
+        return bool(readable)
 
     @property
     def dropped(self) -> int:
