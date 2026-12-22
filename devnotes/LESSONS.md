@@ -5,6 +5,15 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Building and releasing
 
+- **`main` must be up to date before a merge, so a stack waits for each
+  run.** With "Require branches to be up to date" on, fourteen stacked pull
+  requests merged one at a time into `main` mean fourteen CI runs, one
+  after the other, each after a rebase (2026-12-23). **Works:** collapse the
+  stack from the top with Rebase and merge - each one into its base, which
+  is not protected - then merge the bottom one into `main` once, after one
+  green run. Never Squash while collapsing: it would fold two features into
+  one commit. Delete the branches only at the very end.
+
 - **`build-windows.ps1` cannot install PyInstaller itself under Windows
   PowerShell 5.1.** Its check `python -c "import PyInstaller" 2>$null`
   runs with `$ErrorActionPreference = "Stop"`; when the module is missing,
@@ -113,6 +122,36 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **Windows PowerShell started from CI's steps can answer nothing.**
+  GitHub's Windows steps run in PowerShell 7; a test that ran `powershell
+  -Command "(Get-Acl ...).AreAccessRulesProtected"` got an empty answer on
+  every Windows job, while it passed on the laptop (2026-12-23) - most
+  likely PowerShell 7's module path, handed down, kept Windows PowerShell
+  from loading its own Get-Acl. **Works:** ask Windows itself through ctypes
+  (`GetNamedSecurityInfoW`), so no shell is in the test; and keep a check's
+  stderr, so an empty answer says why.
+- **A name used in a function is local to all of it if it is assigned
+  anywhere in it.** A result named `setup` in `nishro_link.py` broke
+  `--setup` for two months (F823); on 2026-12-23 a new module function `token`, called inside
+  `start.helper`, which already had `port, token = ...`, raised
+  UnboundLocalError at once. **Works:** ruff before the tests (F823 names
+  it), and a new function's name searched for in the functions that call it.
+- **`communicate()` on a process whose input pipe was closed raises, before
+  Python 3.14.** A helper's token goes on its standard input, which is then
+  closed; a test that finished the helper with `communicate()` failed on CI
+  with "ValueError: flush of closed file" on every Linux Python older than
+  3.14 (2026-12-23) - and passed on 3.14, on CI and on the AIO, so the test
+  machines could not have shown it. **Works:** after closing a `Popen`'s
+  stdin yourself, set `proc.stdin = None`: it then behaves as a process
+  started without a pipe, on every version. The AIO runs a newer Python
+  than all but one of CI's; CI's older ones are where this kind shows.
+- **An exception in a test's thread is reported against whichever test is
+  running when pytest notices it.** The suite's only warning named
+  `test_a_helper_line_is_logged_once_not_twice` for two months; the thread
+  was the stand-in helper of the test before it, cut off part-way through
+  its lines by design (2026-12-23). **Works:** a test waits for the threads
+  it starts, so their faults are its own; to find any left, run with
+  `-W error::pytest.PytestUnhandledThreadExceptionWarning`.
 - **Caps Lock on fails tests that type into a real window**
   (`test_window_win`: "HIJ" for "HIj", "AB" for "Ab", 2026-12-01). It looks
   like a fault in the keys; the code was unchanged. **Works:** look first
@@ -433,6 +472,19 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## The tools used to do the work
 
+- **A check called the wrong way can pass by checking nothing.** The
+  personal-details scan run before a push took the commit range as its
+  first argument, which names the repository, found nothing to scan, and
+  said "0 hits" (2026-12-23); run properly afterwards it scanned the commit
+  and found nothing either. **Works:** a check says how much it looked at
+  ("1 commits scanned") and that line is read before its verdict - a pass
+  that does not say what it covered is not one.
+- **`git rebase --update-refs` moves every branch that points into what
+  it rebases - a backup made just before, too.** Two backup branches,
+  made a minute before such a rebase to keep the old commits, came out of
+  it pointing at the new ones (2026-12-23); put back by hand from the old
+  ids. **Works:** make the backups after the rebase, from the old ids
+  (`git branch backup/x <old-id>`), or as tags, which it leaves alone.
 - **`-q` is already in pyproject's `addopts`: `pytest -q` is `-qq`, which
   prints no result line.** A full run piped through `tail` then showed dots,
   a warning and no "passed" - and the exit code was `tail`'s. Twenty-three
