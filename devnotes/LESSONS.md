@@ -122,6 +122,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   never answers, a word that comes late) and give each its test; end a
   state with what really ends it (the button), never with another process's
   report of it.
+- **A rule fixed for one kind of input is owed to its siblings.** "A
+  button's release goes where its press went" was learned from the drag
+  (2026-11-02) - and keys still went where the pointer was at each event,
+  so Ctrl held across a crossing stayed pressed (reported 2026-11-21). When
+  a release is routed by "now" instead of by its press, look at every kind
+  of press: buttons, keys, and on each system's capture as well as the core.
 - **A list made at one moment and read at another goes stale in between.**
   A copy listed its files at Ctrl+C and read them at the paste, and the
   tests always pasted files nobody touched in between. A 1 GB folder failed
