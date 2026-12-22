@@ -738,10 +738,10 @@ def _engine(args, cfg, stop=None) -> int:
             f"Stop it first, or use a different --port.")
         return 2
 
-    setup = access.check()
+    access_state = access.check()
     try:
-        if not setup["ok"]:
-            raise PermissionError(" ".join(setup["problems"]))
+        if not access_state["ok"]:
+            raise PermissionError(" ".join(access_state["problems"]))
         if hub is not None:
             from .agent import AgentCapture, AgentInjector
             capture, injector = AgentCapture(hub), AgentInjector(hub)
@@ -758,9 +758,9 @@ def _engine(args, cfg, stop=None) -> int:
         # missing and offers to set it up.
         log(f"keyboard and mouse not available yet: {e}")
         capture, injector = access.NoCapture(), access.NoInjector()
-        setup = access.check()
-        if setup["ok"]:                   # a failure check() cannot explain
-            setup = {"ok": False, "read": False, "write": False, "relogin": False,
+        access_state = access.check()
+        if access_state["ok"]:                   # a failure check() cannot explain
+            access_state = {"ok": False, "read": False, "write": False, "relogin": False,
                      "fixable": False, "problems": [str(e)]}
 
     n = Node(core, capture, injector, port=cfg["port"], pin=cfg["pin"],
@@ -838,17 +838,17 @@ def _engine(args, cfg, stop=None) -> int:
     log("FAILSAFE: press both Ctrl keys together to release everything")
     log(f"log: {log_path()}")
 
-    if not setup["ok"]:
+    if not access_state["ok"]:
         n.enabled = False                 # nothing to link with yet
-        for line in setup["problems"]:
+        for line in access_state["problems"]:
             log(f"setup needed: {line}")
-        if setup.get("fixable"):
+        if access_state.get("fixable"):
             log("open Nishro Link's window and press 'Set up permissions'")
 
     ui = None
     if args.ui_port:
         ui = control_api.ControlAPI(n, cfg, log, cfg_path=args.config, port=args.ui_port)
-        ui.setup = setup
+        ui.setup = access_state
         ui.service = bool(args.service)
         if ui.start():
             if args.service:
@@ -893,7 +893,7 @@ def _engine(args, cfg, stop=None) -> int:
         if ui_tk:
             window = ui_tk.App(ui, on_quit=n.stop)
             only.watch(window.show)      # a second launch raises this window
-            if args.background and setup["ok"]:
+            if args.background and access_state["ok"]:
                 # Started at login. Hidden unless something needs a person:
                 # setup that is not done would otherwise wait unseen forever.
                 window.hide()
