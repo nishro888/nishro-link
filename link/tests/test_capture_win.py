@@ -329,3 +329,56 @@ def test_two_different_keys_held_together_are_both_fresh_presses():
     c._handle_key(WM_KEYDOWN, kb(VK_D))                # then D
     downs = [v for _, v in s.keys]
     assert downs == [protocol.KEY_DOWN, protocol.KEY_DOWN]
+
+
+
+# ---- the number pad (2026-12-23)
+def kbx(vk, extended=False):
+    return types.SimpleNamespace(vkCode=vk, scanCode=0, flags=1 if extended else 0)
+
+
+def test_the_number_pad_is_reported_as_windows_means_it():
+    """Windows has applied this keyboard's Num Lock already: on, the digit;
+    off, Home and the arrows. Either is sent as it is meant."""
+    c, s = keycap()
+    for vk in (0x67, 0x24, 0x6B):            # numpad 7 (Num Lock on), Home, +
+        c._handle_key(WM_KEYDOWN, kbx(vk))
+        c._handle_key(WM_KEYUP, kbx(vk))
+    assert [code for code, v in s.keys if v] == [71, 102, 78]
+
+
+def test_the_number_pads_enter_is_not_the_main_enter():
+    c, s = keycap()
+    c._handle_key(WM_KEYDOWN, kbx(0x0D, extended=True))
+    c._handle_key(WM_KEYUP, kbx(0x0D, extended=True))
+    c._handle_key(WM_KEYDOWN, kbx(0x0D))
+    assert [code for code, v in s.keys] == [96, 96, 28]
+
+
+
+# ---- a mouse's back and forward buttons (2026-12-23)
+def test_the_side_buttons_are_read_and_follow_the_pointer():
+    """Asked for: a mouse's back and forward buttons act on the computer the
+    pointer is on, as in a browser. Windows reports both as X buttons, the
+    one meant in the high word of mouseData. They used to be swallowed while
+    the pointer was away, and sent nowhere."""
+    from link.capture_win import WM_XDOWN, WM_XUP
+    c, u, s = cap()
+    assert c._handle_mouse(WM_XDOWN, ev(0, 0, data=1 << 16)) is False, "here: Windows has it"
+    c._handle_mouse(WM_XUP, ev(0, 0, data=1 << 16))
+    c.set_suppress(True, True)
+    assert c._handle_mouse(WM_XDOWN, ev(0, 0, data=2 << 16)) is True, "away: swallowed"
+    assert c._handle_mouse(WM_XUP, ev(0, 0, data=2 << 16)) is True
+    assert s.buttons == [("back", True), ("back", False),
+                         ("forward", True), ("forward", False)]
+
+
+def test_an_x_button_it_does_not_know_is_left_as_it_was():
+    """Not sent - and, like the rest of the mouse, Windows' while the pointer
+    is here and swallowed while it is away."""
+    from link.capture_win import WM_XDOWN
+    c, u, s = cap()
+    assert c._handle_mouse(WM_XDOWN, ev(0, 0, data=7 << 16)) is False
+    c.set_suppress(True, True)
+    assert c._handle_mouse(WM_XDOWN, ev(0, 0, data=7 << 16)) is True
+    assert s.buttons == []
