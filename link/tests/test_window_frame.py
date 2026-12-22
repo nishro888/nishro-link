@@ -371,3 +371,17 @@ def test_the_frame_says_what_it_can_draw():
     f = window_frame.Frame(where="laptop")
     assert "png" in f.codecs
     assert ("jpeg" in f.codecs) == (jpeg.decoder() is not None)
+
+
+
+def test_a_frames_number_pad_is_carried_as_this_computers_num_lock_means_it():
+    """Tk names each key as Num Lock here has made it: KP_7 with it on,
+    KP_Home with it off. Each goes as what it is."""
+    from link import keymap
+    assert keymap.tk_to_evdev("KP_7") == 71
+    assert keymap.tk_to_evdev("KP_Home") == 102
+    assert keymap.tk_to_evdev("KP_Decimal") == 83
+    assert keymap.tk_to_evdev("KP_Delete") == 111
+    assert keymap.tk_to_evdev("KP_Add") == 78
+    assert keymap.tk_to_evdev("KP_Enter") == 96
+    assert keymap.tk_to_evdev("F13") == 183

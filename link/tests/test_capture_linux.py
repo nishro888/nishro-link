@@ -158,7 +158,7 @@ def test_one_arriving_while_input_goes_elsewhere_is_taken_at_once(cap):
     would type here while the pointer is on the other computer."""
     plug("/dev/input/event3", MSE, 3)
     cap._open_devices()
-    cap._set_grab(True)
+    cap.set_suppress(True, True)
     plug("/dev/input/event7", KBD, 7)
     cap._open_devices()
     assert all(d.grabbed for d in cap._devs)
@@ -172,7 +172,7 @@ def test_mice_left_with_the_desktop_while_the_keyboard_stays_taken(cap):
     plug("/dev/input/event7", KBD, 7)
     cap._open_devices()
     by = {d.name: d for d in cap._devs}
-    cap._set_grab(True)
+    cap.set_suppress(True, True)
     assert by["USB Mouse"].grabbed and by["Wireless Keyboard"].grabbed
     cap.open_mice(True)
     assert not by["USB Mouse"].grabbed, "the mouse with the desktop"
@@ -182,7 +182,7 @@ def test_mice_left_with_the_desktop_while_the_keyboard_stays_taken(cap):
     assert not {d.name: d for d in cap._devs}["Second Mouse"].grabbed, "one arriving, too"
     cap.open_mice(False)
     assert all(d.grabbed for d in cap._devs), "all taken again"
-    cap._set_grab(False)
+    cap.set_suppress(False, False)
     assert not any(d.grabbed for d in cap._devs)
 
 
@@ -192,9 +192,9 @@ def test_mice_left_open_are_not_taken_by_the_next_grab_and_given_back_after(cap)
     cap._open_devices()
     by = {d.name: d for d in cap._devs}
     cap.open_mice(True)                          # before input goes elsewhere
-    cap._set_grab(True)
+    cap.set_suppress(True, True)
     assert not by["USB Mouse"].grabbed and by["Wireless Keyboard"].grabbed
-    cap._set_grab(False)
+    cap.set_suppress(False, False)
     cap.open_mice(False)
     assert not any(d.grabbed for d in cap._devs), "nothing taken while input stays here"
 
@@ -377,3 +377,169 @@ def test_a_release_that_never_came_does_not_keep_the_keyboard(cap):
     by["Wireless Keyboard"].active_keys = lambda: []      # nothing held, says the kernel
     cap._prune_here()
     assert by["Wireless Keyboard"].grabbed
+
+
+# ------------------------------------------ driven by another computer's mouse
+def test_driven_by_another_computers_mouse_its_own_keyboard_still_types_here(cap):
+    """Reported (2026-12-23): with the laptop's mouse on the AIO, the AIO's
+    own keyboard typed nothing; with the AIO's mouse, or the laptop's
+    keyboard, all was well. Driven from another computer, this one's mouse
+    is taken - its moves only ask for control back - and Linux takes whole
+    devices, so the keyboard used to go with it: its keys came to Nishro
+    Link, which plays nothing here for the computer the pointer is on. So
+    it had been since 0.9. A keyboard is taken only while its keys go to
+    another computer."""
+    by = two_devices(cap)
+    cap.set_suppress(True, False)        # another computer drives; the pointer is here
+    assert by["USB Mouse"].grabbed, "its moves only ask for control back"
+    assert not by["Wireless Keyboard"].grabbed, "it types here, as it is"
+    press(cap, by["Wireless Keyboard"], KEY_A, 1)
+    press(cap, by["Wireless Keyboard"], KEY_A, 0)
+    assert cap.sink.keys == [(KEY_A, 1), (KEY_A, 0)], \
+        "still seen: Esc on a drag, both Ctrls"
+
+
+def test_the_keyboard_goes_over_once_the_pointer_leaves_still_driven(cap):
+    """The mouse stays taken throughout, so the keyboard must not wait for a
+    change in the mouse's state to follow the pointer."""
+    by = two_devices(cap)
+    cap.set_suppress(True, False)
+    cap.set_suppress(True, True)         # the pointer goes to the other computer
+    assert by["Wireless Keyboard"].grabbed and by["USB Mouse"].grabbed
+    cap.set_suppress(True, False)        # and comes back, still driven from there
+    assert by["USB Mouse"].grabbed and not by["Wireless Keyboard"].grabbed
+    cap.set_suppress(False, False)       # this computer's own mouse again
+    assert not any(d.grabbed for d in cap._devs)
+
+
+def test_a_device_that_types_and_points_is_taken_as_a_keyboard(cap):
+    """A keyboard with a touchpad, on one device: taken with the mouse, its
+    keys were lost while another computer drove this one. Left with the
+    desktop instead, a touch on its pad still asks for control back."""
+    plug("/dev/input/event5", ("Keyboard with Touchpad",
+                               {1: [KEY_A, 29, BTN_LEFT], 2: [REL_X]}), 5)
+    cap._open_devices()
+    combo = cap._devs[0]
+    cap.set_suppress(True, False)
+    assert not combo.grabbed
+    cap.set_suppress(True, True)
+    assert combo.grabbed
+
+
+def test_a_keyboards_media_keys_go_with_the_keyboard_not_the_mouse(cap):
+    """The volume dial on the AIO's keyboard is a device of its own, with
+    no letters and no pointer: it acts where the keys go."""
+    plug("/dev/input/event6", ("SINO WEALTH Gaming KB Consumer Control",
+                               {1: [113, 114, 115]}), 6)
+    cap._open_devices()
+    media = cap._devs[0]
+    cap.set_suppress(True, False)
+    assert not media.grabbed
+    cap.set_suppress(True, True)
+    assert media.grabbed
+
+
+def test_the_computer_driven_from_another_types_with_its_own_keyboard():
+    """The whole of it, as the AIO saw it: the laptop holds control, the
+    pointer is on the AIO. What NodeCore asks of the capture lets the AIO's
+    keyboard type there, and NodeCore plays nothing of it anywhere - the
+    desktop has it already."""
+    from link.desk import simple
+    from link.node import NodeCore
+    core = NodeCore("aio", simple("aio", (1920, 1080), "laptop", (1366, 768), "right"), {})
+    core.on_message({"t": "baton", "epoch": 5, "holder": "laptop", "screen": "aio",
+                     "x": 900, "y": 500})
+    assert core.suppress_mouse() and not core.suppress_keyboard()
+    a = core.local_key(KEY_A, 1)
+    assert a.send == [] and a.inject == [], "typed by the desktop itself"
+
+
+def test_a_keyboard_at_a_mouses_old_place_is_a_keyboard(cap):
+    """udev gives a new device the path an old one had: what the old one
+    was must not stay with the path."""
+    plug("/dev/input/event3", MSE, 3)
+    cap._open_devices()
+    cap._drop(cap._devs[0])                       # the mouse unplugged
+    unplug("/dev/input/event3")
+    plug("/dev/input/event3", KBD, 4)             # a keyboard, at its path
+    cap._open_devices()
+    cap.set_suppress(True, False)
+    assert not cap._devs[0].grabbed, "taken as the mouse it replaced"
+
+
+def test_stopping_gives_every_device_back(cap, monkeypatch):
+    """Whatever stops the reading, nothing stays taken: a keyboard or mouse
+    left grabbed by a program that is no longer reading it is dead to the
+    person at it (P2)."""
+    import threading
+    import time
+    cap._sel.select = lambda timeout: time.sleep(0.01) or []
+    by = two_devices(cap)
+    cap.set_suppress(True, True)
+    assert all(d.grabbed for d in by.values())
+    t = threading.Thread(target=cap._run, daemon=True)
+    t.start()
+    cap.stop()
+    t.join(2)
+    assert not t.is_alive()
+    assert not any(d.grabbed for d in by.values()), "left taken"
+
+
+
+# ---------------------------------------------------- the number pad (2026-12-23)
+KP7, KP5, KPPLUS, KEY_HOME = 71, 76, 78, 102
+
+
+@pytest.mark.parametrize("numlock, meant", [(True, KP7), (False, KEY_HOME),
+                                            (None, KP7)])
+def test_a_number_pad_key_is_sent_as_this_keyboards_num_lock_means_it(
+        cap, monkeypatch, numlock, meant):
+    """The keyboard it is typed on decides (the maintainer's choice): the
+    other computer's own Num Lock does not. Not known: a number pad is used
+    for numbers."""
+    from link import keymap
+    monkeypatch.setattr(keymap, "numlock_now", lambda: numlock)
+    by = two_devices(cap)
+    press(cap, by["Wireless Keyboard"], KP7, 1)
+    press(cap, by["Wireless Keyboard"], KP7, 0)
+    press(cap, by["Wireless Keyboard"], KPPLUS, 1)
+    assert cap.sink.keys == [(meant, 1), (meant, 0), (KPPLUS, 1)]
+
+
+def test_a_number_pad_5_with_num_lock_off_is_nothing_to_send(cap, monkeypatch):
+    from link import keymap
+    monkeypatch.setattr(keymap, "numlock_now", lambda: False)
+    by = two_devices(cap)
+    press(cap, by["Wireless Keyboard"], KP5, 1)
+    press(cap, by["Wireless Keyboard"], KP5, 0)
+    assert cap.sink.keys == []
+
+
+def test_a_number_pad_key_is_let_go_as_it_was_meant(cap, monkeypatch):
+    """Num Lock changing while a number-pad key is held must not change what
+    its release says, or the key that went down stays down over there."""
+    from link import keymap
+    state = {"on": False}
+    monkeypatch.setattr(keymap, "numlock_now", lambda: state["on"])
+    by = two_devices(cap)
+    press(cap, by["Wireless Keyboard"], KP7, 1)
+    state["on"] = True
+    press(cap, by["Wireless Keyboard"], KP7, 2)
+    press(cap, by["Wireless Keyboard"], KP7, 0)
+    assert cap.sink.keys == [(KEY_HOME, 1), (KEY_HOME, 2), (KEY_HOME, 0)]
+
+
+
+# ---------------------------------------- a mouse's side buttons (2026-12-23)
+@pytest.mark.parametrize("code, name", [(275, "back"), (276, "forward"),
+                                        (277, "forward"), (278, "back")])
+def test_a_mouses_side_buttons_are_read(cap, code, name):
+    """BTN_SIDE and BTN_EXTRA on most mice, BTN_BACK and BTN_FORWARD on some:
+    back and forward either way. They used to be read and dropped."""
+    import types
+    got = []
+    cap.sink = types.SimpleNamespace(on_button=lambda n, d: got.append((n, d)))
+    for value in (1, 2, 0):                    # pressed, a repeat, let go
+        cap._handle(types.SimpleNamespace(type=1, code=code, value=value),
+                    FakeEvdev.ecodes, None)
+    assert got == [(name, True), (name, False)]
