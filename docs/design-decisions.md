@@ -428,6 +428,30 @@ types there - and the kernel's own record of held keys settles a release
 that never came. The send queue, full in a stall, now sheds only pointer
 positions, never a key's or a button's release.
 
+**A keyboard is taken with the keys, a mouse with the mouse.** Driven from
+another computer with the pointer here, only the mouse is swallowed: its
+moves ask for control back, and the keyboard types here as it is. Linux
+takes a whole device, and every device used to be taken whenever either was
+swallowed - so the keyboard went with the mouse, its keys reached NodeCore,
+which plays nothing for the computer the pointer is on, and they were lost
+(reported 2026-12-23: the AIO's keyboard dead under the laptop's mouse; so
+since 0.9). A device that points and cannot type is taken with the mouse;
+everything else - a keyboard, its media keys, a keyboard with a touchpad -
+with the keys.
+
+**A number-pad key goes as its own keyboard means it.** What the number pad
+types depends on Num Lock, and each computer has its own. The maintainer's
+choice (2026-12-23): the keyboard a key is typed on decides. So the sender
+resolves it - Windows has already (a digit is `VK_NUMPAD7`, Home is
+`VK_HOME`); Linux asks its keyboards' Num Lock light and sends Home for a
+number-pad 7 with it off - and on the wire a number-pad digit always means
+the digit. Windows types `VK_NUMPAD7` as 7 whatever its own Num Lock is
+(measured). Linux would read it as Home with its own off, so it then types
+the same digit from the main rows. Each is decided at the press, so the key
+that goes down is the key that comes up. And Num Lock itself became local,
+like power and sleep: the number pad in your hand follows the light on that
+keyboard. Before, its keys were in no table at all, and were dropped.
+
 **In one sentence:** low-level hooks and SendInput on Windows; evdev with a
 grab and uinput on Linux, because that is the one mechanism that works the
 same on Wayland, X11 and the login screen, at the price of the `input` group.

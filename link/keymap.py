@@ -4,12 +4,23 @@ The wire protocol speaks evdev codes (see protocol.py). Windows capture turns
 its VK codes into evdev codes before sending; Windows injection turns received
 evdev codes back into VKs. The Linux side already speaks evdev.
 
-Covers the standard PC keyboard, and the media keys: volume, mute, play and
-pause, next, previous, stop. Unmapped keys are dropped rather than mis-fired;
-extend the table as needed. Brightness has an evdev code but no Windows key:
-WindowsInjector sets the screen's brightness itself (inject.py).
+Covers a full PC keyboard - number pad, Print Screen, Pause, the Menu key,
+F13-F24 - and the media keys: volume, mute, play and pause, next, previous,
+stop. Unmapped keys are dropped rather than mis-fired; extend the table as
+needed. Brightness has an evdev code but no Windows key: WindowsInjector
+sets the screen's brightness itself (inject.py).
+
+The number pad goes as the keyboard it was typed on means it (the
+maintainer's choice, 2026-12-23): with that keyboard's Num Lock on, a digit;
+off, the key it stands for - Home, the arrows (NUMPAD_OFF). So on the wire a
+number-pad digit always means the digit, and Num Lock itself stays with its
+keyboard (LOCAL). Reported: the laptop's number pad typed nothing on the
+AIO - its keys were in no table here, and were dropped both ways.
 """
 from __future__ import annotations
+
+import glob
+import os
 
 # --- evdev KEY_ codes we care about (from linux/input-event-codes.h) ---
 E = {
@@ -33,7 +44,18 @@ E = {
     "MUTE": 113, "VOLUMEDOWN": 114, "VOLUMEUP": 115, "NEXTSONG": 163,
     "PLAYPAUSE": 164, "PREVIOUSSONG": 165, "STOPCD": 166,
     "BRIGHTNESSDOWN": 224, "BRIGHTNESSUP": 225,
+    # the number pad (KPASTERISK is above, among the main keys' numbers)
+    "KP7": 71, "KP8": 72, "KP9": 73, "KPMINUS": 74, "KP4": 75, "KP5": 76,
+    "KP6": 77, "KPPLUS": 78, "KP1": 79, "KP2": 80, "KP3": 81, "KP0": 82,
+    "KPDOT": 83, "KPENTER": 96, "KPSLASH": 98,
+    # the rest of a full keyboard
+    "102ND": 86,          # the extra key of European keyboards, by the left Shift
+    "SYSRQ": 99,          # Print Screen
+    "PAUSE": 119,
+    "COMPOSE": 127,       # the Menu key
 }
+for _i in range(13, 25):
+    E[f"F{_i}"] = 170 + _i                  # F13 is 183, F24 is 194
 
 # --- Windows virtual-key -> evdev name ---
 _VK_NAME = {
@@ -55,7 +77,16 @@ _VK_NAME = {
     # media keys
     0xAD: "MUTE", 0xAE: "VOLUMEDOWN", 0xAF: "VOLUMEUP", 0xB0: "NEXTSONG",
     0xB1: "PREVIOUSSONG", 0xB2: "STOPCD", 0xB3: "PLAYPAUSE",
+    # the number pad as Windows reports it with Num Lock on - with it off,
+    # Windows reports what the key then is (Home, the arrows) by itself.
+    # Its Enter is the main Enter's virtual key, extended: vk_to_evdev.
+    0x6A: "KPASTERISK", 0x6B: "KPPLUS", 0x6D: "KPMINUS", 0x6E: "KPDOT",
+    0x6F: "KPSLASH",
+    # the rest of a full keyboard
+    0x2C: "SYSRQ", 0x13: "PAUSE", 0x5D: "COMPOSE", 0xE2: "102ND",
 }
+for _d in range(10):
+    _VK_NAME[0x60 + _d] = f"KP{_d}"         # VK_NUMPAD0-9
 # Media keys are "extended" keys: injected without the flag, some programs
 # take them for something else.
 MEDIA_VKS = frozenset({0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3})
@@ -63,6 +94,78 @@ BRIGHTNESS = {E["BRIGHTNESSDOWN"]: -10, E["BRIGHTNESSUP"]: +10}   # percent a pr
 # Power, sleep and wake are about the computer the keyboard is on: they never
 # go to another one (NodeCore.local_key), so they need no Windows key.
 SYSTEM = frozenset({116, 142, 143})     # KEY_POWER, KEY_SLEEP, KEY_WAKEUP
+# ...and so is Num Lock, now that a number-pad key is sent as its keyboard's
+# Num Lock means it: pressed with the pointer elsewhere, it used to change
+# the other computer's Num Lock, and the number pad in the person's hand did
+# not change at all.
+LOCAL = SYSTEM | {E["NUMLOCK"]}
+
+# What a number-pad key is with Num Lock off: the key it stands for (5 is
+# nothing to send). The sender decides it, from its own Num Lock.
+NUMPAD_OFF = {
+    E["KP7"]: E["HOME"], E["KP8"]: E["UP"], E["KP9"]: E["PAGEUP"],
+    E["KP4"]: E["LEFT"], E["KP5"]: None, E["KP6"]: E["RIGHT"],
+    E["KP1"]: E["END"], E["KP2"]: E["DOWN"], E["KP3"]: E["PAGEDOWN"],
+    E["KP0"]: E["INSERT"], E["KPDOT"]: E["DELETE"],
+}
+# And a number-pad digit from the main rows, for a computer whose own Num
+# Lock is off (NumpadDigits): there the number pad's would move the cursor.
+NUMPAD_DIGITS = {E[f"KP{_d}"]: E[str(_d)] for _d in range(10)}
+NUMPAD_DIGITS[E["KPDOT"]] = E["DOT"]
+
+# Keys whose virtual key Windows shares with another, told apart by the
+# extended flag alone: the number pad's Enter is VK_RETURN, extended.
+EXTENDED_CODES = frozenset({E["KPENTER"]})
+
+# Where Linux shows the keyboards' lights: input<N>::numlock and its kin.
+LEDS = "/sys/class/leds"
+
+
+def numlock_now():
+    """Is Num Lock on here - True, False, or None for cannot tell? Read from
+    the keyboards' lights, which the desktop keeps alike on every keyboard;
+    Windows has none of these files, and a computer with no keyboard
+    attached has nothing to read. Cheap, and asked only at a number-pad
+    key's press."""
+    seen = None
+    for path in _numlock_lights():
+        try:
+            with open(path, encoding="ascii") as f:
+                lit = int(f.read().strip() or 0) > 0
+        except (OSError, ValueError):
+            continue
+        if lit:
+            return True
+        seen = False
+    return seen
+
+
+def _numlock_lights() -> list:
+    return glob.glob(os.path.join(LEDS, "*::numlock", "brightness"))
+
+
+class NumpadDigits:
+    """Plays a number-pad digit as a digit where Num Lock may be off: on, the
+    number pad's own key; off or not known, the same digit from the main
+    rows - the number pad's would be Home, or an arrow. Decided at the
+    press, so its repeats and its release are the key that went down, even
+    if Num Lock changes while it is held. Every other key passes as it is."""
+
+    def __init__(self, numlock=None):
+        self._numlock = numlock or (lambda: numlock_now())
+        self._held = {}
+
+    def __call__(self, code: int, value: int) -> int:
+        if code not in NUMPAD_DIGITS:
+            return code
+        if value == 1:
+            played = code if self._numlock() is True else NUMPAD_DIGITS[code]
+            self._held[code] = played
+            return played
+        played = self._held.get(code, code)
+        if value == 0:
+            self._held.pop(code, None)
+        return played
 
 # --- what Windows keeps for itself ---
 # A few combinations Windows takes before any program sees them, and will not
@@ -82,17 +185,22 @@ for _c in range(0x41, 0x5B):
     _VK_NAME[_c] = chr(_c)
 for _d in range(0x30, 0x3A):
     _VK_NAME[_d] = chr(_d)
-# function keys F1-F12 (VK 0x70-0x7B)
-for _i in range(12):
+# function keys F1-F24 (VK 0x70-0x87)
+for _i in range(24):
     _VK_NAME[0x70 + _i] = f"F{_i + 1}"
 
 VK_TO_EVDEV = {vk: E[name] for vk, name in _VK_NAME.items() if name in E}
 EVDEV_TO_VK = {}
 for _vk, _code in VK_TO_EVDEV.items():
     EVDEV_TO_VK.setdefault(_code, _vk)   # first VK wins (L variants precede generic)
+EVDEV_TO_VK[E["KPENTER"]] = 0x0D         # VK_RETURN, played extended (EXTENDED_CODES)
 
 
-def vk_to_evdev(vk: int):
+def vk_to_evdev(vk: int, extended: bool = False):
+    """The evdev code for a Windows key. `extended` is the hook's flag, which
+    alone tells the number pad's Enter from the main one."""
+    if vk == 0x0D and extended:
+        return E["KPENTER"]
     return VK_TO_EVDEV.get(vk)
 
 
@@ -126,7 +234,7 @@ WINDOWS_EXTENDED = frozenset(
 # Letters and digits are worked out rather than listed; this is the rest.
 _TK_NAME = {
     "Escape": "ESC", "BackSpace": "BACKSPACE", "Tab": "TAB", "Return": "ENTER",
-    "KP_Enter": "ENTER", "space": "SPACE", "minus": "MINUS", "equal": "EQUAL",
+    "KP_Enter": "KPENTER", "space": "SPACE", "minus": "MINUS", "equal": "EQUAL",
     "bracketleft": "LEFTBRACE", "bracketright": "RIGHTBRACE",
     "semicolon": "SEMICOLON", "apostrophe": "APOSTROPHE", "grave": "GRAVE",
     "backslash": "BACKSLASH", "comma": "COMMA", "period": "DOT",
@@ -146,9 +254,19 @@ _TK_NAME = {
     "braceleft": "LEFTBRACE", "braceright": "RIGHTBRACE", "colon": "SEMICOLON",
     "quotedbl": "APOSTROPHE", "asciitilde": "GRAVE", "bar": "BACKSLASH",
     "less": "COMMA", "greater": "DOT", "question": "SLASH",
+    # The number pad, as Num Lock where the frame is has made it: KP_7 with it
+    # on, KP_Home with it off - each sent as what it is (see the top).
+    "KP_Decimal": "KPDOT", "KP_Add": "KPPLUS", "KP_Subtract": "KPMINUS",
+    "KP_Multiply": "KPASTERISK", "KP_Divide": "KPSLASH",
+    "KP_Home": "HOME", "KP_Up": "UP", "KP_Prior": "PAGEUP", "KP_Left": "LEFT",
+    "KP_Right": "RIGHT", "KP_End": "END", "KP_Down": "DOWN", "KP_Next": "PAGEDOWN",
+    "KP_Insert": "INSERT", "KP_Delete": "DELETE",
+    "Print": "SYSRQ", "Pause": "PAUSE", "Menu": "COMPOSE", "App": "COMPOSE",
 }
-for _i in range(1, 13):
+for _i in range(1, 25):
     _TK_NAME[f"F{_i}"] = f"F{_i}"
+for _d in range(10):
+    _TK_NAME[f"KP_{_d}"] = f"KP{_d}"
 
 TK_TO_EVDEV = {}
 for _sym, _name in _TK_NAME.items():

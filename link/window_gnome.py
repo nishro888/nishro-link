@@ -40,6 +40,8 @@ import os
 import re
 import threading
 
+from . import keymap
+
 PICK = "pick"                # the window is chosen in GNOME's dialog, not here
 CHOOSE_S = 180.0             # how long the person has to choose
 FIRST_PICTURE_S = 10.0       # and the first picture to come, after that
@@ -438,6 +440,7 @@ class Window:
             if 0.2 <= scale <= 5.0:
                 self._scale = scale
         self.hidden = False
+        self._numpad = keymap.NumpadDigits()
         self._held = set()            # buttons and keys the far side holds
         self._held_lock = threading.Lock()
 
@@ -517,9 +520,12 @@ class Window:
 
     def key(self, code, down) -> None:
         """A key, as the evdev code Nishro Link speaks everywhere - and the
-        code GNOME takes. It goes to the window that has the focus here."""
-        self._hold(("key", int(code)), down)
-        self.portal.key(int(code), bool(down))
+        code GNOME takes. It goes to the window that has the focus here. A
+        number-pad digit stays a digit whatever Num Lock is here
+        (keymap.NumpadDigits): the frame's own computer has decided."""
+        code = self._numpad(int(code), 1 if down else 0)
+        self._hold(("key", code), down)
+        self.portal.key(code, bool(down))
 
     def _hold(self, what, down) -> None:
         with self._held_lock:
