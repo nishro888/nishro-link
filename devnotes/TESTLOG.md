@@ -24,9 +24,38 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 - **Where:** Windows only (elsewhere the function returns at once). Not in
   1.0.1 or on `main`; in the Bangla pull request (#7), so it would have
   shipped in 1.2.0. A moved window's own process runs the same gate.
-- **The same pattern, found by a scan of the source, not measured:**
-  `userdirs._windows_known_folder` and `jpeg.py`'s encoder `__init__`.
-- **Not fixed yet** - waiting for the maintainer's OK.
+- **The same pattern, found by a scan of the source, then measured:**
+  `userdirs._windows_known_folder` leaked too (600 calls: +4,508 KB, 600
+  types), but only when files are copied, pasted or dropped. `jpeg.py`'s
+  encoder does **not**: its type is only in an array, which is freed (600
+  times: none kept), and the program makes that object once. Left alone.
+- **Fixed** (`fix/avro-check-leak`): both types made once, at the top of
+  their modules. The real code again: 1,500 looks 0 KB, 0 types; the folder
+  +68 KB in the first 1,000 calls, then 0 KB through 6,000. Tests
+  (`test_ctypes_types.py`): both calls again and again, counting the types
+  left alive, and a scan of the source on every system; all three failed
+  before the fix, and the scan itself is tested. Full suite: 2487 passed,
+  5 skipped (`test_inject_win` left out: the laptop was in use).
+- **On the laptop** 22:02 (dev install of `eee3ce8`, the installed program's
+  checksum that of the build): the service 1,035 MB before, 23.6 MB just
+  after; the AIO reconnected by itself 9 s after the service started. A
+  fresh start proves nothing, so its memory was then recorded.
+- **Watched for 3 hours** (22:03 to 01:03, 37 readings, awake throughout,
+  the same process): about 3,600 looks, which the old code would have
+  turned into 24-31 MB. The service went 24,128 -> 26,076 KB: +1,368 in the
+  first 5 minutes (starting up), +580 in the rest, +32 in the last 1.6
+  hours. Handles 328-333 (2 more from 23:28, then level), threads 23-26. **The leak is
+  gone, and the service shows no second one** - in light use: the pointer
+  crossing now and then, and text and images copied. Not covered: moved
+  windows, drags, files sent, days of running.
+- **The other three processes together** 65,828 -> 67,752 KB, in two steps
+  with level readings between: +944 at 23:13 (nothing in the log then;
+  cause not known), and +1,400 left after two images of 2 MB were copied
+  (00:38, 00:39). The images' conversion does not leak: `_dib_to_png`
+  alone, on a made-up picture that makes a 2.1 MB PNG, 120 times: +88 KB,
+  none of it after the 40th. Reading the clipboard and handing the image to
+  the service were not in that test. Look at these processes again after
+  some days.
 
 ## 2026-11-21 - a key stuck down, and a copy that did not go
 

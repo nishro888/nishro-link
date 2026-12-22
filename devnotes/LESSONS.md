@@ -268,6 +268,21 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Windows at run time
 
+- **Never make a ctypes type inside a function that runs again and again.**
+  `ctypes.POINTER()` keeps every type it is given for ever (measured on
+  Python 3.11; `WINFUNCTYPE()` is treated the same), so one made per call
+  is never freed, full collection or not. The look for Avro, every 3 s,
+  left about 7 KB each time: 1 GB in five days (reported 2026-11-29). Make
+  the type at the top of the module; `test_ctypes_types.py` scans for this.
+  The pattern alone proves nothing - `jpeg.py` looked the same and did not
+  leak. Measure it: private bytes after many calls and a `gc.collect()`,
+  then many more, to tell a leak from a first-use cost.
+- **Shut down is not a restart.** With Fast Startup on, Windows saves
+  session 0 - every service - and brings it back at the next power-on. A
+  service's "fresh start" may be days old: read its start time, and the
+  boot type (event 27, Kernel-Boot: 0x1 is Fast Startup).
+  `QueryUnbiasedInterruptTime` gives the time awake, to compare a leak's
+  rate with.
 - **"Look again" must survive every hop.** The clipboard read has three
   answers - something, nothing, and "busy, look again" (None) - and the
   poll handles all three. Between the service and its desk agent the busy
