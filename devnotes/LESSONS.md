@@ -5,6 +5,18 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Building and releasing
 
+- **`build-windows.ps1` cannot install PyInstaller itself under Windows
+  PowerShell 5.1.** Its check `python -c "import PyInstaller" 2>$null`
+  runs with `$ErrorActionPreference = "Stop"`; when the module is missing,
+  5.1 turns the traceback on stderr into a terminating error before the
+  script reaches its `pip install` (2026-11-18, a freshly reset laptop). It
+  only ever worked with PyInstaller already there, and on CI's `pwsh`.
+  **Works:** `python -m pip install pyinstaller==6.19.0 "cryptography>=3.4"`
+  first. The script's own fix: a check that writes nothing to stderr
+  (`importlib.util.find_spec`).
+- **The local dev install has a tool:** `tools/dev-install-windows.ps1`
+  (elevated), then `NishroLink.exe --tray` as the person. A copy of it
+  written in a session's scratch folder is lost with the folder.
 - **A setup compiled on the developer's laptop is blocked by Windows Defender**
   ("Trojan:Win32/Bearfoos.A!ml", a machine-learning false positive). Not the
   code: a dummy payload with the same name was blocked, the real program under
@@ -26,6 +38,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   there was killed when `--install-service` stopped every other NishroLink.exe.
   **Works:** start it at the end of `CurStepChanged(ssPostInstall)` with
   `ExecAsOriginalUser`.
+- **A development install leaves the person without the tray.** Installing
+  the program folder by script stops every NishroLink.exe, the tray
+  included, and the script runs elevated, so it must not start the tray
+  itself (it would run as the administrator). After one install the laptop
+  had no tray for an hour (2026-10-31). **Works:** after the install, start
+  it from an ordinary shell: `NishroLink.exe --tray`.
 - **A `.deb` upgrade killed the running trays** (postinst's pkill) and nothing
   restarted them. **Works:** postinst notes each tray's owner and session
   variables from `/proc/<pid>/environ`, restarts it with `runuser` + `setsid`
@@ -95,6 +113,30 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **Walk every way a thing can end without finishing.** The drag's tests
+  followed drags that went over and were let go of there; the one reported
+  stuck went over, came home, went over again. Its picture waited for the
+  drop pad's word that the drag was over - and a pad taken down first never
+  gave it, so the picture outlived the button. List the ways out (let go
+  here or there, come back, Esc, a handover, a lost link, a helper that
+  never answers, a word that comes late) and give each its test; end a
+  state with what really ends it (the button), never with another process's
+  report of it.
+- **A list made at one moment and read at another goes stale in between.**
+  A copy listed its files at Ctrl+C and read them at the paste, and the
+  tests always pasted files nobody touched in between. A 1 GB folder failed
+  whole because one file in it was deleted before the paste; the other
+  computer was told only "the connection dropped". When the work is listed
+  in one place and done in another, test the world changing in the gap:
+  gone, held open, shorter, longer, unreadable half-way.
+- **A side that only sends never hears the other give up.** The sender of a
+  copy read nothing until its last piece, so a receiver whose disk filled
+  on piece ten made it read the other 3,000 for nothing, and the reason
+  arrived last, if at all. Look for the other side's word between pieces;
+  and the side that gives up reads on until the sender hangs up before it
+  closes - closing on unread data sends a TCP reset, which may throw away
+  the reason. (Loopback never showed the loss; it is the textbook lingering
+  close.)
 - **A test that needs the focus fails while the maintainer works in
   another program.** A menu closes itself once the program has lost the
   focus; run in the morning, with the laptop in use, one menu test failed
@@ -187,15 +229,72 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   its button off while Windows' prompt is open; a fake prompt that returned
   instantly had turned it back on before the test looked. Make the fake wait
   (an Event) like the real thing.
+- **Keys Nishro Link plays for the other computer are injected too.** The
+  keyboard tests took every injected key as their own: with the maintainer
+  typing on the AIO, the pointer on the laptop, seven failed on keys they
+  never sent, and their hook swallowed his typing while they ran
+  (2026-11-01). **Works:** the test's injector puts a mark of its own in
+  Windows' extra information (`WindowsInjector.MARK`, nought for the
+  program); the tests count and swallow only that.
+- **A test must never start a real drag on the desktop.** `DoDragDrop`
+  waits for the mouse buttons to change and holds the mouse while it
+  waits: a test of the drop pad that started one hung, with the person's
+  pointer caught, until it was killed (2026-10-31). **Works:** call the drop
+  target's methods (`DragEnter`, `Drop`) straight through its COM table,
+  with a data object the test made.
+- **On Windows, Tk taking the CLIPBOARD selection empties the real
+  clipboard** (`selection own -selection CLIPBOARD` claims it from Windows).
+  A quick run of the Linux paste helper's loop on the laptop risked that,
+  without first saving the person's clipboard (2026-11-01; the person's
+  text was there afterwards, but nothing had made sure of it). **Works:**
+  run `paste_tk.run` only on Linux, or with the clipboard saved and put
+  back as any borrowing test does.
+- **A test that borrows the clipboard on a computer running Nishro Link
+  changes the other computer's clipboard too:** the service sends every
+  change, so the test's text went to the AIO, and the restore sent the old
+  text after it (the log: two "clipboard: sending text" lines in the same
+  second, 2026-10-31). The person's clipboard over there is replaced.
+  Expect it, or use a fake clipboard.
+- **A root test run with Python from a folder the person owns leaves
+  root-owned `__pycache__` there**, so removing the folder afterwards
+  failed and needed pkexec a second time (2026-11-01). **Works:**
+  `python3 -B` for anything run as root from a scratch folder.
 
 ## Windows at run time
 
+- **An install resets Nishro Link's firewall rules by name** - and takes
+  Windows' own with them. `--install-service` removes every inbound rule
+  named "Nishro Link" (and the two older names) and adds one for Private
+  and Domain networks only. Windows' "Allow access" dialog names its rule
+  after the program too, so a rule the person made for a Public network
+  went with the rest: after a reset left the home Wi-Fi Public, the other
+  computer connected to 1.0.1 and not to the build installed over it
+  (2026-11-18). By design - no rule for public networks - and the window
+  says so (the Public-network notice and its button). **Works:** make the
+  home network Private.
+- **OLE's clipboard puts its own error in place of yours.** The paste
+  helper answered a file that will not come with "file not found"
+  (0x80070002), meaning Explorer to say so; a paste through
+  `OleGetClipboard` - as Explorer's is - received "invalid FORMATETC"
+  (0x80040064) for that and for every other failure. Do not shape a
+  failure for Explorer through the clipboard; make it fail at once.
 - **Windows ignores Win+L played by a program** (SendInput), on purpose:
   no program may lock the screen by typing - Ctrl+Alt+Del likewise. Win+L
   from the AIO's keyboard did nothing on the laptop (2026-10-31). **Works:**
   one table of what Windows reserves (`keymap.WINDOWS_RESERVED`), each done
   the way Windows offers - `LockWorkStation` - with a masking key played
   first, or letting go of Win alone opens Start.
+- **What Windows calls back into must outlive Windows' hold on it.** A
+  window class keeps its procedure: the drop pad's class was registered
+  with the first pad's, and once that pad was freed the next pad's window,
+  pumped by a later test's Tk, jumped into freed memory - an access
+  violation in `test_ui_arrange`, far from the cause (2026-10-31). A data
+  object on the clipboard likewise is still called by a paste after
+  something else is copied. **Works:** one window procedure a process, in a
+  module global; a `close()` that revokes the drop target and destroys the
+  window; COM objects kept in a table until their count of holders falls to
+  nought, and freed a tick later, never inside Windows' own call. When a
+  test crashes, look first at what earlier tests left alive.
 - **A file list copied in Explorer is hidden from SYSTEM,** even in the
   person's own session: `IsClipboardFormatAvailable(CF_HDROP)` is false
   there while text and images read fine, and SYSTEM may still *write* a
@@ -286,6 +385,16 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## The tools used to do the work
 
+- **`-q` is already in pyproject's `addopts`: `pytest -q` is `-qq`, which
+  prints no result line.** A full run piped through `tail` then showed dots,
+  a warning and no "passed" - and the exit code was `tail`'s. Twenty-three
+  minutes that proved nothing; half of it was run again. Run the suite
+  without `-q`, to a file, and write `$?` after it.
+- **Python's text mode turns CRLF into LF.** Files spliced by a script with
+  `open().read()` and `write()` came back with LF line ends in this CRLF
+  checkout (git: "LF will be replaced by CRLF"). Harmless to git, which
+  normalises, but every later diff tool sees the whole file changed. Read
+  and write bytes, or put the line ends back after.
 - **A test that borrows the person's clipboard must give it back whatever
   happens.** One saved it through PowerShell's text output, which failed on a
   character the console codepage could not decode; the restore then crashed,
@@ -296,7 +405,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   Windows path like `"...\NishroLink"` is a syntax error (`\N`). Write scripts to
   a file; use raw strings for paths. (It happened again with a patch whose
   strings held `\n`: make such edits with the editor's own tools, not a
-  heredoc or `sed`.)
+  heredoc or `sed`. A third time, 2026-11-02: a `"\\n"` in a heredoc patch
+  reached the file as a real line break - the shell tool itself halves
+  doubled backslashes. Caught by ruff; `chr(92)` builds one safely. A
+  fourth, the same day, in a test script made by a Python heredoc: caught
+  by `py_compile`. **Rule:** any file with a backslash in it is written
+  with the Write or Edit tool - never through the shell.)
 - **A PowerShell wildcard that matches nothing is no error**: `Get-Item
   dist\NoSuch-*.exe` returns nothing, so a signature check looping over it
   passed with nothing checked. **Works:** count what was found, and fail on
@@ -318,6 +432,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   must not fail.
 - **`git rm` refuses files that `cherry-pick -n` just staged** ("changes
   staged in the index"); `git rm -f` removes them.
+- **`git -C <dir> archive -o <file>` writes `<file>` inside `<dir>`**, not in
+  the current folder. A test package for the AIO was sent from the current
+  folder, where an older package of the same name sat, and held the old code
+  (2026-10-31). **Works:** an absolute path for `-o`, and a look inside the
+  package (`tar tzf`, a grep for the change) before sending it.
 - **A program that injects input ignores injected input.** Avro Keyboard
   swallows every key and puts Bangla characters of its own in its place, so
   it has to ignore anything marked injected or it would read its own output

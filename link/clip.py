@@ -330,6 +330,12 @@ class ClipboardSync:
         # Unset, files are neither offered nor fetched.
         self.offer_files = None
         self.fetch_files = None
+        # Files copied over there go on this clipboard as a promise, fetched
+        # at a paste (paste.py): offer_paste(announcement) -> True if done -
+        # else they are fetched as before. ours() -> True while that promise
+        # is what the clipboard holds: then it is not read here.
+        self.offer_paste = None
+        self.ours = None
         # Files copied over there wait for the pointer: fetched when it comes
         # here (pointer_here), so a copy pasted on the computer it was made
         # on - most of them - is not carried across as well.
@@ -356,6 +362,12 @@ class ClipboardSync:
         left - the moment a copy can next be pasted elsewhere - and a counter
         that is missing or wrong must not keep a copy back.
         """
+        if self.ours is not None and self.ours():
+            # Our own promise of files from over there. Reading it would be
+            # reading ourselves - and on Linux would start fetching them. The
+            # change counter is left alone: what is copied after it, once it
+            # has gone, is still new.
+            return []
         native = self._seq_fn()
         if native is not None:
             if native == self._native and not force:
@@ -415,7 +427,15 @@ class ClipboardSync:
         still waiting are fetched now, in the background. Cheap when nothing
         waits - it is called on every tick the pointer is here."""
         msg, self._files_waiting = self._files_waiting, None
-        if msg is None or self.fetch_files is None:
+        if msg is None:
+            return
+        if self.offer_paste is not None:
+            try:
+                if self.offer_paste(msg):
+                    return            # on the clipboard as a promise: a paste fetches them
+            except Exception as e:
+                self.log(f"clipboard: the files could not be offered for pasting: {e!r}")
+        if self.fetch_files is None:
             return
         who = msg.get("origin") or msg.get("from") or "another device"
         self._fetched_at = self._copies

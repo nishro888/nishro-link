@@ -4,6 +4,220 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-11-18 - the laptop reset, and the development build back on it
+
+- **The laptop was reset** (Windows reinstalled, the files kept). The
+  maintainer installed the published 1.0.1 from GitHub and paired it with
+  the AIO, still on the 11-03 development build: they connected, and the
+  log shows the pointer crossing and clipboard text going over - 1.0.1
+  with 1.2.0, so far as it went.
+- **Rebuilt** `feat/files-paste-on-demand` at `c205d52` (the code of
+  `581e606`, as on both machines since 11-03) with Python 3.11.9,
+  PyInstaller 6.19.0 and cryptography 50.0.2 - the build script could not
+  install PyInstaller itself (LESSONS). Smoke test passed; dev-installed
+  over 1.0.1; reports 1.2.0.
+- **The AIO did not reconnect** until the home Wi-Fi, Public after the
+  reset, was made Private: the install had replaced the rule Windows made
+  for 1.0.1 on public networks (LESSONS). Then it connected at once.
+- The checks of 11-03 - eight drags, three pastes - have still not run.
+
+## 2026-11-03 (later) - a paste gets the files as they are then
+
+- **Found in the laptop's log** (11-02, 20:15): a folder of about 1 GB
+  copied on the laptop at 20:12 failed whole when the AIO fetched it three
+  minutes later - one file in it had been deleted in between. The AIO was
+  told only that the connection dropped. By reading, the same for any file
+  rewritten (shorter or longer) or held open by another program between
+  Ctrl+C and the paste; a receiver whose disk failed left half-written
+  files and never told the sender, which read the rest of the copy for
+  nothing; a name of about 85 Bangla letters or more could not be saved on
+  Linux (255 bytes); and of two top-level files only case apart (from Linux) the paste
+  was handed the first twice.
+- **The maintainer's choice:** "copy what's there" - as Explorer and Files.
+  **Built** (`feat/files-paste-on-demand`; docs/design-decisions.md, "A
+  paste gets the files as they are then"): the copy listed again at the
+  paste; a file gone, held or shorter by its turn left out ("fskip") and
+  named on both computers, the rest arriving; one that grew sent as long as
+  listed; every stop said to the other side, which stops at once; names cut
+  to what the receiving system holds.
+- **Tests:** `test_files.py` (13: read at the paste, gone, held, failing
+  half-way, shorter, longer, a top-level file left out, pieces refused once
+  left out, case apart, names on both systems, a file the listing may not
+  look at), `test_files_live.py` (4, two real nodes: changed before the
+  paste, gone during it, gone altogether - the reason, not "dropped" - and
+  a receiver that stops: the sender hears why and reads 3,072 pieces no
+  more), `test_paste.py` (the helper told of a skip), `test_paste_win.py`
+  (2, the real helper and OLE: a skipped file fails at once while the rest
+  still come; a copy done without a file does not leave Explorer waiting -
+  both waited until the test's 20 s guard on the old helper, six hours for
+  real). Twenty-two parts taken out in turn: every one fails a test.
+- **Two things that did not work as thought:** the helper's "file not
+  found" for Explorer arrives as "invalid FORMATETC" through OLE's clipboard
+  (LESSONS) - taken out; and closing without reading on did not lose the
+  reason over loopback, so the lingering close has no failing test.
+
+## 2026-11-03 - a drag ends with its button
+
+- **The maintainer's drags AIO -> laptop (11-02, 23:46-23:47): three
+  dropped**, each crossing once. One just before stuck: over to the laptop,
+  home, over again, let go on the laptop - nothing dropped, and the laptop
+  showed the drag until Nishro Link was restarted there. The AIO's log: the
+  pad up and the pointer held on it at every crossing, no drop, no error,
+  the file untouched; and the AIO's pad raised by every click its mouse
+  made on the laptop.
+- **What was wrong** - the design more than one line: the picture over
+  there lived as long as the pad's word, not the button, and a pad taken
+  down when the pointer came home never said the drag was over, so it was
+  pictured again on every crossing, after the release too; a press sent to
+  the other computer counted as a drag here; the second crossing put up a
+  second pad window, which GNOME seems never to have handed the drag to.
+  Found by reading, not yet seen: a release before the pad was up was lost
+  (Linux: the drag stuck until a click) or played onto whatever was under
+  the pointer (Windows, and the other computer's mouse on both - a folder
+  there would have had the file moved into it); a handover took the pad
+  down under the release it played; a late word from the pad could bring a
+  finished drag back.
+- **Built** (`feat/files-paste-on-demand`; docs/design-decisions.md, "A
+  drag ends with its button"). Tests anywhere: the core (3: a crossing held
+  at the edge and said, never on the way home; a handover's releases are
+  forced); two real nodes (`test_paste.py`, 32 drag tests: the picture gone
+  with the button and with the pointer, the reported back-and-forth, let go
+  at home leaves nothing, a click over there raises no pad, releases wait
+  for the pad and land on it, Esc first without one, the gate on Linux and
+  its time limit, handovers land nowhere, Esc on either keyboard, the drop
+  where the button came up, older showings and late drops ignored, the mice
+  opened before anything is taken); the Linux pad with GTK stood in for
+  (`test_dragpad.py`, 13: one window hidden and shown, numbered words);
+  the Windows helper's "up" (`test_paste_win.py`, the real helper process
+  with only the pad's showing stood in for - showing it moves the person's
+  pointer). Twenty parts each taken out in turn: eighteen fail a test alone;
+  the other two are double guards, and fail one together. **Not yet tried
+  on the machines.**
+- The full suite was first run as `pytest -q`, which with the project's own
+  `-q` prints no result line (LESSONS); its second half showed no failure
+  and the first half was run again on its own.
+
+## 2026-11-02 - a paste on the AIO, files written as the person, the drag's picture
+
+- **Drag laptop -> AIO with the AIO's mouse: works** (the maintainer,
+  evening; three drops in the laptop's log at 20:25-20:26). **AIO ->
+  laptop: not yet** - then built (`77f7712`): the drop pad on Linux, the
+  mouse left with the desktop once the pad is up, the pointer held on the
+  pad. Tests anywhere: the capture's keyboards-taken / mice-open split
+  (fakes, 2); two real nodes with the member as on Linux (3: dropped on
+  the hub; let go before the pad was up - mice stay taken; come home -
+  pad down at once, pointer no longer held), each guard but one taken
+  out in turn fails its test (the one left - the release seen before the
+  pad said it was up - is also covered by the pad going down first); the
+  pad's handling of a drag with GTK played by stand-ins (`test_dragpad.py`,
+  7); the helper passing the pad's words on (2). The real window: in CI's
+  containers under xvfb (needs a push). **Not yet tried on the AIO.**
+- **The maintainer's first real drag, 17:40:** a file dragged in Explorer
+  on the laptop to the AIO did nothing there, letting go did nothing, and
+  the laptop still held the drag when the pointer came back; the same the
+  other way. The laptop's log: `baton=aio` throughout - the AIO's mouse
+  was driving, and the drag had been built only for the dragging
+  computer's own mouse. Fixed: a button goes up where it went down
+  (`NodeCore.local_button`); the pad comes up for a button held here for
+  the driver, round where the pointer was left, and moves the pointer onto
+  itself so Windows' drag sees it; it goes 0.8 s after being told to, so
+  the release still lands on it; the picture follows the AIO's own mouse.
+  Tests: the core (5), two real nodes with the AIO's mouse dragging on the
+  laptop (`test_paste.py`; fails at its own step with each of the three
+  parts taken out), where the pad goes (`test_paste_win.py`, read only -
+  showing it moves the pointer). **Dragging from the AIO is not built**:
+  when the pointer leaves, the AIO's mouse is grabbed away from GNOME,
+  which then never sees the button come up - the drag the maintainer saw
+  stuck on the AIO. A drag probe on the AIO
+  decides how.
+- **The maintainer's paste, laptop -> Files on the AIO:** worked. The copy
+  waiting for it was root's - folder and file, in the person's own
+  `~/.cache` - readable by Files but not the person's to remove. Fixed:
+  what arrives on Linux is written as the person (`writing_as_person`, the
+  same per-thread file identity as reading), and the staging and drop
+  folders are given to them every time. Tests: both receives and the
+  staging folder inside it (each fails with the old code); as root in CI's
+  containers, a stand-in person owns what is written and is refused a
+  root-only folder. **Not yet run on the AIO.**
+- **Files reads the clipboard early** (GNOME/nautilus source,
+  `nautilus-files-view.c`): every clipboard change and every folder load
+  reads `x-special/gnome-copied-files` to dim cut files; `text/uri-list`
+  is read only by a paste. So with Files open the copy is fetched when the
+  pointer arrives. Files 42 (Ubuntu 22.04) pastes only the GNOME list;
+  3.36 (20.04) only its own text form.
+- **The drag's picture** (`test_paste.py`, `test_dragpic_win.py`,
+  `test_dragpic_gtk.py`, `test_paste_tk.py`): two real nodes - the hub's
+  drag pictured on the member, told where the pointer is, gone when it
+  comes home and on the drop; the member's on the hub, never told; an
+  older drag's end leaves a newer picture. Windows: the picture drawn (one
+  icon see-through, a count for several, the tip solid) and its window -
+  never a click or the focus, following a made-up pointer far off every
+  screen. Linux's: in CI's containers under xvfb (needs a push). **Not yet
+  seen on either real desktop.**
+- A run of the paste tests failed once at `test_paste_win` and passed when
+  run again: the test borrows the real clipboard, and this laptop's
+  running Nishro Link writes the AIO's clipboard into it.
+- The AIO's drag probe ran clean the third time (two faults were the
+  probe's: Gdk imported unpinned, and a terminal inside a snap whose GTK
+  variables crash GTK 3) and saw no drag at all; nobody remembers whether
+  a file was dragged. Again, with the maintainer ready, with a look at a
+  picture following the pointer.
+
+## 2026-10-24 to 11-01 - files from Windows, Win+L, and files only when pasted
+
+- **Why a copy on the laptop never reached the AIO:** a probe run as SYSTEM
+  in the person's session saw `IsClipboardFormatAvailable(CF_HDROP)` false
+  for a file list Explorer had copied, while text and images read. Fixed by
+  asking a program run as the person, and reading the files as the person
+  (`test_as_person.py`, 5). The maintainer's test: a file copied on the
+  laptop arrived on the AIO.
+- **Win+L from another keyboard** (`test_inject_win.py`, the watcher window
+  sees what Windows receives): Win+L and Right-Win+L lock instead of typing,
+  with the masking key so Start does not open; a held L locks once; L alone
+  or with other modifiers is L; Win with D, E, R, Tab, Left and 1, and
+  eight modifier combinations, arrive exactly as pressed. The lock is a
+  recorder in the tests - this laptop was never locked by one. **Not yet
+  tried by hand.** The full suite of 11-01 found two faults in the tests:
+  four that build the injector without `__init__` lacked its new key state;
+  and seven failed on keys the maintainer typed on the AIO's keyboard,
+  played here by Nishro Link and so injected like the test's own. The
+  tests now mark their own keys; 66 pass with typing going on.
+- **Paste on Windows** (`test_paste_win.py`, 6; the real clipboard and OLE,
+  the helper in a process of its own, this test pasting as Explorer does):
+  the list, then each file's bytes exactly, the service asked once; a
+  failed fetch is a failed paste, not a hang; the drop pad takes a file
+  list as a copy and leaves text alone. The paste (before the 11-01 fix)
+  also through the frozen program.
+- **A paste still running when something else is copied** (added 11-01):
+  the promise leaves the clipboard, the files that land afterwards still
+  reach it, and the service hears "gone" only after the paste lets go.
+  With the old code put back the test fails (`contents of 2: 0x80040064`).
+- **The broker, two real nodes and a stand-in helper** (`test_paste.py`,
+  17): promised, not fetched, until a paste; pastes on the member and on
+  the hub; a second paste from what is staged; staging kept after
+  "released" and gone after "gone"; a new copy leaves the last one's paste
+  alone; a fetch nothing wants is stopped and its folder goes; folders left
+  behind are swept; no helper -> the folder, as before; the watchdog; a
+  wrong token; the pad follows the held button; a helper that could not
+  start with the service (nobody signed in yet) is started by the next
+  drag (tried at most every 30 s); drops each way.
+- **The Linux helper's rules** (`test_paste_tk.py`, 4): GNOME's
+  `copy` + file:// addresses; asked once; staged files kept ten minutes
+  after the last paste. **The Tk clipboard itself not yet run on the AIO.**
+- **The full suite crashed** (access violation in `test_ui_arrange`): the
+  pad tests' window class kept a freed procedure (LESSONS). Fixed.
+- **Reading as the person on Linux, as root** (11-01, on the AIO through
+  pkexec: `userdirs.reading_as_person()` driven by a test script): inside
+  it the reading thread's file identity was the person's (fsuid and fsgid
+  1000, the person's groups; real and effective ids stayed 0). It read the
+  person's 0600 file and was refused a root-only file, a root-group file
+  and `/etc/shadow`. Another thread stayed root throughout and read the
+  root-only file; after the block the reader could read it again.
+- Installed on the laptop 11-01: the build from 7b66dc9 (paste, drag and
+  the fixes). **Not yet tried by hand in Explorer.** Waiting on the AIO's
+  agent: the paste build, and whether GNOME hands a drag from Files to an
+  X11 window.
+
 ## 2026-10-19 - files over the clipboard (step 4.4), on this laptop
 
 - Windows clipboard (`test_clip_win_files.py`, 5, the real clipboard): a

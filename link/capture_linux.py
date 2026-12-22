@@ -14,6 +14,11 @@ injections, claims the baton, and feeds back forever at wire speed.
 Unlike Windows there is no absolute pointer to read - evdev gives relative
 deltas - so on_pointer() is synthesised from a position this module tracks
 itself while unsuppressed.
+
+Mice can be left with the desktop while input otherwise goes elsewhere
+(open_mice): a drag of files from here, let go of on another computer, must
+end here, and the desktop sees the button come up only from the mouse that
+pressed it.
 """
 from __future__ import annotations
 
@@ -81,7 +86,12 @@ class LinuxCapture:
         self._paths = {}          # /dev/input/eventN -> the device open there
         self._skipped = {}        # path -> inode: looked at, not a keyboard or mouse
         self._lock = threading.Lock()   # the device list: the reader vs set_suppress
-        self._grabbed = False
+        self._grabbed = False     # input is going elsewhere: devices are taken
+        # By path: evdev's devices compare equal by what they are, and so
+        # cannot go in a set.
+        self._mice = set()        # the devices that move the pointer
+        self._mice_open = False   # ...left with the desktop all the same (open_mice)
+        self._taken = set()       # the devices grabbed now
         self._held = set()
         self._perm_denied = False
         self._sel = selectors.DefaultSelector()
@@ -122,6 +132,19 @@ class LinuxCapture:
         hazard as on Windows - see WinCapture.note_injected."""
         self._x, self._y = int(x), int(y)
 
+    def open_mice(self, on: bool) -> None:
+        """Leave this computer's mice with the desktop while input otherwise
+        goes elsewhere - or take them again. Files dragged from here and let
+        go of on another computer: taken, the desktop never sees the button
+        come up, and the drag stays stuck here; left with it, the release
+        drops them on the drop pad (Node.pad_ready). They are still read, so
+        the pointer over there still moves. Keyboards stay taken."""
+        with self._lock:
+            if bool(on) == self._mice_open:
+                return
+            self._mice_open = bool(on)
+            self._regrab()
+
     # ---- internals ----
     def _open_devices(self):
         """Open every keyboard and mouse not open already: at start, and every
@@ -160,15 +183,18 @@ class LinuxCapture:
                 self._skipped[path] = ino
                 _close(d)
                 continue
+            try:
+                mouse = (BTN_LEFT in caps.get(ec.EV_KEY, [])
+                         or REL_X in caps.get(ec.EV_REL, []))
+            except Exception:
+                mouse = False
             with self._lock:
                 self._devs.append(d)
                 self._paths[path] = d
                 self._sel.register(d, selectors.EVENT_READ)
-                if self._grabbed:        # arrived while input is going elsewhere
-                    try:
-                        d.grab()
-                    except Exception:
-                        pass
+                if mouse:
+                    self._mice.add(path)
+                self._regrab()           # arrived while input is going elsewhere
 
     def _drop(self, d):
         """A device that went away. Left registered, select() spins at 100% CPU."""
@@ -182,24 +208,34 @@ class LinuxCapture:
             for path, dev in list(self._paths.items()):
                 if dev is d:
                     del self._paths[path]
+                    self._mice.discard(path)
+                    self._taken.discard(path)
         _close(d)
 
     def _set_grab(self, on):
         with self._lock:
-            if on and not self._grabbed:
-                for d in self._devs:
-                    try:
-                        d.grab()
-                    except Exception:
-                        pass
-                self._grabbed = True
-            elif not on and self._grabbed:
-                for d in self._devs:
-                    try:
-                        d.ungrab()
-                    except Exception:
-                        pass
-                self._grabbed = False
+            if bool(on) == self._grabbed:
+                return
+            self._grabbed = bool(on)
+            self._regrab()
+
+    def _regrab(self):
+        """Lock held. Each device taken, or given back, as things now stand:
+        taken while input goes elsewhere - except a mouse left open."""
+        for path, d in list(self._paths.items()):
+            want = self._grabbed and not (self._mice_open and path in self._mice)
+            if want and path not in self._taken:
+                try:
+                    d.grab()
+                    self._taken.add(path)
+                except Exception:
+                    pass
+            elif not want and path in self._taken:
+                try:
+                    d.ungrab()
+                except Exception:
+                    pass
+                self._taken.discard(path)
 
     def _run(self):
         from evdev import ecodes as ec

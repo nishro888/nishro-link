@@ -49,6 +49,7 @@ class FakeCapture:
         self.stopped = False
         self.injected = []
         self.cursor_here = False
+        self.events = []        # suppression changes and mice opened, in order
 
     def start(self, sink):
         self.sink = sink
@@ -57,11 +58,18 @@ class FakeCapture:
         self.stopped = True
 
     def set_suppress(self, mouse, keyboard, cursor_here=False):
+        if (bool(mouse), bool(keyboard)) != tuple(map(bool, self.suppress)):
+            self.events.append(("suppress", bool(mouse), bool(keyboard)))
         self.suppress = (mouse, keyboard)
         self.cursor_here = cursor_here
 
     def note_injected(self, x, y):
         self.injected.append((x, y))
+
+    def open_mice(self, on):
+        """capture_linux's: mice left with the desktop, or taken again."""
+        self.mice_open = getattr(self, "mice_open", []) + [bool(on)]
+        self.events.append(("open", bool(on)))
 
 
 class FakeInjector:

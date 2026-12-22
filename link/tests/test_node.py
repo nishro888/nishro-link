@@ -140,6 +140,96 @@ def test_buttons_and_wheel_forward_only_while_away():
     assert len(sent(n.local_wheel(0, -1), "w")) == 1
 
 
+def test_a_button_pressed_over_there_is_let_go_of_there_after_coming_home():
+    """Pressed on the other computer - a drag of files there - and let go of
+    once the pointer came home: the release still goes there. Without it
+    the button stayed down over there, and the drag with it ("moving back
+    to the pc it seems the laptop still holding the file")."""
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)        # over to the aio
+    n.local_button("left", True)
+    n.local_motion(+50, 0)                          # home, still held
+    assert n.cursor_is_remote() is False
+    ups = sent(n.local_button("left", False), "b")
+    assert ups == [dict(protocol.button("left", False, epoch=n.epoch), to="aio")]
+    assert sent(n.local_button("left", False), "b") == [], "once only"
+
+
+def test_a_button_let_go_of_where_it_was_pressed_goes_there_once():
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)
+    n.local_button("left", True)
+    ups = sent(n.local_button("left", False), "b")
+    assert len(ups) == 1 and ups[0]["to"] == "aio" and ups[0]["d"] == 0
+
+
+def test_a_button_pressed_at_home_sends_no_release_away():
+    n = hub()
+    n.local_button("left", True)                    # pressed here
+    n.local_pointer("laptop", 0, 384, -5, 0)        # then over to the aio
+    ups = sent(n.local_button("left", False), "b")
+    assert len(ups) == 1 and ups[0]["to"] == "aio", "only where the pointer is, as before"
+
+
+def test_a_handover_forgets_where_buttons_went_down():
+    """A handover lets go of everything over there (P3); a later release
+    has nothing left to end there."""
+    n = peer()
+    n.on_message(grant_to("aio", 2, "aio"))
+    n.local_pointer("aio", 1919, 540, +5, 0)        # over to the laptop
+    assert n.cursor_is_remote()
+    n.local_button("left", True)
+    n.on_message(grant_to("laptop", 3, "laptop"))   # the laptop takes control
+    n.on_message(grant_to("aio", 4, "aio"))         # and the aio again, at home
+    assert n.holds() and not n.cursor_is_remote()
+    assert sent(n.local_button("left", False), "b") == []
+
+
+def test_a_button_held_here_for_the_driver_is_known():
+    n = peer()
+    n.on_message(grant_to("laptop", 2, "aio"))      # the laptop drives, cursor here
+    n.on_message(protocol.button("left", True, epoch=2))
+    assert n.pressed_here_for_another("left") is True
+    n.on_message(protocol.button("left", False, epoch=2))
+    assert n.pressed_here_for_another("left") is False
+
+
+def test_a_held_crossing_stops_at_the_edge_and_says_so():
+    """While the shell holds crossing - a drag from Linux waiting for its
+    drop pad - the pointer stops at the edge as at a wall, and the push is
+    said, so that the pad can come up under it. Moving along the edge is no
+    push; let go, it crosses as ever."""
+    n = hub()
+    n.crossing_held = True
+    a = n.local_pointer("laptop", 0, 384, -5, 0)    # against the aio's edge
+    assert n.cursor_is_remote() is False and a.held_at_edge
+    assert sent(a, "p") == []
+    a = n.local_pointer("laptop", 0, 390, 0, 6)     # along the edge
+    assert not a.held_at_edge
+    n.crossing_held = False
+    a = n.local_pointer("laptop", 0, 390, -5, 0)
+    assert n.cursor_is_remote() is True and not a.held_at_edge
+
+
+def test_a_held_crossing_never_keeps_the_pointer_from_coming_home():
+    n = hub()
+    n.local_pointer("laptop", 0, 384, -5, 0)        # over to the aio
+    n.crossing_held = True
+    a = n.local_motion(+50, 0)
+    assert n.cursor_is_remote() is False and not a.held_at_edge, "only leaving waits"
+
+
+def test_buttons_let_go_of_by_a_handover_are_said_to_be_forced():
+    """Released by us, not by the person: what they were dragging is
+    abandoned (Node._apply), never dropped."""
+    n = peer()
+    n.on_message(grant_to("laptop", 2, "aio"))
+    n.on_message(protocol.button("left", True, epoch=2))
+    a = n.on_message(grant_to("aio", 3, "aio"))
+    assert ("button", "left", False) in a.inject and a.forced_release
+    assert not n.on_message(grant_to("laptop", 4, "aio")).forced_release, "nothing held"
+
+
 # ================================================ keyboard follows cursor
 def test_typing_goes_nowhere_while_the_cursor_is_at_home():
     n = hub()
