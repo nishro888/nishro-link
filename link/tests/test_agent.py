@@ -153,10 +153,37 @@ def test_text_is_never_taken_for_files(relay):
 
 def test_an_agent_that_did_not_answer_is_no_reason_to_ask_the_person():
     """It is moving to another desktop - the lock screen - and the person is
-    not asked: every lock and unlock filled the log with failed questions."""
+    not asked: every lock and unlock filled the log with failed questions.
+    Nor is the clipboard taken for empty: it is looked at again (None)."""
     hub = agent.AgentHub()                         # no agent: nothing answers
     hub.person_files = lambda: pytest.fail("asked although the agent never answered")
-    assert hub.clip_read() == ""
+    assert hub.clip_read() is None
+
+
+def test_a_clipboard_another_program_holds_is_looked_at_again_through_the_agent(relay):
+    """Reported (2026-11-21): a text copied on the laptop sometimes never
+    went over. A browser holds the clipboard a moment after Ctrl+C; the
+    agent's read said "busy - look again" (None), the relay turned that
+    into "" - an empty clipboard - and the copy was marked as seen."""
+    from link.clip import ClipboardSync
+    hub, board = relay["hub"], relay["board"]
+    board["text"] = None                           # held by another program
+    assert hub.clip_read() is None
+    sync = ClipboardSync("laptop", read=hub.clip_read, write=hub.clip_write,
+                         seq_fn=hub.clip_seq)
+    assert sync.poll() == []                       # busy: nothing to say yet
+    board["text"] = "copied in the browser"        # let go - same change counter
+    sent = sync.poll()
+    assert sent and sent[0]["t"] == "clipmeta", "the copy goes over once it can be read"
+
+
+def test_a_read_that_keeps_failing_is_said_once_not_at_every_look():
+    hub = agent.AgentHub()                         # no agent: every read fails
+    said = []
+    hub.log = said.append
+    for _ in range(5):
+        assert hub.clip_read() is None
+    assert len([m for m in said if "did not answer a read" in m]) == 1, said
 
 
 def test_when_the_person_cannot_be_asked_there_are_no_files(relay):
@@ -197,7 +224,7 @@ def test_between_agents_nothing_is_played_and_nothing_fails():
     hub = agent.AgentHub()
     inj = agent.AgentInjector(hub)
     inj.move_abs(1, 2)                           # no agent: dropped quietly
-    assert hub.clip_seq() == 0 and hub.clip_read() == ""
+    assert hub.clip_seq() == 0 and hub.clip_read() is None   # look again later
     hub.stop()
 
 
