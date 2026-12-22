@@ -133,6 +133,11 @@ version, below.
   Windows Firewall rule (home and work networks, not public ones).
 
 ### Fixed
+- **Win+L from another computer's keyboard locks Windows.** Windows takes
+  Win+L from no program - played, it did nothing - so Nishro Link now locks
+  the screen the way Windows offers instead. It is the one combination on
+  that list; every other one, Win, Ctrl, Shift and Alt with any key, is
+  played exactly as pressed, and tests check that each arrives that way.
 - **Groups of three or more: two devices joining at the same moment** - as
   when all of them reconnect after the hub restarts - could leave one
   ignoring the pointer until control changed hands, or the pointer unable to

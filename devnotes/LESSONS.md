@@ -190,6 +190,18 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Windows at run time
 
+- **Windows ignores Win+L played by a program** (SendInput), on purpose:
+  no program may lock the screen by typing - Ctrl+Alt+Del likewise. Win+L
+  from the AIO's keyboard did nothing on the laptop (2026-10-31). **Works:**
+  one table of what Windows reserves (`keymap.WINDOWS_RESERVED`), each done
+  the way Windows offers - `LockWorkStation` - with a masking key played
+  first, or letting go of Win alone opens Start.
+- **A file list copied in Explorer is hidden from SYSTEM,** even in the
+  person's own session: `IsClipboardFormatAvailable(CF_HDROP)` is false
+  there while text and images read fine, and SYSTEM may still *write* a
+  file list (2026-10-24). **Works:** ask a helper run as the person
+  (`winsvc.run_as_person`), and read the files themselves as the person
+  (`userdirs.reading_as_person`), never as SYSTEM.
 - **The service is SYSTEM in session 0; the desk agent (`agent.py`) is SYSTEM
   in the person's session** and does everything that touches the desktop. A
   console program it starts (PowerShell) flashes a window unless given

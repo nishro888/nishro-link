@@ -431,7 +431,9 @@ So do the volume, mute and media keys, a keyboard's volume dial, and
 brightness: they act on the computer the pointer is on. Power, sleep and wake
 keys always act on the computer the keyboard is plugged into. (On Windows, brightness
 changes the built-in screen only; a laptop's own Fn brightness keys are
-handled by its hardware and always act on the laptop.)
+handled by its hardware and always act on the laptop.) Win+L locks the
+computer the pointer is on, and every combination of Win, Ctrl, Shift and
+Alt with another key works there as on its own keyboard.
 
 **Copy and paste.** Copy text or an image (a screenshot, a photo, an image
 from a web page) on one computer, move to another, paste. Images up to 16 MB.
