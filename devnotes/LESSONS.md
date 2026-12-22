@@ -262,6 +262,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Windows at run time
 
+- **"Look again" must survive every hop.** The clipboard read has three
+  answers - something, nothing, and "busy, look again" (None) - and the
+  poll handles all three. Between the service and its desk agent the busy
+  answer arrived as None, which the relay also uses for "no answer", and
+  turned into "" - nothing: the copy was marked as seen and never went over
+  (reported 2026-11-21, "copy a text sometimes doesn't work"). When a
+  result crosses a process, give each of its answers a value of its own.
 - **An install resets Nishro Link's firewall rules by name** - and takes
   Windows' own with them. `--install-service` removes every inbound rule
   named "Nishro Link" (and the two older names) and adds one for Private
