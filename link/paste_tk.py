@@ -115,6 +115,11 @@ class PictureProcess:
             line = {k: msg[k] for k in ("on", "at", "linger", "x", "y", "gen") if k in msg}
             line["t"] = "pad"
             wanted = bool(msg.get("on"))
+        elif t == "sign":
+            line = {"t": "sign", "text": str(msg.get("text") or "")[:60],
+                    "icon": str(msg.get("icon") or "copy"),
+                    "x": int(msg.get("x") or 0), "y": int(msg.get("y") or 0)}
+            wanted = True
         else:
             line = {"t": "picture", "info": msg.get("info")}
             wanted = bool(line["info"])
@@ -260,7 +265,7 @@ def run(ch) -> int:
             if msg.get("t") == "offer":
                 inbox.put(msg)
                 continue
-            if msg.get("t") in ("picture", "picture_at", "pad"):
+            if msg.get("t") in ("picture", "picture_at", "pad", "sign"):
                 picture.send(msg)       # its own process: never this Tk
                 continue
             promise = promises.get(msg.get("seq"))
