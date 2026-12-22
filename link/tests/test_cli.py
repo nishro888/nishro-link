@@ -174,3 +174,18 @@ def test_startup_with_an_arrangement_missing_this_machine_adds_it():
         {"name": "aio", "w": 1920, "h": 1080, "x": 0, "y": 0, "owner": "aio"}]}
     lay = build_desk(cfg, ROWS)
     assert "laptop" in lay.names() and lay.overlaps() == []
+
+
+def test_setup_on_the_command_line_runs(monkeypatch, tmp_path):
+    """`nishro-link --setup` (install-windows.ps1 runs it) raised an
+    UnboundLocalError instead: the engine later named the result of its
+    permission check `setup`, which made the function's name a local one
+    for the whole of it. Found by a newer lint (F823), 2026-11-21."""
+    from link import nishro_link
+    ran = []
+    monkeypatch.setattr(nishro_link, "setup", lambda cfg, path: ran.append(cfg["node"]))
+    monkeypatch.setattr(nishro_link, "RunLog", lambda *a, **k: None)
+    args = nishro_link.build_parser().parse_args(
+        ["--setup", "--config", str(tmp_path / "config.json")])
+    assert nishro_link._engine(args, {"node": "laptop", "device_id": "ab12"}) == 0
+    assert ran == ["laptop"]
