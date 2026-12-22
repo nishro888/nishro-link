@@ -128,6 +128,44 @@ def test_the_clipboard_is_read_and_written_in_the_console_session(relay):
     assert relay["board"]["text"] == "from the aio"
 
 
+def test_files_hidden_from_the_agent_are_asked_of_the_person(relay):
+    """The agent is SYSTEM, and Windows hides a file list copied in Explorer
+    from SYSTEM even in the person's own session (TESTLOG 2026-10-24): it
+    reads nothing. So the person is asked - once for each change."""
+    from link import clip
+    hub, board = relay["hub"], relay["board"]
+    asked = []
+    hub.person_files = lambda: asked.append(1) or [r"C:\Users\a\notes.txt"]
+    board["text"] = ""
+    assert hub.clip_read() == (clip.FILES, [r"C:\Users\a\notes.txt"])
+    assert hub.clip_read() == (clip.FILES, [r"C:\Users\a\notes.txt"])
+    assert asked == [1], "the same clipboard is not asked about twice"
+    board["seq"] += 1
+    hub.clip_read()
+    assert asked == [1, 1], "a new copy is"
+
+
+def test_text_is_never_taken_for_files(relay):
+    hub = relay["hub"]
+    hub.person_files = lambda: pytest.fail("asked although the agent read text")
+    assert hub.clip_read() == "from the laptop"
+
+
+def test_an_agent_that_did_not_answer_is_no_reason_to_ask_the_person():
+    """It is moving to another desktop - the lock screen - and the person is
+    not asked: every lock and unlock filled the log with failed questions."""
+    hub = agent.AgentHub()                         # no agent: nothing answers
+    hub.person_files = lambda: pytest.fail("asked although the agent never answered")
+    assert hub.clip_read() == ""
+
+
+def test_when_the_person_cannot_be_asked_there_are_no_files(relay):
+    hub, board = relay["hub"], relay["board"]
+    hub.person_files = lambda: None
+    board["text"] = ""
+    assert hub.clip_read() == ""
+
+
 def test_the_lock_screen_showing_moves_the_agent(relay):
     """The agent says where to, and leaves; the service starts one there."""
     relay["showing"]["name"] = "Winlogon"

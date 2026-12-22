@@ -397,6 +397,10 @@ class ClipboardSync:
         except Exception as e:
             self.log(f"clipboard: the files copied here cannot be offered: {e}")
             return []
+        # Said: a copy that never left was invisible in the log, on the side
+        # that should have sent it.
+        self.log(f"clipboard: {len(paths)} item(s) of files copied here "
+                 f"({_size(total)}) - they go over with the pointer")
         self._offer = (self._seq, FILES, paths)
         return [protocol.clipmeta(self.node, self._seq, [FILES], total)]
 
