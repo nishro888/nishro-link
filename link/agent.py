@@ -56,6 +56,10 @@ class AgentHub:
         self._proc = None
         self._stop = False
         self._calls = {}                  # rid -> [Event, value]
+        # () -> the files the person at the screen copied, asked as them
+        # (nishro_link.files_copied_by_person); None where not needed.
+        self.person_files = None
+        self._person_seq, self._person_got = None, []
         self._srv = socket.socket()
         self._srv.bind(("127.0.0.1", 0))
         self._srv.listen(2)
@@ -204,7 +208,29 @@ class AgentHub:
         elif isinstance(v, dict) and v.get("error"):
             self.log(f"clipboard: could not be read here ({v['error']})")
             return ""
-        return clip.from_wire(v) or ""
+        value = clip.from_wire(v) or ""
+        if v == "" and self.person_files is not None:
+            # The agent is SYSTEM, and Windows hides a file list copied in
+            # Explorer from SYSTEM even in the person's own session (TESTLOG
+            # 2026-10-24): nothing to read may mean files, so the person is
+            # asked - once for each change of the clipboard. Only when the
+            # agent did read nothing: one that did not answer is changing
+            # desktops (the lock screen), and nobody there has copied.
+            paths = self._files_as_person()
+            if paths:
+                return (clip.FILES, paths)
+        return value
+
+    def _files_as_person(self):
+        seq = self.call("clip_seq", 1.0)
+        if seq and seq == self._person_seq:
+            return self._person_got
+        got = self.person_files()
+        if got is None:
+            self.log("clipboard: could not ask for the files copied here")
+            return []
+        self._person_seq, self._person_got = seq, got
+        return got
 
     def clip_write(self, value) -> bool:
         from . import clip

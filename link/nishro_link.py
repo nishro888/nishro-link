@@ -187,6 +187,9 @@ def build_parser():
     ap.add_argument("--list-windows", nargs="*", default=None,
                     metavar=("PORT", "TOKEN"), help=argparse.SUPPRESS)
     ap.add_argument("--windows-back", action="store_true", help=argparse.SUPPRESS)
+    # Run by the Windows service as the person at the screen: the file list
+    # they copied, which Windows hides from the service (agent.py).
+    ap.add_argument("--clipboard-files", action="store_true", help=argparse.SUPPRESS)
     # Run by the Windows setup wizard, elevated (wininstall.py).
     ap.add_argument("--install-service", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--uninstall-service", action="store_true",
@@ -484,6 +487,38 @@ def _no_access() -> int:
     return 3
 
 
+def _to_stdout(text: str) -> None:
+    """Straight to the standard output Windows gave this process: a windowed
+    build has no sys.stdout, and the service reads this down a pipe."""
+    if sys.platform != "win32":
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        return
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetStdHandle.restype = wintypes.HANDLE
+    k32.WriteFile.argtypes = [wintypes.HANDLE, ctypes.c_char_p, wintypes.DWORD,
+                              ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    data = text.encode("utf-8")
+    k32.WriteFile(k32.GetStdHandle(-11), data, len(data),                # STD_OUTPUT_HANDLE
+                  ctypes.byref(wintypes.DWORD()), None)
+
+
+def files_copied_by_person():
+    """The files the person at the screen copied, asked of this program run
+    as them (--clipboard-files): Windows hides them from the service. A list
+    ([] for none), or None when it could not tell."""
+    import json
+    from . import window_service, winsvc
+    out = winsvc.run_as_person(window_service.self_command() + ["--clipboard-files"])
+    try:
+        files = json.loads((out or "").strip().splitlines()[-1])["files"]
+    except (ValueError, IndexError, KeyError, TypeError):
+        return None
+    return [str(f) for f in files] if isinstance(files, list) else None
+
+
 def main() -> int:
     args, cfg = settings()
     # Mouse events wait for Python's lock between threads. By default a busy
@@ -501,6 +536,11 @@ def main() -> int:
     if args.tray:
         from . import tray
         return tray.run(lambda m: print(m, file=sys.stderr))
+    if args.clipboard_files:
+        import json
+        from . import clip_win
+        _to_stdout(json.dumps({"files": clip_win.get_files()}) + "\n")
+        return 0
     if args.sharing or args.find_pointer or args.release_input:
         return one_shot(args)
 
@@ -744,6 +784,8 @@ def _engine(args, cfg, stop=None) -> int:
         n.clip = ClipboardSync(cfg["node"], read=hub.clip_read,
                                write=hub.clip_write, seq_fn=hub.clip_seq)
         n.clip.log = log
+        hub.person_files = files_copied_by_person
+        n.reading_as = userdirs.reading_as_person
 
     if cfg["hub"]:
         where = f"waiting for a device, on the {cfg['side']}"
