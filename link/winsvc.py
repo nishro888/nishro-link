@@ -388,6 +388,46 @@ def run_as_person(args, timeout: float = 10.0):
             userenv.DestroyEnvironmentBlock(env)
 
 
+def start_as_person(args):
+    """Start a program as the person signed in at the screen, in their
+    session, and let it run: a Proc, or None when nobody is signed in there.
+    For what must be theirs - the holder of files on their clipboard, which
+    Explorer calls back into (paste.py)."""
+    import subprocess
+    _types()
+    wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    userenv = ctypes.WinDLL("userenv", use_last_error=True)
+    H, B = wintypes.HANDLE, wintypes.BOOL
+    wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(H)]
+    wtsapi32.WTSQueryUserToken.restype = B
+    userenv.CreateEnvironmentBlock.argtypes = [ctypes.POINTER(wintypes.LPVOID), H, B]
+    userenv.CreateEnvironmentBlock.restype = B
+    userenv.DestroyEnvironmentBlock.argtypes = [wintypes.LPVOID]
+    token, env = H(), wintypes.LPVOID()
+    if not wtsapi32.WTSQueryUserToken(console_session(), ctypes.byref(token)):
+        return None
+    try:
+        if not userenv.CreateEnvironmentBlock(ctypes.byref(env), token, False):
+            env = wintypes.LPVOID()
+        si = STARTUPINFOW()
+        si.cb = ctypes.sizeof(si)
+        si.lpDesktop = "winsta0\\default"
+        si.dwFlags = STARTF_USESHOWWINDOW
+        si.wShowWindow = SW_HIDE
+        pi = PROCESS_INFORMATION()
+        cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline(list(args)))
+        if not advapi32.CreateProcessAsUserW(token, None, cmd, None, None, False,
+                                             CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                                             env, None, ctypes.byref(si), ctypes.byref(pi)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        kernel32.CloseHandle(pi.hThread)
+        return Proc(pi.hProcess, pi.dwProcessId)
+    finally:
+        kernel32.CloseHandle(token)
+        if env:
+            userenv.DestroyEnvironmentBlock(env)
+
+
 def launch_in_console(cmdline: str, desktop: str = "Default") -> Proc:
     """Start `cmdline` as SYSTEM in the console session, on winsta0\\desktop."""
     _types()

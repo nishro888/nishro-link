@@ -192,6 +192,8 @@ def control(ver: str, files: dict) -> bytes:
             # Recommends when it upgrades a package (found on the AIO).
             f"Depends: python3 (>= 3.8), python3-tk, python3-evdev, "
             f"python3-cryptography (>= 2.5), xclip, python3-gi, "
+            # A drag's picture and drop pad (dragpic_gtk).
+            f"gir1.2-gtk-3.0, "
             # The tray icon. A dependency too, for the same reason as xclip.
             f"gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, "
             # Showing a window of this computer's on another: its pictures

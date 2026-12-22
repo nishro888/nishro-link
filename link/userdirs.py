@@ -30,7 +30,7 @@ def desktop() -> str | None:
     """The Desktop folder of the person at the screen; None when nobody is
     signed in, or it cannot be found."""
     if sys.platform == "win32":
-        return _windows_desktop()
+        return _windows_known_folder(_DESKTOP)
     return _linux_desktop()
 
 
@@ -83,6 +83,50 @@ def reading_as_person():
         k32.CloseHandle(token)
 
 
+@contextlib.contextmanager
+def writing_as_person():
+    """Files that arrive here are written with the rights of the person at
+    the screen, on this thread, while this lasts. Linux: the same change of
+    file identity as reading (reading_as_person) - what is made is theirs as
+    it is made, and only where they could write it themselves: root writing
+    into a folder of theirs could be led elsewhere by a link put in its
+    place. Windows: nothing changes - the service writes into the person's
+    own folders, whose permissions give them what is there. Run as the
+    person already, nothing changes. Nobody signed in: OSError."""
+    if sys.platform == "win32" or not session.running_as_root():
+        yield
+        return
+    who = _person_identity()
+    if who is None:
+        raise OSError("nobody is signed in on this computer to save the files for")
+    with _reading_as(*who):
+        yield
+
+
+def paste_folder() -> str:
+    """Where files copied on another computer wait while a paste takes them
+    (paste.py): out of sight, in the person's own local data - Windows'
+    LocalAppData, Linux's ~/.cache - and theirs. FilesError when nobody is
+    signed in."""
+    if sys.platform == "win32":
+        top = _windows_known_folder(_LOCAL_APP_DATA)
+        folder = Path(top) / "NishroLink" / "Pasting" if top else None
+    else:
+        home = _home()
+        folder = Path(home) / ".cache" / "nishro-link" / "pasting" if home else None
+    if folder is None:
+        raise files.FilesError("nobody is signed in on this computer to paste for")
+    made, p = [], folder
+    while not p.exists() and p != p.parent:
+        made.append(p)
+        p = p.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    # The folder itself always, not only when made here: what arrives is
+    # written into it as the person (writing_as_person).
+    give_to_person([folder] + made[1:], whole=False)
+    return str(folder)
+
+
 def files_folder() -> str:
     """Desktop > Nishro Link Files, made if need be, and the person's.
     FilesError when there is no one to give the files to."""
@@ -95,7 +139,9 @@ def files_folder() -> str:
         made.append(p)
         p = p.parent
     folder.mkdir(parents=True, exist_ok=True)
-    give_to_person(made, whole=False)
+    # The folder itself always, not only when made here: what arrives is
+    # written into it as the person (writing_as_person).
+    give_to_person([folder] + made[1:], whole=False)
     return str(folder)
 
 
@@ -224,17 +270,24 @@ def _chown(path: str, uid: int, gid: int) -> None:
 
 
 # ---------------------------------------------------------------- Windows
-def _windows_desktop() -> str | None:
+# Known folders, by their FOLDERID.
+_DESKTOP = "B4BFCC3A-DB2C-424C-B029-7FE99A87C641"
+_LOCAL_APP_DATA = "F1B32785-6FBA-4FCF-9D55-7B8E7F157091"
+
+
+def _windows_known_folder(folder_id: str) -> str | None:
+    """A known folder of the person at the screen - their Desktop, their
+    LocalAppData - wherever it has been moved to (OneDrive, say)."""
     import ctypes
+    import uuid
     from ctypes import wintypes
 
     class GUID(ctypes.Structure):
         _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
                     ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
 
-    # FOLDERID_Desktop, {B4BFCC3A-DB2C-424C-B029-7FE99A87C641}
-    desktop_id = GUID(0xB4BFCC3A, 0xDB2C, 0x424C,
-                      (ctypes.c_ubyte * 8)(0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41))
+    wanted = GUID()
+    ctypes.memmove(ctypes.byref(wanted), uuid.UUID(folder_id).bytes_le, 16)
     shell32 = ctypes.WinDLL("shell32")
     ole32 = ctypes.WinDLL("ole32")
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -257,7 +310,7 @@ def _windows_desktop() -> str | None:
         token = wintypes.HANDLE()
     path = ctypes.c_wchar_p()
     try:
-        if shell32.SHGetKnownFolderPath(ctypes.byref(desktop_id), 0, token,
+        if shell32.SHGetKnownFolderPath(ctypes.byref(wanted), 0, token,
                                         ctypes.byref(path)) != 0:
             return None
         return path.value
