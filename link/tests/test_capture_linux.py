@@ -292,3 +292,88 @@ def test_the_power_button_devices_are_still_left_alone():
     assert should_capture("Sleep Button", [142], []) is False
     assert should_capture("Gaming KB System Control", [116, 142, 143, 113, 114, 115], []) is False
     assert should_capture("Intel HID events", [113, 114, 115, 116], []) is False
+
+
+# --------------------------------------------- a key belongs where it was pressed
+class Keys:
+    def __init__(self):
+        self.keys = []
+
+    def on_key(self, code, value):
+        self.keys.append((code, value))
+
+    def on_failsafe(self):
+        self.keys.append("failsafe")
+
+    def on_button(self, name, down):
+        pass
+
+
+def press(cap, dev, code, value):
+    import types
+    cap._handle(types.SimpleNamespace(type=1, code=code, value=value),
+                FakeEvdev.ecodes, dev)
+
+
+CTRL = 29
+
+
+def two_devices(cap):
+    plug("/dev/input/event3", MSE, 3)
+    plug("/dev/input/event7", KBD, 7)
+    cap._open_devices()
+    cap.sink = Keys()
+    return {d.name: d for d in cap._devs}
+
+
+def test_a_key_held_here_keeps_its_keyboard_here_until_let_go(cap):
+    """Reported (2026-11-21): Ctrl sometimes stayed pressed - scrolling
+    zoomed - until it was pressed again. Its keyboard was taken while Ctrl
+    was held, and the desktop never saw it come up. A whole device is taken
+    or none of it, so the keyboard now goes over once the keys held here are
+    let go; the mouse goes at once."""
+    by = two_devices(cap)
+    press(cap, by["Wireless Keyboard"], CTRL, 1)          # typing here
+    cap.set_suppress(True, True)                          # the pointer left
+    assert by["USB Mouse"].grabbed, "the pointer goes over at once"
+    assert not by["Wireless Keyboard"].grabbed, "the keyboard waits for Ctrl"
+    press(cap, by["Wireless Keyboard"], KEY_A, 1)         # typed meanwhile:
+    press(cap, by["Wireless Keyboard"], KEY_A, 0)         # the desktop's
+    press(cap, by["Wireless Keyboard"], CTRL, 0)          # let go - seen here
+    assert by["Wireless Keyboard"].grabbed, "then the keyboard goes over"
+    assert (KEY_A, 1) not in cap.sink.keys, "what was typed meanwhile stayed here"
+    press(cap, by["Wireless Keyboard"], KEY_A, 1)
+    assert cap.sink.keys[-1] == (KEY_A, 1), "and what is typed now goes over"
+
+
+def test_with_nothing_held_the_keyboard_goes_over_at_once(cap):
+    by = two_devices(cap)
+    press(cap, by["Wireless Keyboard"], CTRL, 1)
+    press(cap, by["Wireless Keyboard"], CTRL, 0)
+    cap.set_suppress(True, True)
+    assert by["Wireless Keyboard"].grabbed and by["USB Mouse"].grabbed
+
+
+def test_a_key_held_on_one_keyboard_keeps_only_that_one(cap):
+    by = two_devices(cap)
+    plug("/dev/input/event8", ("Second Keyboard", {1: [KEY_A, 29]}), 8)
+    cap._open_devices()
+    second = {d.name: d for d in cap._devs}["Second Keyboard"]
+    press(cap, by["Wireless Keyboard"], CTRL, 1)
+    cap.set_suppress(True, True)
+    assert second.grabbed and not by["Wireless Keyboard"].grabbed
+    cap._drop(by["Wireless Keyboard"])                    # unplugged, still held
+    assert not cap._here, "an unplugged keyboard holds nothing back"
+
+
+def test_a_release_that_never_came_does_not_keep_the_keyboard(cap):
+    """The desktop's own look at what is held settles it: a release lost
+    (the kernel's queue overflowing, say) would otherwise keep the keyboard
+    here for good while the pointer is away."""
+    by = two_devices(cap)
+    press(cap, by["Wireless Keyboard"], CTRL, 1)
+    cap.set_suppress(True, True)
+    assert not by["Wireless Keyboard"].grabbed
+    by["Wireless Keyboard"].active_keys = lambda: []      # nothing held, says the kernel
+    cap._prune_here()
+    assert by["Wireless Keyboard"].grabbed

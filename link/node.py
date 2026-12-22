@@ -142,6 +142,10 @@ class NodeCore:
         # Buttons of OURS pressed on another computer: name -> that computer.
         # Its release goes there too, wherever the pointer is by then.
         self._pressed_on: dict = {}
+        # Keys of ours the same way (local_key): pressed for another computer
+        # (code -> that computer), or here.
+        self._keys_on: dict = {}
+        self._keys_here: set = set()
         # Set by the shell (Node._drag_follows): the pointer may not leave
         # this machine for now - a drag of files from here waits at the edge
         # until its drop pad is up to catch it.
@@ -454,7 +458,14 @@ class NodeCore:
 
     def local_key(self, code: int, down: bool) -> Actions:
         """Keyboard follows the CURSOR, not the baton - so this forwards whenever
-        the cursor is elsewhere, whether or not we are the one driving."""
+        the cursor is elsewhere, whether or not we are the one driving.
+
+        A key belongs to the computer it was pressed on until it is let go:
+        its repeats and its release go there, wherever the cursor is by then
+        (the maintainer's choice, 2026-11-21). Reported: Ctrl held while the
+        pointer crossed stayed pressed - its release went to the other
+        computer - and scrolling zoomed the page until Ctrl was pressed again.
+        `down` is the key's value: 1 pressed, 2 repeating, 0 let go."""
         a = Actions()
         if code in keymap.SYSTEM:
             # Power, sleep and wake are about THIS computer. While the cursor is
@@ -465,7 +476,25 @@ class NodeCore:
                 a.inject.append(("key", code, down))
                 (self._home_keys.add if down else self._home_keys.discard)(code)
             return a
-        if self.cursor_is_remote():
+        value = int(down)
+        if value == 1:                       # a fresh press: where the key lives
+            self._keys_on.pop(code, None)
+            self._keys_here.discard(code)
+            if self.cursor_is_remote():
+                msg = self._to_owner(protocol.key(code, down, epoch=self.epoch))
+                self._keys_on[code] = msg["to"]
+                a.send.append(msg)
+            else:
+                self._keys_here.add(code)
+            return a
+        went, here = self._keys_on.get(code), code in self._keys_here
+        if not value:
+            self._keys_on.pop(code, None)
+            self._keys_here.discard(code)
+        if went:
+            a.send.append(dict(protocol.key(code, down, epoch=self.epoch), to=went))
+        elif not here and self.cursor_is_remote():
+            # Its press was never seen - held before this started: as it comes.
             a.send.append(self._to_owner(protocol.key(code, down, epoch=self.epoch)))
         return a
 
@@ -743,6 +772,7 @@ class NodeCore:
         # and across a handover that set is empty by construction.
         self._release_injected(a)
         self._pressed_on.clear()     # released there, as the line above does here
+        self._keys_on.clear()
         self.cursor.warp(g.screen, g.x, g.y)
         if self.layout.is_local(g.screen):
             a.inject.append(("move_abs", g.x, g.y))
@@ -879,6 +909,7 @@ class NodeCore:
         a = Actions()
         self._release_injected(a)
         self._pressed_on.clear()
+        self._keys_on.clear()
         self.baton.lost()
         self.online.clear()
         if self.cursor.screen not in self.reachable():
