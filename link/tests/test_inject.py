@@ -37,6 +37,8 @@ def linux_injector():
     inj.ui = FakeUInput()
     inj.abs = True
     inj._btn = {}
+    from link.keymap import NumpadDigits
+    inj._numpad = NumpadDigits(lambda: True)
     return inj, inj.ui
 
 
@@ -265,3 +267,193 @@ def test_linux_can_press_power_sleep_and_wake_here():
     from link import keymap
     assert {116, 142, 143} <= keymap.SYSTEM
     assert keymap.SYSTEM <= set(keymap.linux_keys())
+
+
+# ============================================== the number pad (2026-12-23)
+# Reported: the laptop's number pad typed nothing on the AIO. Its keys were
+# in no table, so they were dropped - both ways, in every version. What a
+# number-pad key does depends on Num Lock; the maintainer's choice: the Num
+# Lock of the keyboard it is typed on decides, on whichever computer the
+# pointer is, and neither computer's Num Lock is changed for it.
+NUMPAD_VKS = {0x60: 82, 0x61: 79, 0x62: 80, 0x63: 81, 0x64: 75, 0x65: 76,
+              0x66: 77, 0x67: 71, 0x68: 72, 0x69: 73, 0x6A: 55, 0x6B: 78,
+              0x6D: 74, 0x6E: 83, 0x6F: 98}
+
+
+def test_the_number_pad_travels_both_ways():
+    from link import keymap
+    for vk, code in NUMPAD_VKS.items():
+        assert keymap.vk_to_evdev(vk) == code, hex(vk)
+        assert keymap.evdev_to_vk(code) == vk, code
+
+
+def test_the_number_pads_enter_is_told_apart_by_its_extended_flag():
+    """Windows gives both Enters one virtual key; only the flag says which."""
+    from link import keymap
+    assert keymap.vk_to_evdev(0x0D) == 28
+    assert keymap.vk_to_evdev(0x0D, extended=True) == 96
+    assert keymap.evdev_to_vk(96) == 0x0D and 96 in keymap.EXTENDED_CODES
+
+
+def test_the_rest_of_a_full_keyboard_travels_too():
+    from link import keymap
+    for vk, code in ((0x2C, 99), (0x13, 119), (0x5D, 127), (0xE2, 86),
+                     (0x7C, 183), (0x87, 194)):
+        assert keymap.vk_to_evdev(vk) == code and keymap.evdev_to_vk(code) == vk, hex(vk)
+
+
+def test_linux_can_play_every_key_it_may_be_sent():
+    from link import keymap
+    assert set(NUMPAD_VKS.values()) | {96, 99, 119, 127, 86, 183, 194} \
+        <= set(keymap.linux_keys())
+
+
+def test_what_a_number_pad_key_means_with_num_lock_off():
+    from link import keymap
+    E = keymap.E
+    assert keymap.NUMPAD_OFF == {
+        E["KP7"]: E["HOME"], E["KP8"]: E["UP"], E["KP9"]: E["PAGEUP"],
+        E["KP4"]: E["LEFT"], E["KP5"]: None, E["KP6"]: E["RIGHT"],
+        E["KP1"]: E["END"], E["KP2"]: E["DOWN"], E["KP3"]: E["PAGEDOWN"],
+        E["KP0"]: E["INSERT"], E["KPDOT"]: E["DELETE"]}
+    assert keymap.NUMPAD_DIGITS == {
+        E["KP0"]: E["0"], E["KP1"]: E["1"], E["KP2"]: E["2"], E["KP3"]: E["3"],
+        E["KP4"]: E["4"], E["KP5"]: E["5"], E["KP6"]: E["6"], E["KP7"]: E["7"],
+        E["KP8"]: E["8"], E["KP9"]: E["9"], E["KPDOT"]: E["DOT"]}
+
+
+def test_num_lock_is_this_keyboards_own():
+    from link import keymap
+    assert keymap.E["NUMLOCK"] in keymap.LOCAL and keymap.SYSTEM <= keymap.LOCAL
+
+
+def test_num_lock_is_read_from_the_keyboards_lights(tmp_path, monkeypatch):
+    """Linux shows each keyboard's Num Lock light as
+    /sys/class/leds/input<N>::numlock/brightness. (Stood in for by files
+    here: Windows allows no ':' in a name.)"""
+    import os
+    from link import keymap
+    asked = []
+    monkeypatch.setattr(keymap.glob, "glob", lambda pattern: asked.append(pattern) or [])
+    keymap._numlock_lights()
+    assert asked == [os.path.join("/sys/class/leds", "*::numlock", "brightness")]
+    lights = []
+    monkeypatch.setattr(keymap, "_numlock_lights", lambda: list(lights))
+    assert keymap.numlock_now() is None, "no keyboard light: cannot tell"
+    off, on, broken = tmp_path / "input3", tmp_path / "input9", tmp_path / "gone"
+    off.write_text("0\n")
+    on.write_text("1\n")
+    lights[:] = [str(broken), str(off)]
+    assert keymap.numlock_now() is False, "one that cannot be read is passed over"
+    lights.append(str(on))
+    assert keymap.numlock_now() is True, "the desktop lights every keyboard alike"
+
+
+# --- played on Linux: the digit, whatever Num Lock is here
+KP7, KEY_7, KPDOT, KEY_DOT, KPPLUS = 71, 8, 83, 52, 78
+
+
+def numpad_injector(numlock):
+    inj, ui = linux_injector()
+    state = {"on": numlock}
+    inj._numpad = __import__("link.keymap", fromlist=["NumpadDigits"]).NumpadDigits(
+        lambda: state["on"])
+    return inj, ui, state
+
+
+def test_a_digit_from_the_number_pad_is_a_digit_here_with_num_lock_on():
+    inj, ui, _ = numpad_injector(True)
+    inj.key(KP7, 1)
+    inj.key(KP7, 0)
+    assert keys(ui) == [(KP7, 1), (KP7, 0)], "the number pad's own key"
+
+
+@pytest.mark.parametrize("numlock", [False, None])
+def test_with_num_lock_off_here_the_digit_comes_from_the_main_row(numlock):
+    """Off - or not known - a number-pad 7 here would be Home."""
+    inj, ui, _ = numpad_injector(numlock)
+    inj.key(KP7, 1)
+    inj.key(KPDOT, 1)
+    inj.key(KPDOT, 0)
+    inj.key(KP7, 0)
+    assert keys(ui) == [(KEY_7, 1), (KEY_DOT, 1), (KEY_DOT, 0), (KEY_7, 0)]
+
+
+def test_a_number_pad_key_is_let_go_as_it_was_pressed():
+    """Num Lock pressed here while a digit is held: its release must still
+    be the key that went down, or that key stays down."""
+    inj, ui, state = numpad_injector(False)
+    inj.key(KP7, 1)
+    state["on"] = True
+    inj.key(KP7, REPEAT)
+    inj.key(KP7, 0)
+    assert all(code == KEY_7 for code, _ in keys(ui)), keys(ui)
+    assert keys(ui)[-1] == (KEY_7, 0)
+
+
+def test_the_number_pads_other_keys_are_played_as_they_are():
+    inj, ui, _ = numpad_injector(False)
+    inj.key(KPPLUS, 1)
+    inj.key(KPPLUS, 0)
+    assert keys(ui) == [(KPPLUS, 1), (KPPLUS, 0)], "+ is + with Num Lock off too"
+
+
+# --- played on Windows
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows injector")
+def test_windows_plays_the_number_pad_and_its_enter():
+    from link.inject import WindowsInjector
+    sent = []
+    inj = windows_injector_on_paper(sent, scan=0x47)
+    inj.key(KP7, 1)
+    inj.key(96, 1)                                    # the number pad's Enter
+    ext = WindowsInjector.KEYEVENTF_EXTENDED
+    assert sent[0] == (0x67, 0x47, 0), "VK_NUMPAD7: a digit, whatever Num Lock is"
+    assert sent[1][0] == 0x0D and sent[1][2] & ext, "Enter, extended: the number pad's"
+
+
+
+# ============================================ a mouse's side buttons (2026-12-23)
+def test_linux_plays_back_and_forward_as_a_mouse_does():
+    inj, ui = linux_injector()
+    inj._btn = {"left": 272, "back": 275, "forward": 276}
+    inj.button("back", True)
+    inj.button("back", False)
+    inj.button("forward", True)
+    assert [w for w in ui.writes if w != ("syn",)] == [(EV_KEY, 275, 1), (EV_KEY, 275, 0),
+                                                       (EV_KEY, 276, 1)]
+    inj.button("sideways", True)                       # a newer computer's: dropped
+    assert (EV_KEY, None, 1) not in ui.writes
+
+
+def test_linuxs_own_device_declares_the_side_buttons(monkeypatch):
+    """uinput drops a key or button its device did not declare."""
+    made = {}
+
+    class UInput:
+        def __init__(self, cap, name):
+            made["cap"], made["name"] = cap, name
+
+    ecodes = types.SimpleNamespace(
+        EV_KEY=1, EV_REL=2, EV_ABS=3, ABS_X=0, ABS_Y=1, REL_X=0, REL_Y=1,
+        REL_WHEEL=8, REL_HWHEEL=6, BTN_LEFT=272, BTN_RIGHT=273, BTN_MIDDLE=274,
+        BTN_SIDE=275, BTN_EXTRA=276)
+    monkeypatch.setitem(sys.modules, "evdev", types.SimpleNamespace(
+        UInput=UInput, ecodes=ecodes, AbsInfo=lambda *a: a))
+    for screen in ((1920, 1080), None):
+        inj = LinuxInjector(screen=screen)
+        assert {275, 276} <= set(made["cap"][1]), screen
+        assert inj._btn["back"] == 275 and inj._btn["forward"] == 276
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows injector")
+def test_windows_plays_back_and_forward_as_x_buttons():
+    from link.inject import WindowsInjector
+    sent = []
+    inj = windows_injector_on_paper([])
+    inj.u.mouse_event = lambda *a: sent.append(a)
+    inj.MARK = 7
+    inj.button("back", True)
+    inj.button("forward", False)
+    inj.button("left", True)
+    assert sent == [(WindowsInjector.XDOWN, 0, 0, 1, 7), (WindowsInjector.XUP, 0, 0, 2, 7),
+                    (WindowsInjector.LDOWN, 0, 0, 0, 7)]

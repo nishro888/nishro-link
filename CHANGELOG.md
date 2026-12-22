@@ -181,6 +181,21 @@ version, below.
   of every 3 seconds all day.
 
 ### Fixed
+- **Ubuntu: its own keyboard typed nothing while another computer's mouse
+  drove it.** With the laptop's mouse on the Ubuntu computer, its keyboard
+  was taken along with its mouse, and its keys went nowhere; the laptop's
+  keyboard worked. A keyboard is now taken only while its keys go to
+  another computer. So in every version since 0.9.
+- **The number pad typed nothing on the other computer**, either way: its
+  keys were in no table and were dropped - as were Print Screen, Pause, the
+  Menu key and F13-F24. They all go across now. A number-pad key types what
+  its own keyboard's Num Lock says - digits, or Home, End and the arrows -
+  whatever the other computer's Num Lock is, and Num Lock stays with its own
+  keyboard: pressed with the pointer elsewhere, it no longer switches the
+  other computer's.
+- **A mouse's back and forward buttons did nothing on the other computer**,
+  in every version: only the left, right and middle buttons went across.
+  They act on the computer the pointer is on now, as in a browser.
 - **`nishro-link --setup` stopped at once** with an error instead of asking
   its questions - a name clash inside the program. It runs again.
 - **A key held while the pointer crossed could stay pressed** - Ctrl most
