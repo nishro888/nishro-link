@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-23
 
 ## Versions
 
@@ -10,62 +10,67 @@
   CHANGELOG has its entries under the coming version.
 - **1.2.0 - in preparation, nothing published.**
   - On `main`: moving windows (#6).
-  - Pull requests, one commit each: #5 how work gets done, #7 Bangla from
-    the other keyboard, #8 JPEG for busy windows, #9 a covered window keeps
-    drawing, #10 a window from GNOME (stage 5), #11 design version 2, #12
-    send one window back, #13 files over the clipboard.
-  - Committed locally, not pushed yet (the maintainer pushes after his
-    manual test): the three-device join fix, the test port fix, the
-    Windows control API for the signed-in account only, file-copy
-    progress, the licences, this docs pass, and personal details taken out
-    of the test log.
-  - All of it together, in the order it is to be merged, on the local
-    branch `release/1.2.0` - a rehearsal of the merges. Conflicts in the
-    notes files, and three in code (window_host.py, where the JPEG encoder,
-    Bangla typing and GNOME's `open_window` meet in one call), all
-    resolved. Full suite there: 2361 passed, 2 skipped - and one failure,
-    see "Test notes".
-  - **After the maintainer's manual test (2026-10-31)**, more for 1.2.0, as
-    local branches stacked on `release/1.2.0`, in merge order:
-    `fix/keys-windows-reserves` (Win+L from another keyboard locks the
-    computer), `fix/files-read-as-person-linux`, and
-    `feat/files-paste-on-demand` - files come only when something pastes
-    them, and files dragged from Windows over the edge go to the other
-    computer's folder, pictured following the pointer over there. Work in
-    progress: see "Next" 1.
-  - **Lite mode and Developer options (2026-12-01), for 1.2.0** (the
-    maintainer's choice): `fix/lighter-helpers` (4cb2266) then
-    `feat/lite-mode` (fe891c7), on top of `fix/avro-check-leak`, last in the
-    merge order. They add the switch for moving windows, which the window
-    never had. On the laptop, measured: 69 MB in Full, 56 MB in Lite. Not
-    tried by hand. Next: the AIO, the Lite checks in RELEASING.md section 3,
-    a day's memory (one step of 1 MB in the service is unexplained), and a
-    computer with 8 GB. The manual's pictures (settings, tray) are older
-    than it. TESTLOG 2026-12-01.
+  - **Everything else is in pull requests, stacked in merge order
+    (2026-12-23):** #14 `release/1.2.0-features` - the older pull requests
+    #5 and #7-#13 merged in order with their conflicts resolved, and the
+    work done between them (the three-device join fix, test ports, the
+    control API for the signed-in account only, file-copy progress, the
+    licences, docs), one commit per feature, 20 in all. On it, one squashed
+    commit each: #15 files copied on Windows, #16 Win+L from another
+    keyboard, #17 files read as the person on Linux, #18 files pasted on
+    demand and dragged over the edge, #19 a busy clipboard looked at again,
+    #20 a key ends where it began, #21 `--setup` runs again, #22 the Avro
+    look's leak, #23 Lite mode and Developer options, #24 every key and
+    button goes across (Ubuntu's own keyboard while driven, the number pad,
+    side buttons), #25 the sign by the pointer, #26 the handle test without
+    PowerShell, #27 helper tokens on standard input on Linux (one commit:
+    its fix for CI squashed in, the maintainer's choice); and, added the
+    next morning, #28 a test's stand-in helper cut off part-way (the
+    suite's only warning) and #29 these notes with RELEASING's new checks.
+  - **How to merge** (#14 says it): `main` must be up to date before a
+    merge, so the stack is collapsed from the top - **Rebase and merge** #29
+    into its base, then #28, #27, and so on to #15 into #14 - and #14 is then
+    merged into `main` once, after one green run. #5 and #7-#13 are then
+    closed as included, and the branches deleted at the very end.
+  - **Known CI failures, both understood:** lint on #14-#20 (ruff F823, the
+    `--setup` bug #21 fixes) and one Windows test on #14-#25 (the handle
+    check #26 makes without PowerShell). **#26 and #27 green, 15 of 15**
+    (#27 before its squash, which changed no file).
+    Once in #27's first run, Windows 3.11 timed out in a paste test, not
+    reproduced (TESTLOG 2026-12-23); if it comes back, run the job again
+    and keep the paste broker's log in that test.
+  - The local branches as they were before squashing: `backup/<name>`.
+  - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
+    saving shown. Still to see: a day's memory (one step of 1 MB in the
+    service is unexplained) and a computer with 8 GB. The manual's pictures
+    (settings, tray) are older than it.
 
 ## The test machines
 
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- The laptop runs a development install of `feat/lite-mode` at `fe891c7`
-  (2026-12-01, 06:34), in Full; the AIO, `b6a5689` (2026-11-21), to be
-  updated to it next. Local branches stacked in merge order:
-  `feat/files-paste-on-demand` <- `fix/clipboard-busy-read` <-
-  `fix/keys-release-where-pressed` <- `fix/setup-name-clash` <-
-  `fix/avro-check-leak` <- `fix/lighter-helpers` <- `feat/lite-mode`. The
-  leak came with the Bangla pull request (#7),
-  so its fix must be in 1.2.0. Watched for 3 hours after the install: the
-  service no longer grows (TESTLOG 2026-11-29). The maintainer's paste
-  laptop -> Files on the AIO worked (2026-11-02); dragging works both ways
-  with the AIO's mouse, but a drag that went back and forth stuck - fixed
+- The laptop runs a development install of `fe891c7` (Lite mode,
+  2026-12-01); the AIO, `b6a5689` (2026-11-21). Neither has the work since:
+  the laptop's install needs an administrator's yes, the AIO's the
+  maintainer's password. The AIO ran the tests from a source copy of
+  `2bd7936` (the sign), all passing (TESTLOG 2026-12-23). The maintainer's
+  paste laptop -> Files on the AIO worked (2026-11-02); dragging works both
+  ways with the AIO's mouse; a drag that went back and forth stuck - fixed
   in `204553a`, to try.
 - Checks on the AIO are made there by the maintainer, or by an assistant
   the maintainer coordinates outside this repository.
 
 ## Next - to publish 1.2.0
 
-1. **Finish files** (`feat/files-paste-on-demand`): dragging from the AIO
+1. **The checks by hand, with tonight's builds installed on both:** the
+   AIO's own keyboard while the laptop's mouse drives it; the number pad
+   both ways, with Num Lock on and off on each side; back and forward
+   both ways; the sign after a copy, a cut and a paste - of text, an image
+   and files - on either screen, from either keyboard, and none after
+   Ctrl+C in a terminal; files pasted on the AIO (its paste helper now gets
+   its token on standard input). Then the older ones, below.
+   **Finish files** (`feat/files-paste-on-demand`, now #18): dragging from the AIO
    works (the maintainer, 2026-11-02); a drag that went back and forth
    stuck, and the design was gone over: a drag ends with its button
    (TESTLOG 2026-11-03), built, on both machines, not yet tried there.
@@ -91,11 +96,8 @@
    build on its own branch: real relative movement while a program holds
    the pointer, the pointer kept on that computer meanwhile. The
    maintainer's choice (2026-11-03): after 1.2.0, as 1.2.1.
-2. **Then, with his OK:** the local branches pushed as pull requests and
-   merged in order - #5, #8, #9, #7, #10, #11, the fixes, #12, #13, file
-   progress, licences, docs - with Squash and merge, each branch deleted
-   after. A stacked branch is pointed at `main` BEFORE its base is deleted:
-   deleting the base first closes it (it happened, 2026-10-20).
+2. **Then the merges** (above; #14 has the steps). Nothing is merged
+   without the maintainer.
 3. **Code signing:** the maintainer applies to SignPath Foundation (2FA on
    GitHub first); then the SignPath project, the secret
    `SIGNPATH_API_TOKEN`, the variable `SIGNPATH_ORGANIZATION_ID`, and the
