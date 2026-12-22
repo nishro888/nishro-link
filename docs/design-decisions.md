@@ -466,6 +466,32 @@ level, which works at the login screen as it is. Only the clipboard needs the
 user's session; it is reached by running `wl-copy`/`xclip` *as that user*,
 with their session's environment.
 
+**Each process loads only its own part.** The tray, the desk agent, the paste
+helper and a moved window's process are the same program, started with
+different options. The program used to load all of itself before it looked
+at which - the network, the encryption, the control API - so each took about
+20 MB. `start.py` looks for a helper's option first and loads that helper
+alone: 10-13 MB each (2026-12-01, imports only, measured from source), and
+14-17 MB for the three that were measured installed and running. The
+rule that keeps it so: what only some processes use is imported where it is
+used, not at the top of a module they share. `test_start.py` starts every
+helper and fails if it loaded the rest.
+
+**Full and Lite: one place says what is on.** Lite is for computers with
+little memory. A mode asked about wherever it matters is, sooner or later,
+wrong in one of those places, so only `features.py` knows the modes: each
+one's switches, which are its own, and its limits. `Node.set_features` is
+the only way a change takes effect, and everything else asks whether one
+feature is on, or what its limit is. `features.py` also lists every helper
+and every loop that keeps looking at something, with when it runs.
+`test_features.py` finds both in the source and fails on one that is not
+listed - so nothing new starts running in Lite without being decided.
+
+Moved windows have a limit on pictures a second. The viewing computer says
+its own in `ready`, and the sending one keeps to the lower of the two. An
+older one does not know the word, but it waits for each picture to be
+acknowledged, so the viewing computer also spaces its acknowledgements.
+
 **In one sentence:** a system service so it works before login; on Windows it
 drives a small agent that follows whichever desktop is showing, because the
 lock screen lives on a desktop a service cannot reach directly.
@@ -672,6 +698,33 @@ until a paste asks for it.
   the picture ask where the pointer is; under Wayland nothing may, so the
   node tells it (at most 60 times a second, never from the input path), and
   it is a popup of the X11 kind, the one a program may place itself.
+
+**Switched off, a drag is kept, not ignored.** Dragging can be off
+(`features.py`; it is in Lite). Doing nothing at the edge would bring the
+stuck drag back: the button is let go of on the other computer, and the
+desktop the drag began on still waits for it. So with dragging off, the
+pointer stays on that computer while the left button pressed there is held.
+It is any use of the button, since a drag of files cannot be told from a
+selection until a pad has caught it.
+
+- With that computer's own mouse, its node keeps the pointer
+  (`crossing_held`, with no time limit).
+- With another's, the computer **driving** keeps it (`NodeCore._advance`),
+  since only it knows where its mouse is going. Each computer says
+  `dragging: false` in its hello or in a `can` message, and the hub passes it
+  on in its list of devices, for members that only talk through it. The
+  alternative was to let it go and play Esc and the release afterwards,
+  which is right for files - but Esc after a selection or a scroll bar can
+  close a dialog, or leave a full screen. It is kept for drivers too old to
+  know, which is what they always got.
+- The switch is taken up only **between** drags: one that began with a pad
+  has to end on it.
+
+Nothing starts the pad's helper either: `pad()` starts a missing one, too
+late for the drag that asked. It is started by a copy that can be pasted
+here, and let go of 10 seconds after nothing needs it - longer than a drop
+may still take to come - by a timer set when something stops needing it, not
+by looking again and again.
 
 **In one sentence:** announce on copy, fetch in paced chunks, text or PNG, so
 a large copy never holds up the pointer; files only when pasted, through a

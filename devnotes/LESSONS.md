@@ -113,6 +113,21 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **Caps Lock on fails tests that type into a real window**
+  (`test_window_win`: "HIJ" for "HIj", "AB" for "Ab", 2026-12-01). It looks
+  like a fault in the keys; the code was unchanged. **Works:** look first
+  (`[Console]::CapsLock`), and run the same tests on the commit before.
+- **A switch the manual describes may not be in the window.** *Move windows
+  between computers* never was (found 2026-12-01): its tests used the
+  control API, which had it. **Works:** a test of the window's own switch,
+  and each switch the manual names looked for in the window.
+- **A test that hopes to hit a narrow moment passes without the fix.** One
+  that let go of the paste helper as a copy came, over and over, did not
+  notice the fix taken out. **Works:** make the moment happen (call what
+  the timer would call, at that point), and take the fix out to see it fail.
+- **What a process needs is not what its imports measure.** The paste
+  helper's imports took 11.4 MB from source; built and running, 14.4.
+  **Works:** measure the built program before saying what it saves.
 - **Walk every way a thing can end without finishing.** The drag's tests
   followed drags that went over and were let go of there; the one reported
   stuck went over, came home, went over again. Its picture waited for the
@@ -268,6 +283,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Windows at run time
 
+- **A connection closed with something unread loses the last thing sent.**
+  Windows resets it, and the other end throws away what it had not read
+  yet. It took a refusal's reason (2026-12-01), as it once took the end of
+  a file copy. **Works:** say the last thing, then read until the other end
+  has gone, for a limited time (`winmove.refuse`, `files.py`'s `_drain`).
 - **Never make a ctypes type inside a function that runs again and again.**
   `ctypes.POINTER()` keeps every type it is given for ever (measured on
   Python 3.11; `WINFUNCTYPE()` is treated the same), so one made per call
