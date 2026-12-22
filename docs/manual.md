@@ -474,6 +474,25 @@ program holds open and will not share (a mail program's data file, say),
 is left out, and the rest still come; the tray icon names what was left
 out and why.
 
+**Signs by the pointer.** A small sign by the arrow says that a copy, a cut
+or a paste has worked, for about a second:
+
+- **Copied** or **Cut**, a moment after **Ctrl+C** or **Ctrl+X** (and
+  **Ctrl+Insert**, **Shift+Delete**), once the clipboard has really changed.
+  Nothing changed, no sign: Ctrl+C in a terminal stops a program and copies
+  nothing.
+- **Pasted from aio**, at **Ctrl+V** or **Shift+Insert**, when what you paste
+  was copied on that computer. A paste of something copied on the same
+  computer has no sign.
+- Files from another computer say **Pasted from aio** once they have all
+  arrived, or **Not pasted** if they could not come.
+
+It shows on the screen the pointer is on, whichever keyboard you typed on,
+and only while the computers are connected. It follows the keys: a copy
+from a menu has no sign. On Ubuntu, copying exactly the same thing again
+has none either - nothing there says it was copied again. Switch it off in
+**Settings → Developer options**.
+
 **Dragging files across.** Drag files or folders out of Explorer or Files,
 over the edge of the screen onto the other computer, and let go anywhere
 there: they are copied into **Desktop → Nishro Link Files** on that
@@ -814,6 +833,7 @@ change in one stays out of the other.
 | **Move windows between computers** ([§12](#12-moving-a-window-to-the-other-computer)) | off | off | The most, while a window is moved. |
 | **Drag files to another computer** ([§9](#9-everyday-use)) | on | off | Keeps a small helper running all the time. |
 | **Copy images** | on | on | About 60 MB for a moment, for a 4K screenshot. |
+| **Signs by the pointer** ([§9](#9-everyday-use)) | on | on (Windows), off (Linux) | Nothing worth counting on Windows; on Linux it keeps the small helper running. |
 
 Those are the switches as they come. Always on, in both modes: the mouse and
 keyboard, and copying and pasting text and files. With **Copy images** off,

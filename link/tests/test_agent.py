@@ -285,3 +285,22 @@ def test_characters_are_sent_to_the_agent_to_type():
             sent.append(msg)
     AgentInjector(Hub()).text("আম")
     assert sent == [{"t": "inj", "k": "text", "a": ["আম"]}]
+
+
+def test_the_sign_by_the_pointer_is_drawn_by_the_agent(relay):
+    relay["inj_proxy"].sign("Copied", "copy")
+    wait(lambda: relay["inj"].calls, "the sign")
+    assert relay["inj"].calls == [("sign", "Copied", "copy")]
+
+
+def test_a_call_that_fails_in_the_agent_does_not_end_its_reader(relay):
+    """Seen in the code, not yet on a desk: anything the injector raised
+    ended the reader, and every key after it was lost while the agent stayed
+    connected. A sign that cannot be drawn must cost nothing but the sign."""
+    def broken(*a):
+        raise OSError("cannot draw")
+    relay["inj"].sign = broken
+    relay["inj_proxy"].sign("Copied", "copy")
+    relay["inj_proxy"].key(30, True)
+    wait(lambda: relay["inj"].calls, "the key after it")
+    assert relay["inj"].calls == [("key", 30, 1)]

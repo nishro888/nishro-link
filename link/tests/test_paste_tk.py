@@ -133,3 +133,16 @@ def test_the_drag_helper_is_started_before_any_drag_needs_it():
     pic.warm()
     pic.warm()
     assert len(started) == 1 and pic.proc is started[0]
+
+
+def test_the_sign_by_the_pointer_goes_to_the_drag_helper_which_draws_it():
+    """signs.py; drawn by dragpic_gtk.Sign. Started for one if it is not up."""
+    started = []
+    pic = paste_tk.PictureProcess(lambda: started.append(Child()) or started[-1])
+    pic.send({"t": "sign", "text": "Copied", "icon": "copy", "x": 300, "y": 200,
+              "extra": "ignored"})
+    pic.send({"t": "sign", "text": "x" * 200, "icon": "warn", "x": "7", "y": None})
+    assert len(started) == 1
+    assert started[0].lines == [
+        {"t": "sign", "text": "Copied", "icon": "copy", "x": 300, "y": 200},
+        {"t": "sign", "text": "x" * 60, "icon": "warn", "x": 7, "y": 0}]
