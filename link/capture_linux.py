@@ -49,6 +49,10 @@ MEDIA_KEYS = frozenset({113, 114, 115, 163, 164, 165, 166})
 # computer anyway (NodeCore.local_key presses them here again).
 SYSTEM_KEYS = keymap.SYSTEM
 RESCAN_S = 2.0      # how often to look for a keyboard or mouse that has just appeared
+# The keys that make a device a keyboard: the letters. A mouse's side buttons
+# may be keys, a keyboard's media device has no letters and no pointer.
+TYPING_KEYS = frozenset(range(16, 26)) | frozenset(range(30, 39)) | \
+    frozenset(range(44, 51))
 
 
 def is_own_virtual_device(name: str) -> bool:
@@ -86,7 +90,10 @@ class LinuxCapture:
         self._paths = {}          # /dev/input/eventN -> the device open there
         self._skipped = {}        # path -> inode: looked at, not a keyboard or mouse
         self._lock = threading.Lock()   # the device list: the reader vs set_suppress
-        self._grabbed = False     # input is going elsewhere: devices are taken
+        # Taken with the mouse: devices that point and do not type. Every
+        # other device - a keyboard, its media keys, a keyboard with a pad
+        # of its own - is taken with the keys. See _regrab.
+        self._pointing = set()
         # By path: evdev's devices compare equal by what they are, and so
         # cannot go in a set.
         self._mice = set()        # the devices that move the pointer
@@ -98,8 +105,13 @@ class LinuxCapture:
         self._here = {}
         self._perm_denied = False
         self._sel = selectors.DefaultSelector()
+        # Number-pad keys held, as their press was sent (_numpad).
+        self._numpad_as = {}
         self._stop = False
-        self._btn = {272: "left", 273: "right", 274: "middle"}
+        # Back and forward: BTN_SIDE and BTN_EXTRA on most mice, BTN_BACK
+        # and BTN_FORWARD on some. They used to be read and dropped.
+        self._btn = {272: "left", 273: "right", 274: "middle",
+                     275: "back", 276: "forward", 277: "forward", 278: "back"}
 
     # ---- lifecycle ----
     def start(self, sink):
@@ -118,16 +130,24 @@ class LinuxCapture:
 
     def set_suppress(self, mouse: bool, keyboard: bool,
                      cursor_here: bool = False):
-        # cursor_here is unused here: evdev grabs whole devices and forwards
-        # raw deltas, so there is no anchor to place and no screen edge to be
-        # pinned against. Windows needs it; this does not.
-        self._sup_mouse = bool(mouse)
-        self._sup_kb = bool(keyboard)
-        # evdev grabs a whole device, so we can only take everything or nothing.
-        # Grab when either stream needs swallowing and re-inject nothing: the
-        # keyboard-only case (cursor here, someone else driving) still needs the
-        # mouse grabbed, and NodeCore already routes the keys back to us.
-        self._set_grab(self._sup_mouse or self._sup_kb)
+        """Take the mice while `mouse` is swallowed, the keyboards while
+        `keyboard` is. cursor_here is unused: evdev grabs whole devices and
+        forwards raw deltas, so there is no anchor to place and no screen
+        edge to be pinned against. Windows needs it; this does not.
+
+        Driven from another computer with the pointer here, only the mouse
+        is swallowed - its moves only ask for control back - and the
+        keyboard types here, as it is. This took both, once: evdev takes a
+        whole device, and the keyboard went with the mouse. Its keys came to
+        NodeCore, which plays nothing for the computer the pointer is on, so
+        they were lost (reported 2026-12-23: the AIO's keyboard dead under
+        the laptop's mouse; so since 0.9). A device is one or the other -
+        _regrab - so the two are taken apart."""
+        with self._lock:
+            if (bool(mouse), bool(keyboard)) == (self._sup_mouse, self._sup_kb):
+                return
+            self._sup_mouse, self._sup_kb = bool(mouse), bool(keyboard)
+            self._regrab()
 
     def note_injected(self, x: int, y: int) -> None:
         """We just placed the pointer ourselves; track it, or the next real
@@ -187,16 +207,19 @@ class LinuxCapture:
                 _close(d)
                 continue
             try:
-                mouse = (BTN_LEFT in caps.get(ec.EV_KEY, [])
-                         or REL_X in caps.get(ec.EV_REL, []))
+                keys = set(caps.get(ec.EV_KEY, []))
+                mouse = BTN_LEFT in keys or REL_X in caps.get(ec.EV_REL, [])
+                types = bool(keys & TYPING_KEYS)
             except Exception:
-                mouse = False
+                mouse = types = False
             with self._lock:
                 self._devs.append(d)
                 self._paths[path] = d
                 self._sel.register(d, selectors.EVENT_READ)
                 if mouse:
                     self._mice.add(path)
+                    if not types:
+                        self._pointing.add(path)
                 self._regrab()           # arrived while input is going elsewhere
 
     def _prune_here(self):
@@ -230,23 +253,23 @@ class LinuxCapture:
                 if dev is d:
                     del self._paths[path]
                     self._mice.discard(path)
+                    self._pointing.discard(path)
                     self._taken.discard(path)
                     for code in [c for c, p in self._here.items() if p == path]:
                         del self._here[code]     # nothing held on a device gone
         _close(d)
 
-    def _set_grab(self, on):
-        with self._lock:
-            if bool(on) == self._grabbed:
-                return
-            self._grabbed = bool(on)
-            self._regrab()
-
     def _regrab(self):
         """Lock held. Each device taken, or given back, as things now stand:
-        taken while input goes elsewhere - except a mouse left open."""
+        a mouse while the mouse is swallowed, anything else while the keys
+        are - except a mouse left open, or a keyboard with a key held here."""
         holding = set(self._here.values())
         for path, d in list(self._paths.items()):
+            # A device is a mouse only if it points and cannot type: a
+            # keyboard with a touchpad goes with the keys, or its keys would
+            # be lost whenever another computer drives this one - a touch on
+            # its pad still asks for control back (_motion).
+            taken = self._sup_mouse if path in self._pointing else self._sup_kb
             # A keyboard with a key held here waits for it: taken, the
             # desktop would never see that key come up, and it would stay
             # pressed here (reported 2026-11-21: Ctrl held while the pointer
@@ -254,7 +277,7 @@ class LinuxCapture:
             # maintainer's choice: a key stays where it was pressed until let
             # go. A whole device is taken or none of it, so the keyboard
             # meanwhile still types here.
-            want = (self._grabbed and not (self._mice_open and path in self._mice)
+            want = (taken and not (self._mice_open and path in self._mice)
                     and path not in holding)
             if want and path not in self._taken:
                 try:
@@ -288,7 +311,7 @@ class LinuxCapture:
                     self._prune_here()
                 except Exception:
                     pass                                   # P4: fail open
-        self._set_grab(False)
+        self.set_suppress(False, False)
 
     def _handle(self, e, ec, dev=None):
         if e.type == ec.EV_KEY:
@@ -315,8 +338,11 @@ class LinuxCapture:
             if val == 1 and {KEY_LEFTCTRL, KEY_RIGHTCTRL} <= self._held:
                 self.sink.on_failsafe()
                 return
-            if here and self._grabbed and val:
+            if here and self._sup_kb and val:
                 return       # typed on a keyboard still waiting: the desktop's
+            code = self._numpad(code, val)
+            if code is None:
+                return       # a number-pad 5 with Num Lock off: nothing at all
             # val passes through as itself, repeats included: dropping them meant
             # a key held on THIS machine also typed only one character over there.
             self.sink.on_key(code, val)
@@ -330,6 +356,24 @@ class LinuxCapture:
                 self.sink.on_wheel(0, e.value)
             elif e.code == ec.REL_HWHEEL:
                 self.sink.on_wheel(e.value, 0)
+
+    def _numpad(self, code, val):
+        """A number-pad key as this computer's Num Lock means it - the
+        keyboard it is typed on decides (the maintainer's choice,
+        2026-12-23): the digit with it on, the key it stands for with it off
+        (keymap.NUMPAD_OFF). Not known: a number pad is used for numbers.
+        Decided at the press, so its repeats and its release say the same
+        even if Num Lock changes while it is held."""
+        if code not in keymap.NUMPAD_OFF:
+            return code
+        if val == 1:
+            meant = code if keymap.numlock_now() is not False else keymap.NUMPAD_OFF[code]
+            self._numpad_as[code] = meant
+            return meant
+        meant = self._numpad_as.get(code, code)
+        if val == 0:
+            self._numpad_as.pop(code, None)
+        return meant
 
     def _motion(self, dx, dy):
         if self._sup_mouse:

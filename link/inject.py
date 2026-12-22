@@ -55,6 +55,8 @@ class WindowsInjector(Injector):
     LDOWN, LUP = 0x0002, 0x0004
     RDOWN, RUP = 0x0008, 0x0010
     MDOWN, MUP = 0x0020, 0x0040
+    XDOWN, XUP = 0x0080, 0x0100                    # back and forward, by XBUTTON
+    XBUTTON = {"back": 1, "forward": 2}
     WHEEL, HWHEEL = 0x0800, 0x1000
 
     # SendInput's own numbers, used for keys (so they carry a scan code) and
@@ -248,6 +250,10 @@ class WindowsInjector(Injector):
         self.ox, self.oy = int(ox), int(oy)
 
     def button(self, name, down):
+        which = self.XBUTTON.get(name)
+        if which is not None:
+            self.u.mouse_event(self.XDOWN if down else self.XUP, 0, 0, which, self.MARK)
+            return
         flags = {
             ("left", True): self.LDOWN, ("left", False): self.LUP,
             ("right", True): self.RDOWN, ("right", False): self.RUP,
@@ -301,7 +307,8 @@ class WindowsInjector(Injector):
         # The virtual key goes along with it, so what each key MEANS is still
         # ours to say and does not depend on the layout Windows has loaded.
         scan = self.u.MapVirtualKeyW(vk, self.MAPVK_VK_TO_VSC_EX)
-        if (scan >> 8) == 0xE0 or vk in keymap.WINDOWS_EXTENDED                 or vk in keymap.MEDIA_VKS:
+        if (scan >> 8) == 0xE0 or vk in keymap.WINDOWS_EXTENDED \
+                or vk in keymap.MEDIA_VKS or evdev_code in keymap.EXTENDED_CODES:
             # Without this an arrow IS a number-pad key: they share a scan
             # code, and the prefix is the only difference (keymap.py).
             flags |= self.KEYEVENTF_EXTENDED
@@ -404,7 +411,8 @@ class LinuxInjector(Injector):
         from evdev import UInput, ecodes as e, AbsInfo
         self.e = e
         self.abs = screen is not None
-        keys = keymap.linux_keys() + [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE]
+        keys = keymap.linux_keys() + [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE,
+                                      e.BTN_SIDE, e.BTN_EXTRA]
         if self.abs:
             w, h = screen
             cap = {
@@ -416,7 +424,11 @@ class LinuxInjector(Injector):
         else:
             cap = {e.EV_KEY: keys, e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL, e.REL_HWHEEL]}
         self.ui = UInput(cap, name=VIRTUAL_DEVICE_NAME)
-        self._btn = {"left": e.BTN_LEFT, "right": e.BTN_RIGHT, "middle": e.BTN_MIDDLE}
+        self._btn = {"left": e.BTN_LEFT, "right": e.BTN_RIGHT, "middle": e.BTN_MIDDLE,
+                     "back": e.BTN_SIDE, "forward": e.BTN_EXTRA}
+        # A number-pad digit is a digit here whatever this computer's Num Lock
+        # is: the keyboard it was typed on has decided (keymap.NumpadDigits).
+        self._numpad = keymap.NumpadDigits()
 
     def move(self, dx, dy):
         if self.abs:
@@ -452,6 +464,7 @@ class LinuxInjector(Injector):
 
     def key(self, evdev_code, down):
         code, value = int(evdev_code), int(down)
+        code = self._numpad(code, value)
         if value == REPEAT:
             return self._repeat(code)
         self.ui.write(self.e.EV_KEY, code, value)
