@@ -123,12 +123,17 @@ nothing yet.
 The tray icon on the computer you paste on says **Files did not arrive**, with
 the reason, when a copy fails. Otherwise:
 
-- **Move the pointer to the computer you will paste on.** Files are fetched
-  when the pointer arrives there, not at every copy. A big copy takes a while
-  - the tray says when it starts, and its tooltip shows how far it has got -
-  and the tray says **Files are here** when you can paste.
+- **Copy, move the pointer across, then paste.** Files are offered for
+  pasting when the pointer arrives on the computer you paste on, and the
+  paste fetches them. A big copy takes a while; on Windows, Explorer shows
+  how far it has got.
+- **Look in Desktop → Nishro Link Files.** Files that were dragged across
+  land there. So do copied files if the paste could not be offered (the log
+  then says the paste helper did not start): they are fetched when the
+  pointer arrives, and a paste copies them on from there.
 - **Copy them again if you copied something else in between.** A newer copy,
   on either computer, takes the place of files that have not come over yet.
+- **A drag starts on Windows** for now. From Linux, copy and paste instead.
 - **Up to 2 GB a copy.** A bigger one is not offered; the log says so.
 - **In a group of three or more**, files go to and from the hub, not yet
   between two other devices.

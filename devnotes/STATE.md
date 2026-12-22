@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-10-23
+**Last updated:** 2026-11-18
 
 ## Versions
 
@@ -25,22 +25,57 @@
     Bangla typing and GNOME's `open_window` meet in one call), all
     resolved. Full suite there: 2361 passed, 2 skipped - and one failure,
     see "Test notes".
+  - **After the maintainer's manual test (2026-10-31)**, more for 1.2.0, as
+    local branches stacked on `release/1.2.0`, in merge order:
+    `fix/keys-windows-reserves` (Win+L from another keyboard locks the
+    computer), `fix/files-read-as-person-linux`, and
+    `feat/files-paste-on-demand` - files come only when something pastes
+    them, and files dragged from Windows over the edge go to the other
+    computer's folder, pictured following the pointer over there. Work in
+    progress: see "Next" 1.
 
 ## The test machines
 
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run the test build of 2026-10-19 - before send back, files and the
-  fixes above.
+- Both run a development install of `feat/files-paste-on-demand` with the
+  code of `581e606` (the paste fix): the AIO since 2026-11-03, the laptop
+  again since 2026-11-18, after a reset (TESTLOG). The maintainer's paste
+  laptop -> Files on the AIO worked (2026-11-02); dragging works both ways
+  with the AIO's mouse, but a drag that went back and forth stuck - fixed
+  in `204553a`, to try.
 - Checks on the AIO are made there by the maintainer, or by an assistant
   the maintainer coordinates outside this repository.
 
 ## Next - to publish 1.2.0
 
-1. **The maintainer's manual test** on both machines, on a build of
-   `release/1.2.0`: RELEASING.md section 3, which now has files, moving
-   windows and Bangla, plus the points under "Open" below.
+1. **Finish files** (`feat/files-paste-on-demand`): dragging from the AIO
+   works (the maintainer, 2026-11-02); a drag that went back and forth
+   stuck, and the design was gone over: a drag ends with its button
+   (TESTLOG 2026-11-03), built, on both machines, not yet tried there.
+   And a paste now gets the files as they are when it is made - a copied
+   file deleted or held open since is left out and named, the rest
+   arrive (TESTLOG 2026-11-03, later; the maintainer's choice): built,
+   on both machines since 07:44 (2026-11-03). To try there,
+   both ways and with either mouse: plain; over, home and over again; let
+   go at home; Esc; a flick at the edge; clicks over there raising no pad.
+   The picture on the AIO: under the pointer, or drifting? (The AIO's own
+   mouse moves it from a position Nishro tracks from raw movement, without
+   GNOME's acceleration.) Pastes: copied files with one deleted, a folder
+   with one deleted, AIO -> laptop in Explorer. On Ubuntu, Files reads the
+   clipboard on every change, so a copy comes when the pointer arrives:
+   kept for 1.2.0 and said in the manual (the maintainer's choice,
+   2026-11-03). Then Win+L by hand, and the rest of the manual test:
+   RELEASING.md section 3, plus the points under "Open" below.
+   **A game that reads raw mouse movement** (reported 2026-11-03: a
+   browser game saw no movement from the AIO's mouse; a mouse plugged into
+   the laptop worked). Cause: the laptop places its pointer for the other
+   computer's mouse (SetCursorPos), which is no mouse input - programs
+   reading raw input (games, a browser's pointer lock) see nothing. To
+   build on its own branch: real relative movement while a program holds
+   the pointer, the pointer kept on that computer meanwhile. The
+   maintainer's choice (2026-11-03): after 1.2.0, as 1.2.1.
 2. **Then, with his OK:** the local branches pushed as pull requests and
    merged in order - #5, #8, #9, #7, #10, #11, the fixes, #12, #13, file
    progress, licences, docs - with Squash and merge, each branch deleted
@@ -56,6 +91,13 @@
    the metainfo `<release>`, the file names in the docs; tag `v1.2.0-rc1`,
    install the published files on both, section 3 in full; then `v1.2.0`.
 5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
+   - **1.2.1: raw mouse movement for games** (Next 1, above) - the
+     maintainer's choice.
+   - **Files on Ubuntu only at the paste**: a staging folder that fetches a
+     file when it is opened (FUSE), so Files' look at the clipboard no
+     longer brings the copy. And the Linux paste helper waits inside a
+     paste while a big copy comes, answering nothing else meanwhile - a
+     second paste at that moment could fail.
    - **The keyboard sign** - done, on the local branch `feat/keyboard-sign`
      (TESTLOG 2026-10-23); still to see on the AIO.
    - **Windows.Graphics.Capture** - built and measured on
@@ -63,11 +105,14 @@
      hidden the way a moved one is (moving-windows.md section 10, "Tried").
      The maintainer chooses.
    - **Drag and drop across the edge** - what it would take, on
-     `feat/drag-and-drop` (docs/drag-and-drop.md); an experiment on the AIO
-     first.
-   - Then: sending a window on to a third device, the GNOME extension,
-     monitor changes on Linux without a restart, *Find the pointer* on KDE,
-     a PAKE.
+     `feat/drag-and-drop` (docs/drag-and-drop.md). Dragging to the other
+     computer's folder from Windows is now part of 1.2.0 (above).
+   - **A GNOME Shell extension** to hide a window sent from Linux (it now
+     stays on both screens) - the maintainer's choice, after 1.2.0.
+   - **Ctrl+Alt+Del from another keyboard** - Windows takes it from no
+     program; needs the SendSAS policy. After 1.2.0.
+   - Then: sending a window on to a third device, monitor changes on Linux
+     without a restart, *Find the pointer* on KDE, a PAKE.
 
 ## Test notes
 

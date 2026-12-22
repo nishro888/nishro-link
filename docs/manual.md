@@ -439,10 +439,39 @@ Alt with another key works there as on its own keyboard.
 from a web page) on one computer, move to another, paste. Images up to 16 MB.
 
 Files and folders too: copy them in Explorer or Files, move to the other
-computer, and paste in any folder there. They come over in the background
-when the pointer arrives, and land first in **Desktop → Nishro Link Files**;
-a paste copies them on from there. Up to 2 GB a copy. In a group of three or
-more, files go to and from the hub, not yet between two other devices.
+computer, and paste them where you want them - in a folder, or in a program
+that takes pasted files. On Windows nothing travels until you paste: the
+paste fetches them from the other computer, and Explorer shows its usual
+progress while they come. On Ubuntu they usually come as soon as the
+pointer arrives: Files looks at the clipboard whenever it changes, and
+that fetches them, so the paste is quick. Paste again somewhere else and
+they come at once, from the first paste. Up to 2 GB a copy. In a group of
+three or more, files go to and from the hub, not yet between two other
+devices.
+
+What a paste gets is the files as they are when you paste, as in Explorer
+and Files: change a file after copying it, and the paste brings the
+changed one; delete one from a copied folder, and the folder comes
+without it. A file you copied that is gone by then, or one another
+program holds open and will not share (a mail program's data file, say),
+is left out, and the rest still come; the tray icon names what was left
+out and why.
+
+**Dragging files across.** Drag files or folders out of Explorer or Files,
+over the edge of the screen onto the other computer, and let go anywhere
+there: they are copied into **Desktop → Nishro Link Files** on that
+computer. It works with either computer's mouse. While you drag, that
+computer shows the files following its pointer, as its own drags look:
+their icons, how many, and where they will go. The picture goes the moment
+you let go. Nothing is taken away from where you dragged them. Dragging
+from Ubuntu, the pointer stops at the edge for a moment before it crosses,
+while Nishro Link gets ready to catch the drop over there.
+
+Changed your mind? Bring the files back to their own screen and drop them
+there, or press **Esc** on either keyboard while you still hold the
+button: the drag stops, and nothing is copied. If a drag ever stays stuck to
+the pointer, press **Esc** too.
+
 The tray icon says when files have arrived, or why they did not; a copy of
 20 MB or more also says when it starts, and the icon's tooltip shows how far
 it has got.
