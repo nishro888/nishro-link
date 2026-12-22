@@ -117,7 +117,6 @@ def test_bools_and_ints_mean_the_same_thing():
     assert keys(ui) == [(KEY_G, 1), (KEY_G, 1)]
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows injector")
 def windows_injector_on_paper(sent, scan=30):
     """A WindowsInjector with nothing of Windows in it but the structures.
 
@@ -127,6 +126,7 @@ def windows_injector_on_paper(sent, scan=30):
     fake of those would hide the one thing most worth getting right.
     """
     import ctypes
+    import ctypes.wintypes  # noqa: F401 - __init__ imports it, and _types() reads it
     from link.inject import WindowsInjector
     inj = WindowsInjector.__new__(WindowsInjector)
     inj.c = ctypes

@@ -990,7 +990,8 @@ def test_the_mode_and_its_switches_apply_at_once_and_are_kept_apart(app):
     assert app.api.node.move_windows is False and app.api.node.drag_files is False
     assert app.features_of.cget("text") == "In Lite mode"
     assert {k: v.get() for k, v in app.feature_vars.items()} == \
-        {"move_windows": False, "drag_files": False, "copy_images": True}
+        {"move_windows": False, "drag_files": False, "copy_images": True,
+         "copy_signs": sys.platform == "win32"}     # on where it costs nothing
     app.feature_vars["copy_images"].set(False)
     app._set_feature("copy_images")
     assert app.api.node.copy_images is False
@@ -998,7 +999,8 @@ def test_the_mode_and_its_switches_apply_at_once_and_are_kept_apart(app):
     app.run_mode.set("full")
     app._set_run_mode()
     assert {k: v.get() for k, v in app.feature_vars.items()} == \
-        {"move_windows": True, "drag_files": True, "copy_images": True}
+        {"move_windows": True, "drag_files": True, "copy_images": True,
+         "copy_signs": True}
     assert app.api.node.copy_images is True, "Lite's switch, not Full's"
 
 
