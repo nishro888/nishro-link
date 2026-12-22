@@ -278,3 +278,16 @@ def test_the_mark_is_found_wherever_the_frame_puts_it():
 def test_an_ordinary_window_is_not_taken_for_a_frame():
     assert not wg.shows_a_frame(picture(64, 8, fill=0x7F))
     assert not wg.shows_a_frame(marked(count=7)), "seven of the eight is not it"
+
+
+
+def test_a_number_pad_digit_is_a_digit_here_whatever_num_lock_is(monkeypatch):
+    """The keys come from the frame on the other computer, as its Num Lock
+    meant them; GNOME here would read a number-pad 7 as Home with its own
+    Num Lock off."""
+    from link import keymap
+    monkeypatch.setattr(keymap, "numlock_now", lambda: False)
+    w, p, _s = window()
+    w.key(71, True)                                # KP7, meaning 7
+    w.key(71, False)
+    assert p.said == [("key", 8, True), ("key", 8, False)]
