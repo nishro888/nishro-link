@@ -116,3 +116,51 @@ def test_a_click_on_the_pad_takes_it_away():
     settle(0.2)
     assert not pad.window.get_visible() and not pad.showing
     pad.close()
+
+
+# --------------------------------------- the sign by the pointer (signs.py)
+from link import signs                                          # noqa: E402
+
+
+def test_the_sign_stands_at_the_arrows_tail_comes_in_and_goes():
+    now = [100.0]
+    sign = dragpic_gtk.Sign(Gdk, GLib, Gtk, clock=lambda: now[0])
+    sign.handle({"t": "sign", "text": "Copied", "icon": "copy", "x": 300, "y": 200})
+    settle(0.1)
+    w = sign.window
+    assert w is not None and w.get_visible()
+    assert w.get_window_type() == Gtk.WindowType.POPUP and not w.get_accept_focus()
+    assert w.get_position() == (300 + signs.TAIL[0], 200 + signs.TAIL[1])
+    assert sign.label.get_text() == "Copied"
+    now[0] += signs.IN_S + 0.1
+    settle(0.1)
+    assert abs(w.get_opacity() - signs.OPACITY / 255) < 0.01
+    now[0] += signs.HOLD_S + signs.OUT_S
+    settle(0.1)
+    assert not w.get_visible() and sign._timer is None, "gone, and its timer with it"
+    sign.close()
+
+
+def test_a_warning_has_its_own_colour_and_a_long_text_is_cut():
+    sign = dragpic_gtk.Sign(Gdk, GLib, Gtk)
+    sign.handle({"t": "sign", "text": "Not pasted", "icon": "warn", "x": 10, "y": 10})
+    settle(0.1)
+    assert sign.box.get_style_context().has_class("nl-warn")
+    sign.handle({"t": "sign", "text": "x" * 200, "icon": "copy", "x": 10, "y": 10})
+    settle(0.1)
+    assert not sign.box.get_style_context().has_class("nl-warn")
+    assert len(sign.label.get_text()) == 60
+    sign.close()
+    assert sign.window is None
+
+
+def test_near_the_edge_of_the_screen_the_sign_stays_on_it():
+    area = Gdk.Display.get_default().get_monitor(0).get_workarea()
+    sign = dragpic_gtk.Sign(Gdk, GLib, Gtk)
+    sign.handle({"t": "sign", "text": "Pasted from aio", "icon": "paste",
+                 "x": area.x + area.width - 1, "y": area.y + area.height - 1})
+    settle(0.1)
+    x, y = sign.window.get_position()
+    w, h = sign.window.get_size()
+    assert x + w <= area.x + area.width and y + h <= area.y + area.height
+    sign.close()
