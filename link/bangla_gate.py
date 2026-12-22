@@ -12,11 +12,39 @@ key path runs with the node's lock held, and a process list - however quick
 """
 from __future__ import annotations
 
+import ctypes
+import ctypes.wintypes as wt
+import functools
 import sys
 import threading
 
 AVRO = "avro keyboard.exe"
 EVERY_S = 3.0
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    # Made once, here - never inside running_programs. POINTER() keeps every
+    # type it is given for ever, and a type made at every look left about 7 KB
+    # behind every 3 seconds: the service reached 1 GB in five days (reported
+    # 2026-11-29).
+    _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD),
+                ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_void_p),
+                ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD),
+                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260)]
+
+
+@functools.lru_cache(maxsize=None)
+def _kernel32():
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+    k32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.CloseHandle.argtypes = [wt.HANDLE]
+    return k32
 
 
 def running_programs() -> set:
@@ -27,24 +55,7 @@ def running_programs() -> set:
     """
     if sys.platform != "win32":
         return set()
-    import ctypes
-    import ctypes.wintypes as wt
-
-    class PROCESSENTRY32W(ctypes.Structure):
-        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD),
-                    ("th32ProcessID", wt.DWORD),
-                    ("th32DefaultHeapID", ctypes.c_void_p),
-                    ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
-                    ("th32ParentProcessID", wt.DWORD),
-                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
-                    ("szExeFile", ctypes.c_wchar * 260)]
-
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
-    k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
-    k32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
-    k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
-    k32.CloseHandle.argtypes = [wt.HANDLE]
+    k32 = _kernel32()
     TH32CS_SNAPPROCESS = 0x00000002
     snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
     if not snap or snap == wt.HANDLE(-1).value:
