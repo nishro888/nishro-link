@@ -36,11 +36,14 @@ from link import keymap                                      # noqa: E402
 from link.inject import WindowsInjector                      # noqa: E402
 
 WH_KEYBOARD_LL, WH_MOUSE_LL = 13, 14
-WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN = 0x0100, 0x0101, 0x0104
+WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 WM_MOUSEMOVE = 0x0200
 LLKHF_INJECTED, LLKHF_EXTENDED = 0x10, 0x01
 LLMHF_INJECTED = 0x01
 MAPVK_VK_TO_VSC_EX = 4
+# This test's own events carry it (WindowsInjector.MARK); those Nishro Link
+# plays for another computer's keyboard and mouse, if it runs here, do not.
+MARK = 0x4E4C5445
 
 
 class KBDLLHOOKSTRUCT(ctypes.Structure):
@@ -82,30 +85,37 @@ class Watcher:
 
     def _on(self, code, wparam, lparam):
         if code == 0:
+            # The SYS ones too: with Alt held, a key and its release are
+            # "system" keys - left out, an injected release got through.
             if self.which == WH_KEYBOARD_LL and wparam in (WM_KEYDOWN,
                                                            WM_SYSKEYDOWN,
-                                                           WM_KEYUP):
+                                                           WM_KEYUP,
+                                                           WM_SYSKEYUP):
                 kb = ctypes.cast(lparam,
                                  ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 injected = bool(kb.flags & LLKHF_INJECTED)
+                ours = injected and (kb.extra or 0) == MARK
                 self.seen.append({"vk": kb.vkCode, "scan": kb.scanCode,
-                                  "up": wparam == WM_KEYUP,
-                                  "injected": injected,
+                                  "up": wparam in (WM_KEYUP, WM_SYSKEYUP),
+                                  "injected": injected, "ours": ours,
                                   "extended": bool(kb.flags & LLKHF_EXTENDED)})
-                # ONLY our own injections are swallowed. A hook swallowing
+                # ONLY this test's own keys are swallowed. A hook swallowing
                 # everything leaves the person unable to type at all if this
                 # process ever outlives the test - which happened: a test run
                 # left hanging in the background ate every keystroke on the
                 # machine until it was restarted. A key the person actually
-                # pressed must always pass through, whatever goes wrong here.
-                return 1 if injected else self.user32.CallNextHookEx(
+                # pressed must always pass through, whatever goes wrong here -
+                # and so must one Nishro Link plays for the other computer's
+                # keyboard: injected too, and eaten while these ran (2026-11-01).
+                return 1 if ours else self.user32.CallNextHookEx(
                     None, code, wparam, lparam)
             if self.which == WH_MOUSE_LL and wparam == WM_MOUSEMOVE:
                 ms = ctypes.cast(lparam,
                                  ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                injected = bool(ms.flags & LLMHF_INJECTED)
                 self.seen.append({
-                    "x": ms.pt.x, "y": ms.pt.y,
-                    "injected": bool(ms.flags & LLMHF_INJECTED)})
+                    "x": ms.pt.x, "y": ms.pt.y, "injected": injected,
+                    "ours": injected and (ms.extra or 0) == MARK})
         return self.user32.CallNextHookEx(None, code, wparam, lparam)
 
     def _pump(self):
@@ -136,17 +146,20 @@ class Watcher:
         self.unhook()
 
     def ours(self):
-        """Only what Nishro Link injected.
+        """Only what this test injected.
 
         These hooks watch the WHOLE machine, so anything the person does
         while the suite runs arrives here too - and did: seven of these
         tests failed in one run because the maintainer was typing at the
         time, one of them (`a key Windows has no name for`) simply because
-        it asserted that NO key had been seen. A test that watches the real
-        system must look only at its own input, or using the computer breaks
-        the build.
+        it asserted that NO key had been seen. And seven again when the
+        typing came from the other computer's keyboard, through Nishro Link
+        running here: injected as well, so "injected" was not enough - the
+        test's own events carry MARK. A test that watches the real system
+        must look only at its own input, or using the computer breaks the
+        build.
         """
-        return [e for e in self.seen if e.get("injected")]
+        return [e for e in self.seen if e.get("ours")]
 
     def wait_for(self, how_many, timeout=4.0):
         end = time.monotonic() + timeout
@@ -181,7 +194,9 @@ def mouse():
 
 @pytest.fixture
 def injector():
-    return WindowsInjector()
+    inj = WindowsInjector()
+    inj.MARK = MARK
+    return inj
 
 
 def hardware_scan(vk):
@@ -256,7 +271,10 @@ def test_what_the_person_does_while_this_runs_is_ignored(keys, injector):
     not break the build.
     """
     keys.seen.append({"vk": 0x41, "scan": 30, "up": False,
-                      "injected": False, "extended": False})
+                      "injected": False, "ours": False, "extended": False})
+    # and one Nishro Link played for the other computer's keyboard
+    keys.seen.append({"vk": 0x43, "scan": 46, "up": False,
+                      "injected": True, "ours": False, "extended": False})
     injector.key(keymap.E["B"], True)
     try:
         seen = keys.wait_for(1)
@@ -383,3 +401,96 @@ def test_nothing_to_type_sends_nothing(keys, injector):
     injector.text("")
     time.sleep(0.3)
     assert keys.ours() == []
+
+
+# ---------------------------------------- what Windows keeps for itself
+VK_WIN, VK_L, MASK = 0x5B, 0x4C, 0xE8
+
+
+def seq(events):
+    return [(e["vk"], "up" if e["up"] else "down") for e in events]
+
+
+def settled(keys, timeout=0.6):
+    """Everything played, once nothing more has come for a moment."""
+    time.sleep(timeout)
+    return keys.ours()
+
+
+@pytest.fixture
+def locks(injector):
+    """The lock, stood in for: the real one would lock this laptop."""
+    calls = []
+    injector._lock = lambda: calls.append("lock")
+    return calls
+
+
+def press(injector, *names):
+    codes = [keymap.E[n] for n in names]
+    for c in codes:
+        injector.key(c, True)
+    for c in reversed(codes):
+        injector.key(c, False)
+
+
+def test_win_l_locks_the_computer_instead_of_being_typed(keys, injector, locks):
+    """Windows takes Win+L from no program - played, it does nothing, on
+    purpose. From another computer's keyboard it is done the way Windows
+    offers instead: the screen is locked. Reported: Win+L on the AIO's
+    keyboard, the pointer on the laptop, and the laptop did not lock."""
+    press(injector, "LEFTMETA", "L")
+    assert locks == ["lock"]
+    assert seq(settled(keys)) == [(VK_WIN, "down"), (MASK, "down"), (MASK, "up"),
+                                  (VK_WIN, "up")],         "the L never typed, and letting go of Win masked so Start does not open"
+
+
+def test_the_right_windows_key_locks_too(keys, injector, locks):
+    press(injector, "RIGHTMETA", "L")
+    assert locks == ["lock"]
+
+
+def test_a_held_l_locks_once_and_none_of_it_is_typed(keys, injector, locks):
+    w, l = keymap.E["LEFTMETA"], keymap.E["L"]
+    injector.key(w, True)
+    injector.key(l, True)
+    for _ in range(3):
+        injector.key(l, 2)                       # auto-repeat
+    injector.key(l, False)
+    injector.key(w, False)
+    assert locks == ["lock"]
+    assert all(e["vk"] != VK_L for e in settled(keys))
+
+
+def test_l_alone_or_with_other_modifiers_is_just_l(keys, injector, locks):
+    press(injector, "L")
+    press(injector, "LEFTCTRL", "L")
+    press(injector, "LEFTSHIFT", "L")
+    assert locks == []
+    assert [e for e in seq(settled(keys)) if e[0] == VK_L] == [(VK_L, "down"), (VK_L, "up")] * 3
+
+
+@pytest.mark.parametrize("name", ["D", "E", "R", "TAB", "LEFT", "1"])
+def test_every_other_windows_key_combination_is_played_as_pressed(keys, injector, locks, name):
+    press(injector, "LEFTMETA", name)
+    vk = keymap.evdev_to_vk(keymap.E[name])
+    assert locks == []
+    assert seq(settled(keys)) == [(VK_WIN, "down"), (vk, "down"), (vk, "up"), (VK_WIN, "up")]
+
+
+@pytest.mark.parametrize("names", [
+    ("LEFTCTRL", "C"), ("LEFTCTRL", "LEFTSHIFT", "ESC"), ("LEFTALT", "TAB"),
+    ("LEFTALT", "F4"), ("LEFTSHIFT", "RIGHT"), ("LEFTCTRL", "LEFTALT", "T"),
+    ("RIGHTCTRL", "RIGHTALT", "DELETE"), ("LEFTMETA", "LEFTSHIFT", "S")])
+def test_modifiers_and_keys_arrive_exactly_as_pressed(keys, injector, locks, names):
+    """Win, Ctrl, Shift and Alt with any key: every press and release, in
+    the order made - Windows itself decides what the combination does."""
+    press(injector, *names)
+    vks = [keymap.evdev_to_vk(keymap.E[n]) for n in names]
+    want = [(v, "down") for v in vks] + [(v, "up") for v in reversed(vks)]
+    assert locks == []
+    assert seq(settled(keys)) == want
+
+
+def test_the_reserved_list_says_what_each_is_done_as():
+    assert keymap.WINDOWS_RESERVED == {(frozenset({"win"}), keymap.E["L"]): "lock"}
+
