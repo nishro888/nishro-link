@@ -21,8 +21,6 @@ import os
 import re
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 if sys.platform == "win32":
@@ -168,6 +166,9 @@ class RemoteAPI:
         self.timeout = timeout
 
     def _call(self, path: str, body=None, timeout=None):
+        # Not at the top: helpers that only want to know where the service's
+        # files are would each load all it takes to fetch a page (start.py).
+        import urllib.request
         url = f"{self.base}{path}?t={self.token}"
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(
@@ -182,6 +183,7 @@ class RemoteAPI:
     def command(self, path: str, body: dict):
         # Some commands wait on people or the network (a search, a password
         # prompt, adding a device): give them the time they take.
+        import urllib.error
         try:
             return self._call(path, body or {}, timeout=max(self.timeout, 30))
         except urllib.error.HTTPError as e:

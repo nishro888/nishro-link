@@ -58,7 +58,7 @@ def launcher(extra=()) -> list:
         quiet = exe.with_name("pythonw.exe")
         exe = str(quiet if quiet.exists() else exe)
         code = (f"import sys; sys.path.insert(0, {root!r}); "
-                f"from link.nishro_link import main; sys.exit(main())")
+                f"from link.start import main; sys.exit(main())")
         return [exe, "-c", code, *extra]
     # The package's launcher by its full path first: an older per-user install
     # in ~/.local/bin comes earlier on PATH, and would be what a bare name ran.
@@ -68,7 +68,7 @@ def launcher(extra=()) -> list:
     # Not -m: that imports from the current directory first, and a login starts
     # programs in the home folder, where an old unpacked ~/link would win.
     code = (f"import sys; sys.path.insert(0, {root!r}); "
-            f"from link.nishro_link import main; sys.exit(main())")
+            f"from link.start import main; sys.exit(main())")
     return [sys.executable, "-c", code, *extra]
 
 
