@@ -34,7 +34,8 @@ import sys
 import threading
 import time
 
-from . import access, config, control_api, desk, desktop, pairing, userdirs
+from . import (access, config, control_api, desk, desktop, features, pairing,
+               start, userdirs)
 from .inject import make_injector
 from .node import Node, NodeCore
 from .runtime import RunLog, SingleInstance, log_path
@@ -176,27 +177,9 @@ def build_parser():
                     help="port for the local control UI (0 turns it off)")
     ap.add_argument("--no-window", action="store_true",
                     help="run without the application window (headless/service)")
-    ap.add_argument("--agent", nargs=2, metavar=("PORT", "TOKEN"),
-                    help=argparse.SUPPRESS)       # started by the Windows service
-    # One moved window, in the signed-in session: started by the service for
-    # each window, because a window and a frame only exist in a session
-    # (docs/moving-windows.md, window_host.py).
-    ap.add_argument("--window-host", nargs=5,
-                    metavar=("PORT", "TOKEN", "KIND", "WHICH", "WHOSE"),
-                    help=argparse.SUPPRESS)
-    ap.add_argument("--list-windows", nargs="*", default=None,
-                    metavar=("PORT", "TOKEN"), help=argparse.SUPPRESS)
-    ap.add_argument("--windows-back", action="store_true", help=argparse.SUPPRESS)
-    # Run by the Windows service as the person at the screen: the file list
-    # they copied, which Windows hides from the service (agent.py).
-    ap.add_argument("--clipboard-files", action="store_true", help=argparse.SUPPRESS)
-    # Started by Nishro Link as the person at the screen: holds files copied
-    # on another computer on this clipboard until a paste wants them (paste.py).
-    ap.add_argument("--paste-helper", nargs=2, metavar=("PORT", "TOKEN"),
-                    help=argparse.SUPPRESS)
-    # Started by that helper on Linux: the picture of files another computer
-    # is dragging, following the pointer here (dragpic_gtk).
-    ap.add_argument("--drag-picture", action="store_true", help=argparse.SUPPRESS)
+    # The tray and the parts started by the program itself: start.py, which
+    # runs them without loading any of this.
+    start.options(ap)
     # Run by the Windows setup wizard, elevated (wininstall.py).
     ap.add_argument("--install-service", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--uninstall-service", action="store_true",
@@ -211,8 +194,6 @@ def build_parser():
                          "launching it again shows the window")
     # Everyday controls without the window: the tray icon, and one-shot
     # commands (the Linux dock's right-click menu runs these).
-    ap.add_argument("--tray", action="store_true",
-                    help="show the tray icon (started at login)")
     ap.add_argument("--sharing", choices=["on", "off", "toggle"],
                     help="turn sharing on or off, then exit")
     ap.add_argument("--find-pointer", action="store_true",
@@ -494,24 +475,6 @@ def _no_access() -> int:
     return 3
 
 
-def _to_stdout(text: str) -> None:
-    """Straight to the standard output Windows gave this process: a windowed
-    build has no sys.stdout, and the service reads this down a pipe."""
-    if sys.platform != "win32":
-        sys.stdout.write(text)
-        sys.stdout.flush()
-        return
-    import ctypes
-    from ctypes import wintypes
-    k32 = ctypes.WinDLL("kernel32")
-    k32.GetStdHandle.restype = wintypes.HANDLE
-    k32.WriteFile.argtypes = [wintypes.HANDLE, ctypes.c_char_p, wintypes.DWORD,
-                              ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
-    data = text.encode("utf-8")
-    k32.WriteFile(k32.GetStdHandle(-11), data, len(data),                # STD_OUTPUT_HANDLE
-                  ctypes.byref(wintypes.DWORD()), None)
-
-
 def files_copied_by_person():
     """The files the person at the screen copied, asked of this program run
     as them (--clipboard-files): Windows hides them from the service. A list
@@ -528,11 +491,7 @@ def files_copied_by_person():
 
 def main() -> int:
     args, cfg = settings()
-    # Mouse events wait for Python's lock between threads. By default a busy
-    # thread keeps it 5 ms before others get a turn - a whole frame behind at
-    # a thousand reports a second. 1 ms bounds that wait; what it costs is a
-    # little switching on a program that is mostly asleep.
-    sys.setswitchinterval(0.001)
+    start.share_the_lock()
 
     if args.install_service or args.uninstall_service:
         from . import wininstall
@@ -540,63 +499,18 @@ def main() -> int:
             return wininstall.install(sys.executable, args.from_config)
         return wininstall.uninstall(purge=args.purge)
 
-    if args.tray:
-        from . import tray
-        return tray.run(lambda m: print(m, file=sys.stderr))
-    if args.paste_helper:
-        from . import paste
-        return paste.helper_main(int(args.paste_helper[0]), args.paste_helper[1])
-    if args.drag_picture:
-        from . import dragpic_gtk
-        return dragpic_gtk.main()
-    if args.clipboard_files:
-        import json
-        from . import clip_win
-        _to_stdout(json.dumps({"files": clip_win.get_files()}) + "\n")
-        return 0
+    # A helper started this way (`python -m link.nishro_link --tray`) works
+    # too, only heavier.
+    code = start.helper(args)
+    if code is not None:
+        return code
     if args.sharing or args.find_pointer or args.release_input:
         return one_shot(args)
 
     # Moving windows: whether this process is the service decides where the
     # part that shows a window has to be started (window_service.py).
-    from . import window_host, window_service
+    from . import window_service
     window_service.in_service(bool(args.service))
-
-    if args.window_host:
-        from . import window_host
-        port, token, kind, which, whose = args.window_host
-        why = window_host.one_window(int(port), token, kind, which, whose,
-                                     log=lambda m: print(m, flush=True))
-        if why:
-            print(why, flush=True)
-            return 2
-        return 0
-
-    if args.list_windows is not None:
-        # Asked of the session by the service, for the tray's menu. With a
-        # port and a token it answers down a loopback channel, because the
-        # service cannot read what a program on someone's desktop prints.
-        from . import window_host
-        if len(args.list_windows) >= 2:
-            why = window_host.send_list(int(args.list_windows[0]),
-                                        args.list_windows[1])
-            return 2 if why else 0
-        import json
-        print(json.dumps(window_host.movable()))
-        return 0
-
-    if args.windows_back:
-        # R6: put back anything left hidden when we last stopped.
-        from . import window_host
-        print(window_host.put_windows_back(lambda m: print(m, flush=True)))
-        return 0
-
-    if args.agent:
-        # The Windows service's hands on the desktop that is showing (agent.py).
-        from . import agent, winsvc
-        port, token = args.agent
-        return agent.run(int(port), token, desk_name=winsvc.own_desktop,
-                         showing=winsvc.showing_desktop)
 
     if not args.service and not args.no_window and not args.show and \
             not args.setup and not args.save:
@@ -620,7 +534,7 @@ def _windows_service_input(log):
     from . import agent, service, winsvc
     exe = sys.executable
     runner = f'"{exe}"' if getattr(sys, "frozen", False) else \
-        f'"{exe}" -m link.nishro_link'
+        f'"{exe}" -m link.start'
 
     def launch(port, token, desk):
         return winsvc.launch_in_console(f"{runner} --agent {port} {token}", desk)
@@ -778,11 +692,12 @@ def _engine(args, cfg, stop=None) -> int:
     # Bangla from another computer's keyboard, where Avro Keyboard runs here.
     from .bangla_gate import Gate
     n.bangla_gate = Gate(wanted=lambda: bool(cfg.get("bangla_phonetic", True)),
-                         log=log)
+                         log=log, busy=lambda: n.driven_from() is not None)
     n.bangla_ok = n.bangla_gate
-    n.move_windows = bool(cfg.get("move_windows", False))
+    n.on_driven = n.bangla_gate.wake
     n.serve_window = lambda ch, kind, which, whose, notes=None: \
-        window_service.attach(ch, kind, which, whose, log=log, notes=notes)
+        window_service.attach(ch, kind, which, whose, log=log, notes=notes,
+                              fps=n.limits.fps)
     n.window_sides = (("home", "away") if window_host.can_lend() else ("away",))
     n.window_pick = window_host.picks()        # GNOME: its own dialog chooses
     n.list_windows = lambda: window_service.windows_in_session(log)
@@ -801,7 +716,6 @@ def _engine(args, cfg, stop=None) -> int:
     # when something here pastes them (paste.py).
     from . import paste
     n.paste = paste.PasteBroker(n, paste.launcher(log), userdirs.paste_folder, log)
-    n.paste.ensure()
     # Files another computer is dragging, the pointer here: the same helper
     # shows them following the pointer. On Windows it asks where the pointer
     # is; under Wayland nothing may, so it is told.
@@ -818,6 +732,9 @@ def _engine(args, cfg, stop=None) -> int:
                                write=hub.clip_write, seq_fn=hub.clip_seq)
         n.clip.log = log
         hub.person_files = files_copied_by_person
+    # What is on, now that everything it switches is there - and the paste
+    # helper started, where dragging files needs it up (features.py).
+    n.set_features(features.mode(cfg), features.switches(cfg))
 
     if cfg["hub"]:
         where = f"waiting for a device, on the {cfg['side']}"

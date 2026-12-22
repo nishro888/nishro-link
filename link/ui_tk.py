@@ -31,7 +31,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox
 
-from . import (autostart, ui_arrange, ui_device, ui_help, ui_menu, ui_pair,
+from . import (autostart, features, ui_arrange, ui_device, ui_help, ui_menu, ui_pair,
                ui_theme)
 from .ui_kit import (Button, Card, Dot, Kit, Metric, Monitors, Pill, Scroll,
                      Segmented, Toggle, Tooltip, ago, field, info, keys, label)
@@ -886,6 +886,21 @@ class App:
                        "it ignores keys that arrive from another computer.").pack(
             side="left")
 
+        # Full or Lite (features.py): in force the moment it is picked, and
+        # the tray's "Lite mode" is the same switch.
+        perf = Card(box, kit, "Performance")
+        perf.pack(fill="x", pady=(12, 0))
+        self.run_mode = tk.StringVar(value=features.FULL)
+        row = tk.Frame(perf.body, bg=C["card"])
+        row.pack(fill="x")
+        Segmented(row, kit, ((features.FULL, "Full"), (features.LITE, "Lite")),
+                  self.run_mode, command=self._set_run_mode).pack(side="left")
+        info(row, kit, "Lite is for computers with little memory, 8 GB or less: "
+                       "the heavier features are off. The mouse, the keyboard, "
+                       "and copying text, images and files work as before. What "
+                       "each mode turns on is under Developer options.").pack(
+            side="left", padx=(8, 0))
+
         # Applied as soon as it is flipped, not by Save: it changes nothing in
         # the running program, and a switch that waits for a button reads as
         # broken.
@@ -937,6 +952,24 @@ class App:
         for w in sec.body.winfo_children():
             if isinstance(w, tk.Label):
                 w.configure(bg=C["card"])
+
+        # A switch for each feature that costs something (features.py) - the
+        # ones of the mode in force, which the heading names: each mode keeps
+        # its own.
+        dev = Card(box, kit, "Developer options")
+        dev.pack(fill="x", pady=(12, 0))
+        self.features_of = label(dev.body, kit, "", "small", "dim")
+        self.features_of.pack(anchor="w", pady=(0, 4))
+        self.feature_vars = {}
+        for f in features.FEATURES:
+            var = self.feature_vars[f.key] = tk.BooleanVar(value=f.full)
+            row = tk.Frame(dev.body, bg=C["card"])
+            row.pack(fill="x", pady=3)
+            Toggle(row, kit, var, command=lambda k=f.key: self._set_feature(k)
+                   ).pack(side="left")
+            tk.Label(row, text=f.label, font=F["body"], bg=C["card"],
+                     fg=C["ink"]).pack(side="left", padx=10)
+            info(row, kit, f.about).pack(side="left")
 
         bar = tk.Frame(box, bg=C["panel"])
         bar.pack(fill="x", pady=14)
@@ -1106,6 +1139,17 @@ class App:
             self.notify.set(bool(s["notify"]))
         if "bangla_phonetic" in s and self.bangla.get() != s["bangla_phonetic"]:
             self.bangla.set(bool(s["bangla_phonetic"]))
+        if "features" in s:
+            lite = s.get("mode") == features.LITE
+            if self.run_mode.get() != s.get("mode"):
+                self.run_mode.set(features.LITE if lite else features.FULL)
+            of = "In Lite mode" if lite else "In Full mode"
+            if self.features_of.cget("text") != of:
+                self.features_of.configure(text=of)
+            for key, var in self.feature_vars.items():
+                on = bool(s["features"].get(key))
+                if var.get() != on:
+                    var.set(on)
         if self.autostart is not None:
             a = s.get("autostart") or {}
             if self.autostart.get() != bool(a.get("on")):
@@ -1537,6 +1581,18 @@ class App:
     def _set_bangla(self) -> None:
         r = self.api.command("/api/config",
                              {"bangla_phonetic": bool(self.bangla.get())}) or {}
+        if r.get("error"):
+            self._say(r["error"], self.C["bad"])
+        self._poll_now()
+
+    def _set_run_mode(self) -> None:
+        self._set_now({"mode": self.run_mode.get()})
+
+    def _set_feature(self, key: str) -> None:
+        self._set_now({"features": {key: bool(self.feature_vars[key].get())}})
+
+    def _set_now(self, body: dict) -> None:
+        r = self.api.command("/api/config", body) or {}
         if r.get("error"):
             self._say(r["error"], self.C["bad"])
         self._poll_now()

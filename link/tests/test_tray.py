@@ -67,12 +67,33 @@ def test_the_menu_holds_the_everyday_controls():
     items = tray.menu(tray.state(status()))
     labels = [it.get("label") for it in items if it["kind"] != "sep"]
     assert labels == ["Connected · 2 of 3 online", "Sharing",
-                      "Release input", "Devices", "Open Nishro Link", "Hide this icon",
-                      "Quit Nishro Link"]
+                      "Release input", "Lite mode", "Devices", "Open Nishro Link",
+                      "Hide this icon", "Quit Nishro Link"]
     sharing = next(it for it in items if it.get("action") == "sharing")
     assert sharing["kind"] == "check" and sharing["checked"]
     assert next(it for it in items if it.get("default"))["action"] == "open"
     assert not items[0]["enabled"], "the first line is a statement, not a button"
+
+
+def test_lite_mode_is_ticked_while_it_is_on_and_switches_it():
+    def lite(items):
+        return next(it for it in items if it.get("action") == "lite")
+    assert not lite(tray.menu(tray.state(status())))["checked"]
+    assert lite(tray.menu(tray.state(status(mode="lite"))))["checked"]
+    assert not lite(tray.menu(tray.state(None)))["enabled"], "no service, nothing to switch"
+    sent = []
+
+    class API(FakeAPI):
+        def command(self, path, body):
+            sent.append((path, body))
+            self.s = dict(self.s, mode=body["mode"])
+            return {"ok": True}
+    t, ui = make(API(status(mode="full")))
+    t.poll_once()
+    t.act("lite")
+    t.poll_once()
+    t.act("lite")
+    assert sent == [("/api/config", {"mode": "lite"}), ("/api/config", {"mode": "full"})]
 
 
 def test_sharing_off_shows_unticked():
@@ -310,7 +331,7 @@ def test_the_windows_menu_is_built_from_the_same_data():
         assert h and default
         assert ids[default] == "open"
         assert set(a for a in ids.values() if a) == {
-            "sharing", "release", "add", "open", "hide", "quit"}
+            "sharing", "release", "lite", "add", "open", "hide", "quit"}
     finally:
         tray_win.u32.DestroyMenu(h)
 
