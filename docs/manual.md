@@ -421,6 +421,9 @@ exactly this.
 **Moving across.** Push the pointer off the edge of a screen across a bright
 line, and it appears on the next computer.
 
+**Buttons.** The left, right and middle buttons, the wheel, and a mouse's
+back and forward side buttons all act on the computer the pointer is on.
+
 **Taking control.** Just move the other computer's mouse. With **Settings →
 What takes control → A click** it takes a click instead; useful if a mouse gets
 bumped ([§15](#15-settings)).
@@ -437,7 +440,17 @@ Alt with another key works there as on its own keyboard. A key you are
 holding when the pointer crosses - Ctrl, say - stays with the computer you
 pressed it on until you let it go; press it again on the other one. On
 Ubuntu, that keyboard follows the pointer once you let go of the keys held
-there.
+there. The keyboard of a computer that another computer's mouse is driving
+still types on its own screen.
+
+**The number pad** types what its own keyboard's **Num Lock** says, on
+whichever computer the pointer is: with that keyboard's Num Lock on, digits;
+off, Home, End and the arrows. The other computer's Num Lock makes no
+difference, and **Num Lock itself stays with its keyboard**: pressed with the
+pointer on another computer, it switches the Num Lock of the computer the
+keyboard is plugged into, the one its light shows. Caps Lock is not like
+that: it acts on the computer the pointer is on, as letters do. Print Screen,
+Pause, the Menu key and F13-F24 go across like every other key.
 
 **Copy and paste.** Copy text or an image (a screenshot, a photo, an image
 from a web page) on one computer, move to another, paste. Images up to 16 MB.
