@@ -40,10 +40,19 @@ def reading_as_person():
     screen, on this thread, while this lasts - never the service's: a path
     to a file only SYSTEM may read, copied by someone who may not, must not
     send it to another computer. Windows: the service takes on their
-    identity for the moment (impersonation, per thread). Run as the person
-    already, nothing changes. Nobody signed in: OSError."""
+    identity for the moment (impersonation, per thread). Linux: the
+    thread's file identity becomes theirs - user, group and groups - while
+    root's stays everywhere else (_reading_as). Run as the person already,
+    nothing changes. Nobody signed in, or no way to be them: OSError."""
     if sys.platform != "win32":
-        yield
+        if not session.running_as_root():
+            yield
+            return
+        who = _person_identity()
+        if who is None:
+            raise OSError("nobody is signed in on this computer to read the files as")
+        with _reading_as(*who):
+            yield
         return
     import ctypes
     from ctypes import wintypes
@@ -110,6 +119,65 @@ def give_to_person(paths, whole: bool = True) -> None:
 
 
 # ------------------------------------------------------------------ Linux
+# The system calls that change the identity the kernel checks file access
+# against, for ONE thread: the raw calls, by number. glibc's own wrappers
+# for setgroups (and setuid and the rest) change every thread of the
+# process at once, by POSIX; the service's other threads must stay root.
+# By machine: setfsuid, setfsgid, setgroups.
+_FS_CALLS = {"x86_64": (122, 123, 116), "aarch64": (151, 152, 159)}
+
+
+def _person_identity():
+    """(uid, gid, groups) of the person at the screen, or None."""
+    s = session.active()
+    if s is None:
+        return None
+    try:
+        import pwd
+        gid = pwd.getpwnam(s["user"]).pw_gid
+        return s["uid"], gid, os.getgrouplist(s["user"], gid)
+    except (KeyError, ImportError, OSError):
+        return None
+
+
+@contextlib.contextmanager
+def _reading_as(uid: int, gid: int, groups):
+    """This thread checks file access as uid/gid/groups until the end -
+    and root's capabilities to read anything go with it: the kernel drops
+    them while the file user is not root, and gives them back after."""
+    import ctypes
+    import platform
+    calls = _FS_CALLS.get(platform.machine())
+    if calls is None:
+        raise OSError(f"cannot read files as the person on {platform.machine()}")
+    fsuid, fsgid, setgroups = calls
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    L, U = ctypes.c_long, ctypes.c_uint
+
+    def call(number, *args):
+        return libc.syscall(L(number), *args)
+
+    def groups_to(ids):
+        arr = (U * max(1, len(ids)))(*ids)
+        if call(setgroups, L(len(ids)), arr) != 0:
+            raise OSError(ctypes.get_errno(), "could not take on the person's groups")
+    before = os.getgroups()
+    groups_to(list(groups))
+    try:
+        call(fsgid, U(gid))
+        call(fsuid, U(uid))
+        # setfsuid says nothing of a failure: asked back - an id that is no
+        # id changes nothing and gives the current one.
+        if call(fsuid, U(0xFFFFFFFF)) != uid or call(fsgid, U(0xFFFFFFFF)) != gid:
+            raise OSError("could not take on the person's identity")
+        yield
+    finally:
+        call(fsuid, U(0))
+        call(fsgid, U(0))
+        groups_to(before)
+
+
 def _person():
     """(uid, gid) of the person at the screen, or None."""
     s = session.active()
