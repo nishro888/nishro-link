@@ -13,6 +13,7 @@ import socket
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -1478,3 +1479,53 @@ def test_a_drop_still_to_come_is_waited_for():
     """Let go of, a drag's drop may still be on its way (DROP_WAIT_S): a
     helper stopped before then would take it with it."""
     assert paste.REST_S > node_mod.DROP_WAIT_S
+
+
+# -------------------------------------- the sign by the pointer (signs.py)
+class SaysPasted(FetchesNothing):
+    def __init__(self):
+        super().__init__()
+        self.pasted_said = []
+
+    def pasted(self, who, ok):
+        self.pasted_said.append((who, ok))
+
+
+def test_the_sign_goes_to_the_helper_when_it_is_up_and_never_waits_for_one(tmp_path):
+    helpers = []
+
+    def launch(port, token):
+        helpers.append(FakeHelper(port, token))
+        return helpers[-1]
+    broker = paste.PasteBroker(SaysPasted(), launch, lambda: str(tmp_path), log=lambda m: None)
+    try:
+        broker.sign("Copied", "copy", 10, 20)          # no helper: nothing, at once
+        assert helpers == []
+        broker.keep(True)
+        wait_for(broker.ready, "the helper")
+        broker.sign("Pasted from aio", "paste", 300, 200)
+        wait_for(lambda: "sign" in helpers[0].kinds(), "the sign")
+        assert [m for m in helpers[0].got if m["t"] == "sign"] == [
+            {"t": "sign", "text": "Pasted from aio", "icon": "paste", "x": 300, "y": 200}]
+    finally:
+        broker.stop()
+
+
+def test_files_pasted_or_not_are_told_to_the_node_for_its_sign(tmp_path):
+    node = SaysPasted()
+    broker = paste.PasteBroker(node, lambda port, token: None, lambda: str(tmp_path),
+                               log=lambda m: None)
+    try:
+        broker._ch = types.SimpleNamespace(send=lambda m: None, close=lambda: None)  # one there
+        done = paste._Copy({"seq": 1, "origin": "desktop-1", "from": "laptop"})
+        failed = paste._Copy({"seq": 2, "from": "aio"})
+        let_go = paste._Copy({"seq": 3, "from": "aio"})
+        let_go.gone = True
+        broker._event(done, {"t": "listed", "items": []})
+        broker._event(done, {"t": "done", "tops": []}, last=True)
+        broker._event(failed, {"t": "failed", "why": "gone"}, last=True)
+        broker._event(let_go, {"t": "done", "tops": []}, last=True)
+        broker._event(done, {"t": "failed", "why": "late"}, last=True)   # already over
+        assert node.pasted_said == [("desktop-1", True), ("aio", False)]
+    finally:
+        broker.stop()

@@ -34,7 +34,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import features, files, keymap, pairing, protocol, runtime, secure, winmove
+from . import features, files, keymap, pairing, protocol, runtime, secure, signs, winmove
 from .baton import Arbiter, BatonState, ClaimDetector, Grant, now_ms
 from .clip import ClipboardSync
 from .motion import Cursor, exits, to_pixels
@@ -52,6 +52,9 @@ GATE_MOST_S = 2.0         # a drag kept at the edge waits this long, at most, fo
 GATE_BAND = 48            # px: moved this far from where it waited, a drag is staying here
 DROP_WAIT_S = 5.0         # a drop is taken this long after the release that made it
 KEY_ESC = 1               # evdev's number, as keymap counts keys on both systems
+# What a copy, cut or paste shortcut puts on the clipboard's queue (_sign_key):
+# never anything from a link, which only ever puts what starts with "clip".
+SIGN_ASKS = ("_copy", "_cut", "_paste")
 
 # "Leave this setting alone". Needed because None is a value reconfigure() has to
 # be able to SET - unpairing is peer_addr = None - and a sentinel that collides
@@ -1175,6 +1178,15 @@ class Node:
         # What else is on, and the mode's limits: set_features.
         self.copy_images = True
         self.limits = features.LIMITS[features.FULL]
+        # The sign by the pointer (signs.py): (text, icon, x, y) -> shown on
+        # this computer's screen by whatever draws there - the desk agent on
+        # Windows, the paste helper on Linux, which then has to be kept up
+        # (sign_needs_helper). Unset, there is none.
+        self.copy_signs = True
+        self.sign = None
+        self.sign_needs_helper = False
+        self._shortcuts = signs.Shortcuts()
+        self._sign_due = None           # a copy shortcut waiting for the clipboard to change
         # A release this desktop is owed for a drag that went over the edge:
         # played here onto the pad only - and, while it waits for the pad,
         # whatever was to be played here after it waits too, in order.
@@ -1832,6 +1844,7 @@ class Node:
         self.copy_images = bool(on["copy_images"])
         if not self.copy_images:
             self.clip.forget_image()
+        self.copy_signs = bool(on["copy_signs"])
         with self._lock:
             self._drag_files_set = bool(on["drag_files"])
             if not self._drag_held:
@@ -1852,7 +1865,7 @@ class Node:
             self._show_picture(None)
         keep = getattr(self.paste, "keep", None)
         if keep is not None:
-            keep(self.drag_files)
+            keep(self.drag_files or (self.copy_signs and self.sign_needs_helper))
 
     def _heard_can(self, who: str, msg: dict) -> None:
         """A computer linked to this one says what it will do from now on."""
@@ -2335,6 +2348,12 @@ class Node:
         if code == KEY_ESC and self._esc_stops_a_drag(down):
             return
         self._act(self.core.local_key, code, down)
+        with self._lock:
+            # Typed into this computer's programs: a press with the pointer
+            # here stays here (local_key), and a release ends whatever its
+            # press began, wherever that went.
+            if not down or not self.core.cursor_is_remote():
+                self._sign_key(code, int(down))
 
     def on_failsafe(self):
         self._act(self.core.local_failsafe)
@@ -2843,6 +2862,7 @@ class Node:
                     self.typing.interrupted()   # the caret is somewhere else
                 self.injector.button(what[1], what[2])
             elif kind == "key":
+                self._sign_key(what[1], what[2])
                 self.typing.key(what[1], what[2])
             elif kind == "wheel":
                 self.injector.wheel(what[1], what[2])
@@ -3216,15 +3236,21 @@ class Node:
         """
         while not self._stop:
             try:
-                msg = self._clip_q.get(timeout=0.4)
+                msg = self._clip_q.get(timeout=self._clip_wait())
             except queue.Empty:
                 msg = None
             if not self.connected():
                 self._was_remote = False
+                self._sign_due = None
                 continue                      # nobody to tell, nothing to fetch
             try:
-                out = self.clip.on_message(msg) if msg else self._clip_look()
+                if msg is not None and msg.get("t") in SIGN_ASKS:
+                    out, msg = self._sign_asked(msg), None
+                else:
+                    out = self.clip.on_message(msg) if msg else self._clip_look()
+                out = out + self._sign_looks()
             except Exception as e:
+                self._sign_due = None
                 self._log_async(f"clipboard error: {e!r}")
                 continue
             for m in out:
@@ -3261,6 +3287,100 @@ class Node:
             if busiest < self.CLIP_BACKLOG:
                 return
             time.sleep(0.002)
+
+    # ---------------------------------------------- the sign by the pointer
+    # "on copy/cut/paste, mouse arrow's tail should have a signal or something
+    # optimal animation as a sign of successfull copy/cut/paste" (2026-12-23).
+    # Only for what really happened - signs.py says what that is.
+
+    def _sign_key(self, code: int, value: int) -> None:
+        """Every key that reaches this computer's programs - typed here, or
+        played here for the computer driving it. A copy, cut or paste among
+        them: the clipboard's thread is told, and finds out what came of it
+        (_sign_asked). On the input path: a set, a clock, a put that never
+        waits - and nothing it does can cost the key."""
+        try:
+            what = self._shortcuts.key(code, value)
+            if what is None or not self.copy_signs or self.sign is None:
+                return
+            self._clip_q.put_nowait({"t": "_" + what, "at": time.monotonic()})
+        except Exception:
+            pass                            # a full queue: no sign, the key goes on
+
+    def _clip_wait(self) -> float:
+        """How long the clipboard's thread waits for news: a tick - less while
+        a copy shortcut waits for its sign, so it comes as the copy does."""
+        due = self._sign_due
+        if due is None:
+            return 0.4
+        if self.clip.cheap():
+            return 0.05                     # a look is a function call: every tick
+        at = due["looks"][0] if due["looks"] else due["until"]
+        return min(0.4, max(0.01, at - time.monotonic()))
+
+    def _sign_asked(self, msg: dict) -> list:
+        """A copy, cut or paste shortcut reached this computer's programs.
+        A copy waits for the clipboard to change (_sign_looks). A paste is
+        signed now if this clipboard holds what came from another computer -
+        looked at once more first, for a copy made since without a shortcut:
+        nearly free where there is a change counter, a program run where
+        there is not, and only then. Files promised from over there are
+        signed by paste.py when they have arrived (pasted). On the
+        clipboard's thread; returns what that look has to send."""
+        what = msg["t"][1:]
+        at = msg.get("at") if isinstance(msg.get("at"), float) else time.monotonic()
+        if what != "paste":
+            self._sign_due = {"what": what, "at": at, "until": at + signs.WAIT_S,
+                              "looks": [at + s for s in signs.LOOKS_S]}
+            return []
+        if (self.clip.ours is not None and self.clip.ours()) or self.clip.theirs() is None:
+            return []
+        out = self.clip.poll(force=not self.clip.cheap())
+        who = self.clip.theirs()
+        if who is not None:
+            self._show_sign(*signs.pasted(who))
+        return out
+
+    def _sign_looks(self) -> list:
+        """A copy shortcut waiting for its sign: shown once a change made here
+        has been seen since the key (clip.changed_at), or forgotten after
+        signs.WAIT_S. Where a look runs a program it is made at
+        signs.LOOKS_S only; where it is a function call, every tick makes
+        one (_clip_look). Returns what a look has to send."""
+        due = self._sign_due
+        if due is None:
+            return []
+        now, out = time.monotonic(), []
+        if not self.clip.cheap() and due["looks"] and now >= due["looks"][0]:
+            due["looks"].pop(0)
+            out = self.clip.poll(force=True)
+        seen = self.clip.changed_at
+        if seen is not None and seen >= due["at"] - signs.EARLY_S:
+            self._sign_due = None
+            self._show_sign(*signs.copied(due["what"] == "cut"))
+        elif now >= due["until"]:
+            self._sign_due = None           # nothing was copied: no sign
+        return out
+
+    def pasted(self, who: str, ok: bool) -> None:
+        """Files copied on `who` have been pasted here - or could not be
+        (paste.py). From the broker's threads."""
+        self._show_sign(*(signs.pasted(who) if ok else signs.NOT_PASTED))
+
+    def _show_sign(self, text: str, icon: str) -> None:
+        """The sign by the pointer, if the pointer is still on this screen:
+        gone to another since, it would be shown to nobody. Never from the
+        input path - it is a message to whatever draws it."""
+        if not self.copy_signs or self.sign is None:
+            return
+        with self._lock:
+            if self.core.cursor_is_remote():
+                return
+            x, y = self.core.cursor.x, self.core.cursor.y
+        try:
+            self.sign(text, icon, int(x), int(y))
+        except Exception as e:
+            self._log_async(f"the sign by the pointer could not be shown: {e!r}")
 
     def _clip_look(self) -> list:
         """One tick of watching our own clipboard.

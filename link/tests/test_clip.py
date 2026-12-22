@@ -824,3 +824,102 @@ def test_linux_says_there_is_an_image_without_reading_it(monkeypatch):
 def test_an_image_left_crosses_to_the_service_as_that_not_as_a_file():
     wire = clip.to_wire(clip.IMAGE_LEFT, lambda: pytest.fail("a file was asked for"))
     assert clip.from_wire(wire) == clip.IMAGE_LEFT
+
+
+# -------------------------------------- for the sign by the pointer (signs.py)
+def _arrives(s, text="from the laptop", origin="laptop", via="laptop", seq=9):
+    get = s.on_message({"t": "clipmeta", "origin": origin, "seq": seq,
+                        "formats": ["text"], "bytes": len(text), "from": via})
+    assert get
+    s.on_message({"t": "clipdata", "seq": seq, "format": "text", "i": 0, "n": 1,
+                  "v": text, "from": via})
+
+
+def test_a_copy_made_here_is_noted_when_it_is_seen():
+    s, b = sync()
+    s.poll()
+    assert s.changed_at is None
+    b.copy("hello")
+    s.poll()
+    assert s.changed_at is not None
+
+
+def test_the_same_thing_copied_again_is_noted_where_there_is_a_counter():
+    s, b = sync()
+    b.copy("hello")
+    s.poll()
+    s.changed_at = None
+    b.copy("hello")
+    assert s.poll() == [], "nothing new to announce"
+    assert s.changed_at is not None, "but it was copied"
+
+
+def test_without_a_counter_only_something_new_is_noted():
+    s, b = sync(native=False)
+    b.copy("hello")
+    s.poll()
+    first = s.changed_at
+    b.copy("hello")
+    s.poll(force=True)
+    assert s.changed_at == first, "the same text again cannot be told from no copy"
+
+
+def test_what_arrives_from_another_computer_is_not_a_copy_made_here():
+    s, b = sync()
+    s.poll()
+    _arrives(s)
+    s.poll()
+    s.poll(force=True)
+    assert s.changed_at is None
+
+
+def test_what_arrived_is_theirs_until_something_is_copied():
+    s, b = sync()
+    s.poll()
+    assert s.theirs() is None
+    _arrives(s)
+    s.poll()
+    assert s.theirs() == "laptop"
+    b.copy("mine")
+    s.poll()
+    assert s.theirs() is None
+
+
+def test_what_arrived_is_not_theirs_once_another_copy_is_announced():
+    s, b = sync()
+    _arrives(s)
+    s.on_message({"t": "clipmeta", "origin": "desktop-1", "seq": 3,
+                  "formats": ["text"], "bytes": 4, "from": "desktop-1"})
+    assert s.theirs() is None, "a paste now still gives the old one"
+
+
+def test_whose_it_is_is_who_copied_it_not_the_hub_that_passed_it_on():
+    s, b = sync()
+    _arrives(s, origin="desktop-1", via="laptop")
+    assert s.theirs() == "desktop-1"
+
+
+def test_what_could_not_be_written_is_nobodys():
+    s, b = sync()
+    b.write = lambda value: False
+    s._write = b.write
+    _arrives(s)
+    assert s.theirs() is None
+
+
+def test_files_put_on_the_clipboard_are_theirs():
+    s, b = sync()
+    assert s.files_arrived(["/tmp/a.txt"], who="aio") is True
+    assert s.theirs() == "aio"
+
+
+def test_what_arrived_copied_again_here_is_this_computers_own():
+    """The counter says it was put there again, here: by the person, from
+    this computer - the same text, but no longer what came."""
+    s, b = sync()
+    _arrives(s, text="the same")
+    s.poll()
+    assert s.theirs() == "laptop"
+    b.copy("the same")
+    s.poll()
+    assert s.theirs() is None
