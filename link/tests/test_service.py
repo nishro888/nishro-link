@@ -627,6 +627,39 @@ def _readers(path) -> str:
     return subprocess.run(["icacls", str(path)], capture_output=True, text=True).stdout
 
 
+def _shut_to_its_folder(path) -> bool:
+    """Is the file's list of who may read it protected - nothing the folder's
+    permissions say can reach it? Asked of Windows itself. It was asked of
+    PowerShell's Get-Acl, which printed nothing on CI, where it passed on the
+    laptop - most likely because steps there run in PowerShell 7, whose module
+    path, handed down, is known to keep Windows PowerShell from loading its own
+    Get-Acl. Asking Windows depends on no shell."""
+    import ctypes
+    from ctypes import wintypes as W
+    advapi = ctypes.WinDLL("advapi32")
+    advapi.GetNamedSecurityInfoW.argtypes = [
+        W.LPCWSTR, ctypes.c_int, W.DWORD, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p)]
+    advapi.GetNamedSecurityInfoW.restype = W.DWORD
+    advapi.GetSecurityDescriptorControl.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(W.WORD), ctypes.POINTER(W.DWORD)]
+    advapi.GetSecurityDescriptorControl.restype = W.BOOL
+    SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, SE_DACL_PROTECTED = 1, 4, 0x1000
+    dacl, sd = ctypes.c_void_p(), ctypes.c_void_p()
+    err = advapi.GetNamedSecurityInfoW(str(path), SE_FILE_OBJECT,
+                                       DACL_SECURITY_INFORMATION, None, None,
+                                       ctypes.byref(dacl), None, ctypes.byref(sd))
+    assert err == 0, f"GetNamedSecurityInfoW: {err}"
+    try:
+        control, revision = W.WORD(), W.DWORD()
+        assert advapi.GetSecurityDescriptorControl(sd, ctypes.byref(control),
+                                                   ctypes.byref(revision))
+        return bool(control.value & SE_DACL_PROTECTED)
+    finally:
+        ctypes.windll.kernel32.LocalFree(sd)
+
+
 @only_windows
 def test_the_handle_is_for_system_administrators_and_the_person_at_the_screen(tmp_path):
     h = service.publish(1234, "tok", tmp_path / "api.json")
@@ -636,11 +669,7 @@ def test_the_handle_is_for_system_administrators_and_the_person_at_the_screen(tm
     assert r"BUILTIN\Administrators:(F)" in readers
     assert r"BUILTIN\Users" not in readers and "Authenticated Users" not in readers
     assert "(I)" not in readers, "nothing may come from the folder's permissions"
-    import subprocess
-    shut = subprocess.run(["powershell", "-NoProfile", "-Command",
-                           f"(Get-Acl -LiteralPath '{h}').AreAccessRulesProtected"],
-                          capture_output=True, text=True, timeout=60).stdout.strip()
-    assert shut == "True", "a later change to the folder could open it again"
+    assert _shut_to_its_folder(h), "a later change to the folder could open it again"
 
 
 @only_windows
