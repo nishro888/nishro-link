@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-11-18
+**Last updated:** 2026-11-30
 
 ## Versions
 
@@ -39,12 +39,16 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- The laptop runs a development install of `fix/setup-name-clash` at
-  `b6a5689` (2026-11-21: a key ends where it began, a busy clipboard read
-  looked at again, --setup); the AIO, the code of `581e606` (2026-11-03)
-  until it installs that build. Local branches stacked in merge order:
+- The laptop runs a development install of `fix/avro-check-leak` at
+  `eee3ce8` (2026-11-29: the look for Avro no longer leaks; before it, a
+  key ends where it began, a busy clipboard read looked at again, --setup);
+  the AIO, the same without the leak fix (`b6a5689`, 2026-11-21), which is
+  Windows only. Local branches stacked in merge order:
   `feat/files-paste-on-demand` <- `fix/clipboard-busy-read` <-
-  `fix/keys-release-where-pressed` <- `fix/setup-name-clash`. The maintainer's paste
+  `fix/keys-release-where-pressed` <- `fix/setup-name-clash` <-
+  `fix/avro-check-leak`. The leak came with the Bangla pull request (#7),
+  so its fix must be in 1.2.0. Watched for 3 hours after the install: the
+  service no longer grows (TESTLOG 2026-11-29). The maintainer's paste
   laptop -> Files on the AIO worked (2026-11-02); dragging works both ways
   with the AIO's mouse, but a drag that went back and forth stuck - fixed
   in `204553a`, to try.
@@ -135,6 +139,10 @@
 
 ## Open
 
+- **Memory over days:** the fixed service was level over 3 hours of light
+  use (TESTLOG 2026-11-29). To read again after some days of normal use,
+  with moved windows and files sent: the service was 25.5 MB, the other
+  three 21-23 MB each, at 01:03 on 2026-11-30.
 - **The AIO once refused a window** (2026-10-15), cause unknown. Refusals
   now carry their reason - watch for it.
 - **Windows programs that will not hide** this way (their own per-pixel
