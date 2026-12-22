@@ -29,11 +29,12 @@ import os
 import queue
 import secrets
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
 
-from . import files, keymap, pairing, protocol, runtime, secure, winmove
+from . import features, files, keymap, pairing, protocol, runtime, secure, winmove
 from .baton import Arbiter, BatonState, ClaimDetector, Grant, now_ms
 from .clip import ClipboardSync
 from .motion import Cursor, exits, to_pixels
@@ -116,6 +117,9 @@ class NodeCore:
         # is switched off - it refuses input anyway (P6), but the pointer should
         # not try to go where it cannot arrive.
         self.rights = {}
+        # Computers files are not dragged from (features.py): the pointer
+        # stays on one while the left button pressed on it is held.
+        self.no_dragging = set()
 
         mine = layout.mine()
         if not mine:
@@ -293,6 +297,9 @@ class NodeCore:
         self.online.discard(old)
         if old in self.rights:
             self.rights[new] = self.rights.pop(old)
+        if old in self.no_dragging:
+            self.set_dragging(old, True)
+            self.set_dragging(new, False)
         self.adopt_layout(self.layout, keep_cursor=True)
         a.send.append(protocol.layout_msg(self.layout.to_dict(), self.placement))
         a.placement_changed = True
@@ -658,6 +665,14 @@ class NodeCore:
                                    "may_be_driven": d.get("may_be_driven", True)}
                        for d in self.devices
                        if d.get("name") and d["name"] != self.node}
+        self.no_dragging = {d["name"] for d in self.devices
+                            if d.get("name") and d.get("dragging") is False}
+
+    def set_dragging(self, who: str, on: bool) -> None:
+        """Can files be dragged from `who` over the edge?"""
+        # A new set each time: _advance may be reading the old one.
+        self.no_dragging = (self.no_dragging - {who} if on
+                            else self.no_dragging | {who})
 
     def _on_geom(self, a: Actions, msg: dict) -> None:
         """A peer's displays changed. The hub updates the arrangement, which
@@ -791,6 +806,14 @@ class NodeCore:
             if not self.layout.is_local(probe.move(dx, dy, allowed=allowed).screen):
                 allowed = {m.name for m in self.layout.machines() if m.owner == self.node}
                 a.held_at_edge = True
+        elif was_remote:
+            # Pressed on a computer files are not dragged from: nothing there
+            # could catch a drag that left, so the pointer stays on it until
+            # the button comes up - as it does with that computer's own mouse
+            # (Node._drag_follows).
+            there = self.layout.get(self.cursor.screen).owner
+            if there in self.no_dragging and self._pressed_on.get("left") == there:
+                allowed = {m.name for m in self.layout.machines() if m.owner == there}
         spot = self.cursor.move(dx, dy, allowed=allowed)
         if self.arbiter:
             self.arbiter.move_cursor(spot.screen, spot.x, spot.y)
@@ -1027,6 +1050,9 @@ class Node:
         # it is off, and every key passes through exactly as before.
         from . import bangla
         self.bangla_ok = lambda: False
+        # Told when another computer takes over here, on the input path: a
+        # flag raised, never a wait (bangla_gate.Gate.wake).
+        self.on_driven = lambda: None
         self.typing_bangla = False          # Avro starts in English, so do we
         self.typing = bangla.Composer(
             press=lambda code, value: self.injector.key(code, value),
@@ -1139,6 +1165,15 @@ class Node:
         self._pin_flip = 0
         self._mice_open = False         # capture_linux.open_mice, as we last set it
         self._abs_at = None             # where we last put the pointer ourselves
+        # Can files be dragged from here over the edge (features.py)? As in
+        # force, and as set: taken up only between drags (_drag_follows) - one
+        # that began with a drop pad has to end with it, and one that began
+        # without has to stay here.
+        self.drag_files = True
+        self._drag_files_set = True
+        # What else is on, and the mode's limits: set_features.
+        self.copy_images = True
+        self.limits = features.LIMITS[features.FULL]
         # A release this desktop is owed for a drag that went over the edge:
         # played here onto the pad only - and, while it waits for the pad,
         # whatever was to be played here after it waits too, in order.
@@ -1395,8 +1430,13 @@ class Node:
                       if name == self.core.node else self.core.rights.get(name, {}))
             version = self.version if name == self.core.node else \
                 self.versions.get(name)
+            # As it is now, never as a saved list has it.
+            d.pop("dragging", None)
+            drags = (self._drag_files_set if name == self.core.node
+                     else name not in self.core.no_dragging)
             out.append(dict(d, **rights, **({"version": version} if version
-                                             else {})))
+                                             else {}),
+                            **({} if drags else {"dragging": False})))
         return out
 
     def paired(self) -> bool:
@@ -1541,6 +1581,7 @@ class Node:
         sync.fetch_files = self._clip_fetch_files
         sync.offer_paste = self._clip_offer_paste
         sync.ours = self._clip_ours
+        sync.images = lambda: self.copy_images
 
     # How many copies of files are still offered: an older one asked for
     # after a newer copy is simply gone.
@@ -1768,6 +1809,67 @@ class Node:
     # member over the link to dial in and be shown it ("wopen"); when it lives
     # on a member, that member dials in and offers it.
 
+    # ------------------------------------------------------ what is on
+    def set_features(self, mode: str, on: dict) -> None:
+        """What is on from now on, and the mode's limits (features.py). The
+        one place anything changes when a switch or the mode does:
+
+        - windows on another screen come home when moving them goes off, or
+          when the limits get lower;
+        - an image offered and never asked for is let go of;
+        - dragging changes between drags, never during one, and the paste
+          helper stays up only while it is on;
+        - the other computers are told.
+        """
+        before = self.abilities()
+        limits = features.LIMITS[mode]
+        lower = limits.windows < self.limits.windows
+        self.limits = limits
+        moved, self.move_windows = self.move_windows, bool(on["move_windows"])
+        if moved and (lower or not self.move_windows):
+            self.bring_windows_home(None)
+        self.copy_images = bool(on["copy_images"])
+        if not self.copy_images:
+            self.clip.forget_image()
+        with self._lock:
+            self._drag_files_set = bool(on["drag_files"])
+            if not self._drag_held:
+                self._take_up_dragging()
+            self._drag_follows()
+        if self.abilities() != before:
+            self._send(protocol.can(**self.abilities()))
+            self._broadcast_group()
+
+    def abilities(self) -> dict:
+        """What the other computers are told this one will do."""
+        return {"windows": self.window_can_move(), "dragging": self._drag_files_set}
+
+    def _take_up_dragging(self) -> None:
+        """Dragging as it was set, in force. Between drags, lock held."""
+        self.drag_files = self._drag_files_set
+        if not self.drag_files:
+            self._show_picture(None)
+        keep = getattr(self.paste, "keep", None)
+        if keep is not None:
+            keep(self.drag_files)
+
+    def _heard_can(self, who: str, msg: dict) -> None:
+        """A computer linked to this one says what it will do from now on."""
+        self.window_peers[who] = bool(msg.get("windows"))
+        with self._lock:
+            self.core.set_dragging(who, msg.get("dragging") is not False)
+        self._broadcast_group()             # the hub: so everyone knows it
+
+    def _windows_full(self) -> str:
+        """Why one more window cannot be moved, or "" if it can."""
+        most = self.limits.windows
+        if len(self.windows_away) < most:
+            return ""
+        if most == 1:
+            return "a window is already moved, and Lite mode moves one at a time"
+        return (f"{most} windows are already on another screen, "
+                f"which is as many as Nishro Link will move at once")
+
     def window_can_move(self) -> bool:
         """Is this computer willing and able to move windows either way?"""
         return bool(self.move_windows and self.serve_window and self.window_sides)
@@ -1786,9 +1888,9 @@ class Node:
         if not self._peer_moves_windows(who):
             return (f"{who} cannot show a window from here - switch it on there, "
                     f"or update Nishro Link there")
-        if len(self.windows_away) >= winmove.MOST_AWAY:
-            return (f"{winmove.MOST_AWAY} windows are already on another screen, "
-                    f"which is as many as Nishro Link will move at once")
+        full = self._windows_full()
+        if full:
+            return full
         which_id = str(which)
         mine = f"{self.core.node}:{which_id}"
         if mine in self.windows_away:
@@ -1849,6 +1951,15 @@ class Node:
         """Hand one window to the part of Nishro Link that has a screen, and
         keep it in the list while it is away."""
         key = f"{whose}:{which}"
+        if (kind == "show" and key not in self.windows_away
+                and self.limits.windows < winmove.MOST_AWAY):
+            # Theirs counts here too where the limit is low: a frame costs
+            # this computer as much as lending one does. Theirs to say why.
+            full = self._windows_full()
+            if full:
+                self._log(f"a window from {whose} was not shown: {full}")
+                winmove.refuse(ch, full)
+                return
         # The SAME window can go again as soon as it is home, so two runs
         # share a key: the one finishing and the one starting. Each run
         # therefore carries a mark of its own, and only ever forgets its own
@@ -2309,6 +2420,24 @@ class Node:
             self._drag_begun(how)
         elif not held and self._drag_held:
             self._drag_over(remote)
+        if self.drag_files:
+            self._drag_by_pad(a, held, how, remote)
+        else:
+            # Files are not dragged from here: no pad is coming to catch a
+            # drag that left, so it must not leave - and nobody can tell a
+            # drag of files from anything else done with the button held, so
+            # the pointer stays here until it comes up. With our own mouse
+            # that is this; the one driving us keeps it here itself
+            # (NodeCore._advance). Only skipping the pad would bring the
+            # stuck drag back: the button let go of over there, and this
+            # desktop still waiting for it.
+            self.core.crossing_held = held and how == "parked" and not remote
+        # Last: what this drag put up has been taken down the way it went up.
+        if not held and self.drag_files != self._drag_files_set:
+            self._take_up_dragging()
+
+    def _drag_by_pad(self, a, held: bool, how, remote: bool) -> None:
+        """_drag_follows, where files can be dragged from here."""
         gated = held and how == "parked" and self.pad_pins
         if gated and not remote:
             self._gate_moves(a)
@@ -2615,8 +2744,8 @@ class Node:
 
     def _show_picture(self, info) -> None:
         show = self.picture
-        if show is None:
-            return
+        if show is None or (info and not self.drag_files):
+            return              # off: the files still come, unpictured
         try:
             show(info)
         except Exception as e:
@@ -2626,7 +2755,7 @@ class Node:
         """The pointer moved here while a drag's picture is up, and the
         picture cannot ask where it is: the latest spot goes to it from a
         thread of its own - never from the input path."""
-        if self.picture_at is None or self._picture_from is None:
+        if self.picture_at is None or self._picture_from is None or not self.drag_files:
             return
         self._picture_spot = (int(x), int(y))
         self._picture_wake.set()
@@ -2754,6 +2883,8 @@ class Node:
             return
         self._noted = state
         holder, screen, _, _ = state
+        if holder not in (None, self.core.node) and not self.core.cursor_is_remote():
+            self.on_driven()
         who = "us" if self.core.holds() else (holder or "nobody")
         self._log_async(f"baton={who} epoch={self.core.epoch} cursor={screen} "
                         f"suppress(mouse={int(m)},kbd={int(k)})")
@@ -2781,6 +2912,13 @@ class Node:
             except Exception:
                 pass
 
+    def _displays_every(self) -> float:
+        """How long between looks at the monitors. On Linux each one runs a
+        program, so it is the mode's to say; on Windows it costs nothing."""
+        if sys.platform == "win32":
+            return self.DISPLAYS_EVERY_S
+        return max(self.DISPLAYS_EVERY_S, self.limits.displays_s)
+
     def _watch_displays(self) -> None:
         """Notice a monitor plugged in or unplugged, and tell the group.
 
@@ -2789,7 +2927,7 @@ class Node:
         three seconds to catch up with a cable.
         """
         while not self._stop:
-            time.sleep(self.DISPLAYS_EVERY_S)
+            time.sleep(self._displays_every())
             try:
                 d = self.detect_desktop()
             except Exception:
@@ -3341,6 +3479,8 @@ class Node:
         if hello.get("version"):
             self.versions[who] = hello["version"]
         self.window_peers[who] = bool(hello.get("windows"))
+        with self._lock:
+            self.core.set_dragging(who, hello.get("dragging") is not False)
         # Learn their name and screen size rather than making someone type them.
         screens = hello.get("screens") or []
         if who and screens:
@@ -3851,7 +3991,7 @@ class Node:
             proof=protocol.proof(k, greet["nonce"], self.core.node, hub, bind),
             chal=mine, resume=self.session, dev_id=self.device_id,
             join=self.joining, version=self.version, dh=dh_pub,
-            windows=self.window_can_move()))
+            windows=self.window_can_move(), dragging=self._drag_files_set))
 
         reply = ch.recv()
         if reply is None:
@@ -3974,6 +4114,12 @@ class Node:
                 t = msg.get("t", "")
                 if t in protocol.HOP_LOCAL:
                     self._hop_local(ch, name, msg, t)
+                    continue
+                if t == "can":
+                    # Only from the computer at the other end: a hub older
+                    # than this passes on another member's as well.
+                    if hub or msg.get("from") in (None, name):
+                        self._heard_can(name, msg)
                     continue
                 if not hub and t == "removed":
                     self._removed_by(msg.get("by") or name)

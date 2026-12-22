@@ -194,7 +194,7 @@ def test_the_command_to_run_this_program_again_is_the_right_shape():
     cmd = window_service.self_command()
     assert cmd and cmd[0]
     # From source it is python -m; frozen, the exe takes its own flags.
-    assert cmd[1:] == ["-m", "link.nishro_link"] or len(cmd) == 1
+    assert cmd[1:] == ["-m", "link.start"] or len(cmd) == 1
 
 
 def test_whether_this_is_the_service_is_told_not_guessed():

@@ -33,8 +33,9 @@ LIST_TIMEOUT = 15.0            # and for one that is only listing windows
 
 
 def attach(net, kind: str, which: str, whose: str, log=None,
-           launch=None, notes=None) -> str:
-    """See one moved window through, from the service's side.
+           launch=None, notes=None, fps=None) -> str:
+    """See one moved window through, from the service's side, at `fps`
+    pictures a second at most (features.py).
 
     `net` is the window channel to the other computer. `kind` is "lend" (one
     of our windows, shown over there) or "show" (one of theirs, shown here).
@@ -48,11 +49,11 @@ def attach(net, kind: str, which: str, whose: str, log=None,
     something as simple and sayable as nobody being signed in.
     """
     log = log or (lambda *_: None)
-    return _attach(net, kind, which, whose, log, launch, notes)
+    return _attach(net, kind, which, whose, log, launch, notes, fps)
 
 
 def _attach(net, kind: str, which: str, whose: str, log, launch,
-            notes=None) -> str:
+            notes=None, fps=None) -> str:
     token = secrets.token_hex(16)
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
@@ -83,7 +84,8 @@ def _attach(net, kind: str, which: str, whose: str, log, launch,
                 log("something tried to take a moved window and could not "
                     "prove it was ours")
                 return "the part that shows windows could not prove itself"
-            host.send(winmove.pack({"t": "host_ok"}))
+            host.send(winmove.pack(dict({"t": "host_ok"},
+                                        **({"fps": fps} if fps else {}))))
             # It looks at the window - which only it can do - and says
             # whether this is possible at all before anything else happens.
             # Lines for the log may come first and must not be mistaken for
@@ -132,7 +134,7 @@ def self_command():
     launcher = _package_parent() / "launch.py"
     if launcher.is_file():
         return [exe, str(launcher)]
-    return [exe, "-m", "link.nishro_link"]
+    return [exe, "-m", "link.start"]
 
 
 def _package_parent():

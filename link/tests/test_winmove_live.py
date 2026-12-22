@@ -528,3 +528,52 @@ def test_a_lone_pointer_move_still_arrives(pair):
     pair.frame.did({"t": "in", "how": "move", "x": 12, "y": 34})
     pair.wait(lambda: pair.window.played, "the move")
     assert pair.window.played[0] == ("move", 12, 34)
+
+
+# ------------------------------------------------ pictures a second (Lite)
+class Busy(FakeWindow):
+    """Different every time it is looked at, as a video is."""
+
+    def capture(self):
+        raw = super().capture()
+        self.change((self.fill + 1) % 256)
+        return raw
+
+
+@pytest.mark.parametrize("home_knows", [True, False], ids=["told", "an older home"])
+def test_a_limited_computer_is_shown_no_more_than_its_limit(home_knows):
+    """Lite shows 10 pictures a second, whichever version home is."""
+    p = Pair(window=Busy())
+    p.away.fps = 10.0
+    if not home_knows:
+        ready = p.home._on
+
+        def older(header, payload):
+            ready({k: v for k, v in header.items() if k != "fps"}, payload)
+        p.home._on = older
+    try:
+        p.start()
+        p.wait(lambda: len(p.frame.drawn) >= 4, "the first pictures")
+        before, since = len(p.frame.drawn), time.monotonic()
+        time.sleep(2.0)
+        rate = (len(p.frame.drawn) - before) / (time.monotonic() - since)
+        assert rate <= 11.5, f"{rate:.1f} pictures a second"
+        assert rate >= 3, f"{rate:.1f}: it all but stopped"
+    finally:
+        p.stop()
+
+
+def test_a_limited_computer_sends_no_more_than_its_limit():
+    """A window of a Lite computer's, shown on one in Full: only home has a
+    limit, so nothing else slows it."""
+    p = Pair(window=Busy())
+    p.home.fps = 10.0
+    try:
+        p.start()
+        p.wait(lambda: len(p.frame.drawn) >= 4, "the first pictures")
+        before, since = len(p.frame.drawn), time.monotonic()
+        time.sleep(2.0)
+        rate = (len(p.frame.drawn) - before) / (time.monotonic() - since)
+        assert 3 <= rate <= 11.5, f"{rate:.1f} pictures a second"
+    finally:
+        p.stop()
