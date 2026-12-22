@@ -150,6 +150,11 @@ version, below.
   Windows Firewall rule (home and work networks, not public ones).
 
 ### Fixed
+- **A text copied on Windows sometimes never reached the other computer.**
+  The program that copies it - a browser, say - can hold the clipboard for a
+  moment after Ctrl+C; Nishro Link's look then came back "busy", which was
+  taken for an empty clipboard, and the copy for one already dealt with. It
+  is looked at again until it can be read.
 - **Win+L from another computer's keyboard locks Windows.** Windows takes
   Win+L from no program - played, it did nothing - so Nishro Link now locks
   the screen the way Windows offers instead. It is the one combination on
