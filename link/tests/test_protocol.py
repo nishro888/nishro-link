@@ -2,6 +2,7 @@
 import json
 import socket
 import threading
+import time
 
 import pytest
 
@@ -263,6 +264,57 @@ def test_a_full_queue_keeps_the_NEWEST_frames():
         assert ca.dropped > 0
     finally:
         ca.close(), b.close()
+
+
+class StuckSocket:
+    """A socket whose sending does not finish - Wi-Fi stalled for a while."""
+
+    def __init__(self):
+        self.go = threading.Event()
+
+    def setsockopt(self, *a):
+        pass
+
+    def sendall(self, data):
+        self.go.wait(10)
+
+    def recv(self, n):
+        self.go.wait(10)
+        return b""
+
+    def shutdown(self, *a):
+        pass
+
+    def close(self):
+        self.go.set()
+
+
+def test_a_full_queue_sheds_positions_never_a_key_or_a_button():
+    """Reported (2026-11-21): Ctrl sometimes stayed pressed until pressed
+    again. A stall of a few seconds fills the queue, and it shed its OLDEST
+    frame - a key's release as readily as a position. A position is replaced
+    by the next one; a lost release leaves the key down over there."""
+    s = StuckSocket()
+    ca = p.LineChannel(s, queue_size=8)
+    try:
+        ca.send(p.pos("aio", 0.0, 0.5, epoch=1))      # taken; the sender then sticks
+        end = time.monotonic() + 5
+        while not ca._q.empty() and time.monotonic() < end:
+            time.sleep(0.01)
+        ca.send(p.key(29, True, epoch=1))              # Ctrl down
+        ca.send(p.button("left", True, epoch=1))
+        for i in range(50):
+            ca.send(p.pos("aio", i / 100.0, 0.5, epoch=1))
+        ca.send(p.key(29, False, epoch=1))             # Ctrl let go, mid-stall
+        for i in range(50):
+            ca.send(p.pos("aio", 0.5, i / 100.0, epoch=1))
+        held = [(f["t"], f.get("d")) for f in list(ca._q.queue) if isinstance(f, dict)]
+        assert ("k", 1) in held and ("k", 0) in held and ("b", 1) in held, held
+        assert held[-1] == ("p", None), "the newest position is there too"
+        assert ca.dropped > 0
+    finally:
+        s.go.set()
+        ca.close()
 
 
 def test_queue_depth_bounds_staleness_not_lag():
