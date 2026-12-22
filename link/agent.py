@@ -312,6 +312,10 @@ class AgentInjector:
     def spotlight(self, x, y):
         self._do("spotlight", int(x), int(y))
 
+    def sign(self, text, icon="copy"):
+        """The sign by the pointer (sign_win), drawn in the person's session."""
+        self._do("sign", str(text)[:60], str(icon))
+
     def set_origin(self, x, y):
         pass
 
@@ -376,7 +380,13 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
                 t = msg.get("t")
                 if t == "inj":
                     k, a = msg.get("k"), msg.get("a") or []
-                    getattr(injector, k)(*a)
+                    try:
+                        getattr(injector, k)(*a)
+                    except Exception:
+                        # One that fails - a sign that cannot be drawn, say -
+                        # must not end this reader: every key after it would
+                        # be lost, with the desk agent still connected.
+                        continue
                     if k == "move_abs" and note:
                         note(*a)
                 elif t == "sup":

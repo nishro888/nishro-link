@@ -44,6 +44,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 
 from . import protocol
@@ -363,6 +364,14 @@ class ClipboardSync:
         # Said in the log: what was asked for, sent, and whether it landed -
         # never what it was. An image that did not cross left no trace at all.
         self.log = lambda line: None
+        # For the sign by the pointer (signs.py): when a change made here was
+        # last seen - a new copy, or the change counter moving, which is the
+        # same thing copied again - and who copied what this clipboard holds,
+        # while it is what Nishro Link brought from another computer.
+        self.changed_at = None
+        self._theirs = None
+        self._moved = False
+        self._asked = {}              # seq -> who copied it, for what was asked for
 
     def cheap(self) -> bool:
         """Is looking at the clipboard nearly free here? True where the OS keeps
@@ -380,6 +389,12 @@ class ClipboardSync:
         if self._offer and self._offer[1] == IMAGE:
             self._offer = None
 
+    def theirs(self):
+        """Who copied what this clipboard holds, if Nishro Link brought it
+        from another computer and nothing has been seen copied here since -
+        else None. As up to date as the last poll()."""
+        return self._theirs
+
     # ---- our side changed ----
     def poll(self, force: bool = False) -> list:
         """Check the local clipboard. Returns messages to send (usually none).
@@ -389,6 +404,14 @@ class ClipboardSync:
         left - the moment a copy can next be pasted elsewhere - and a counter
         that is missing or wrong must not keep a copy back.
         """
+        copies, self._moved = self._copies, False
+        out = self._poll(force)
+        if self._moved or self._copies != copies:
+            self.changed_at = time.monotonic()      # something was copied here
+            self._theirs = None
+        return out
+
+    def _poll(self, force: bool) -> list:
         if self.ours is not None and self.ours():
             # Our own promise of files from over there. Reading it would be
             # reading ourselves - and on Linux would start fetching them. The
@@ -399,6 +422,10 @@ class ClipboardSync:
         if native is not None:
             if native == self._native and not force:
                 return []             # provably unchanged, and we paid almost nothing
+            # Moved from a count we knew: something was put on it here, even
+            # if it is what was there. Not known after our own write, which
+            # moves it too.
+            self._moved = self._native is not None and native != self._native
             self._native = native
         value = self._read() if self._images() else self._read(images=False)
         if value is None:             # held by another program: look again
@@ -454,9 +481,11 @@ class ClipboardSync:
 
     def _copied(self) -> None:
         """Something newer was copied, here or over there: files still
-        waiting for the pointer are no longer what a paste should give."""
+        waiting for the pointer are no longer what a paste should give - nor,
+        once it comes, what this clipboard held."""
         self._copies += 1
         self._files_waiting = None
+        self._theirs = None
 
     def pointer_here(self) -> None:
         """The pointer is on this computer: files copied over there and
@@ -499,6 +528,7 @@ class ClipboardSync:
         self._last = _key(FILES, paths)
         self._native = None
         ok = self._write((FILES, paths))
+        self._theirs = who if ok is not False else None
         self.log(f"clipboard: {len(paths)} item(s) of files from {who} "
                  + ("are on this computer's clipboard" if ok is not False else
                     "could NOT be put on this computer's clipboard"))
@@ -539,6 +569,7 @@ class ClipboardSync:
                      f"too big to bring across")
             return []                 # too big to be worth the input channel
         self.log(f"clipboard: {who} copied {_what(fmt)} ({_size(size)}) - asking for it")
+        self._asked = {msg["seq"]: who}   # only the newest is wanted
         return [protocol.clipget(msg["seq"], fmt)]
 
     def _on_get(self, msg) -> list:
@@ -579,6 +610,10 @@ class ClipboardSync:
         self._last = key
         self._native = None           # force one real read to resync the counter
         ok = self._write(value)
+        # Who copied it, as its announcement said - what it came through may
+        # be the hub, passing it on.
+        who = self._asked.pop(seq, None) or msg.get("from") or "another device"
+        self._theirs = who if ok is not False else None
         self.log(f"clipboard: {_what(fmt)} from {msg.get('from') or 'another device'} "
                  f"({_size(_bytes(fmt, value[1] if fmt == IMAGE else value))}) "
                  + ("is on this computer's clipboard" if ok is not False else

@@ -386,6 +386,12 @@ class WindowsInjector(Injector):
         from .spotlight_win import show
         show()
 
+    def sign(self, text, icon="copy"):
+        """The sign by the pointer - copied, cut, pasted (sign_win) - at the
+        pointer, wherever it really is. Never waits."""
+        from .sign_win import show
+        show(text, icon)
+
     def close(self):
         pass
 
