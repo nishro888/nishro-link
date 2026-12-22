@@ -32,7 +32,10 @@ def api(tmp_path):
 
 def node_is(node) -> dict:
     return {"move_windows": node.move_windows, "drag_files": node.drag_files,
-            "copy_images": node.copy_images}
+            "copy_images": node.copy_images, "copy_signs": node.copy_signs}
+
+
+SIGNS_IN_LITE = sys.platform == "win32"   # drawn by the desk agent, there anyway
 
 
 # ------------------------------------------------------------ the settings
@@ -40,12 +43,13 @@ def test_a_new_install_is_full_and_works_as_it_always_did():
     cfg = config.load(Path("there is no such file"))
     assert features.mode(cfg) == "full"
     assert features.switches(cfg) == {"move_windows": False, "drag_files": True,
-                                      "copy_images": True}
+                                      "copy_images": True, "copy_signs": True}
 
 
 def test_lite_starts_with_the_heavy_features_off():
     assert features.switches({"mode": "lite"}) == {
-        "move_windows": False, "drag_files": False, "copy_images": True}
+        "move_windows": False, "drag_files": False, "copy_images": True,
+        "copy_signs": SIGNS_IN_LITE}
 
 
 def test_each_mode_keeps_switches_of_its_own():
@@ -57,9 +61,10 @@ def test_each_mode_keeps_switches_of_its_own():
     features.set_switch(cfg, "copy_images", False)
     features.set_mode(cfg, "full")
     assert features.switches(cfg) == {"move_windows": True, "drag_files": True,
-                                      "copy_images": True}
+                                      "copy_images": True, "copy_signs": True}
     assert features.switches(cfg, "lite") == {"move_windows": False, "drag_files": True,
-                                              "copy_images": False}
+                                              "copy_images": False,
+                                              "copy_signs": SIGNS_IN_LITE}
     assert config.DEFAULTS["lite"] == {}, "the defaults themselves were changed"
 
 
@@ -171,7 +176,7 @@ def test_what_was_saved_is_in_force_from_the_start(tmp_path):
     control_api.ControlAPI(node, cfg, lambda m: None, cfg_path=tmp_path / "c.json", port=0)
     try:
         assert node_is(node) == {"move_windows": False, "drag_files": False,
-                                 "copy_images": False}
+                                 "copy_images": False, "copy_signs": SIGNS_IN_LITE}
     finally:
         node.stop()
 
@@ -296,7 +301,9 @@ def test_every_loop_that_keeps_looking_is_listed_with_when_it_runs():
 
 def test_each_is_always_briefly_or_a_features():
     for what, when in {**features.PROCESSES, **features.LOOPS}.items():
-        assert when in (features.ALWAYS, features.BRIEFLY, *features.KEYS), what
+        whens = when if isinstance(when, tuple) else (when,)
+        assert whens and all(w in features.KEYS for w in whens) or \
+            when in (features.ALWAYS, features.BRIEFLY), what
 
 
 def test_the_scan_itself_finds_what_it_should():
