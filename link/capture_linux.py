@@ -93,6 +93,9 @@ class LinuxCapture:
         self._mice_open = False   # ...left with the desktop all the same (open_mice)
         self._taken = set()       # the devices grabbed now
         self._held = set()
+        # Keys pressed while their keyboard was the desktop's: code -> the
+        # device. Its keyboard is not taken until they are let go - see _regrab.
+        self._here = {}
         self._perm_denied = False
         self._sel = selectors.DefaultSelector()
         self._stop = False
@@ -196,6 +199,24 @@ class LinuxCapture:
                     self._mice.add(path)
                 self._regrab()           # arrived while input is going elsewhere
 
+    def _prune_here(self):
+        """Keys held here whose release never came - the kernel's queue
+        overflowing, say - would keep their keyboard here for good while the
+        pointer is away. The kernel knows what is held; ask it."""
+        with self._lock:
+            gone = []
+            for code, path in self._here.items():
+                d = self._paths.get(path)
+                try:
+                    if d is None or code not in d.active_keys():
+                        gone.append(code)
+                except Exception:
+                    continue                     # cannot tell: leave it
+            for code in gone:
+                del self._here[code]
+            if gone:
+                self._regrab()
+
     def _drop(self, d):
         """A device that went away. Left registered, select() spins at 100% CPU."""
         with self._lock:
@@ -210,6 +231,8 @@ class LinuxCapture:
                     del self._paths[path]
                     self._mice.discard(path)
                     self._taken.discard(path)
+                    for code in [c for c, p in self._here.items() if p == path]:
+                        del self._here[code]     # nothing held on a device gone
         _close(d)
 
     def _set_grab(self, on):
@@ -222,8 +245,17 @@ class LinuxCapture:
     def _regrab(self):
         """Lock held. Each device taken, or given back, as things now stand:
         taken while input goes elsewhere - except a mouse left open."""
+        holding = set(self._here.values())
         for path, d in list(self._paths.items()):
-            want = self._grabbed and not (self._mice_open and path in self._mice)
+            # A keyboard with a key held here waits for it: taken, the
+            # desktop would never see that key come up, and it would stay
+            # pressed here (reported 2026-11-21: Ctrl held while the pointer
+            # crossed - scrolling zoomed until Ctrl was pressed again). The
+            # maintainer's choice: a key stays where it was pressed until let
+            # go. A whole device is taken or none of it, so the keyboard
+            # meanwhile still types here.
+            want = (self._grabbed and not (self._mice_open and path in self._mice)
+                    and path not in holding)
             if want and path not in self._taken:
                 try:
                     d.grab()
@@ -244,7 +276,7 @@ class LinuxCapture:
             for k, _ in self._sel.select(timeout=0.2):
                 try:
                     for e in k.fileobj.read():
-                        self._handle(e, ec)
+                        self._handle(e, ec, k.fileobj)
                 except OSError:
                     self._drop(k.fileobj)                  # unplugged
                 except Exception:
@@ -253,26 +285,38 @@ class LinuxCapture:
                 next_scan = time.monotonic() + RESCAN_S
                 try:
                     self._open_devices()
+                    self._prune_here()
                 except Exception:
                     pass                                   # P4: fail open
         self._set_grab(False)
 
-    def _handle(self, e, ec):
+    def _handle(self, e, ec, dev=None):
         if e.type == ec.EV_KEY:
             code, val = e.code, e.value          # 1 down, 2 autorepeat, 0 up
             if code in self._btn:
                 if val != 2:                     # buttons do not auto-repeat
                     self.sink.on_button(self._btn[code], val == 1)
                 return
+            path = getattr(dev, "path", None)
+            here = path is not None and path not in self._taken
             if val == 1:
                 self._held.add(code)
+                if here:
+                    with self._lock:
+                        self._here[code] = path  # the desktop saw it go down
             elif val == 0:
                 self._held.discard(code)
+                if code in self._here:
+                    with self._lock:
+                        self._here.pop(code, None)
+                        self._regrab()           # its keyboard may go over now
             # Only a FRESH press can trip the failsafe; otherwise holding both
             # Ctrls would fire it over and over as the repeats arrived.
             if val == 1 and {KEY_LEFTCTRL, KEY_RIGHTCTRL} <= self._held:
                 self.sink.on_failsafe()
                 return
+            if here and self._grabbed and val:
+                return       # typed on a keyboard still waiting: the desktop's
             # val passes through as itself, repeats included: dropping them meant
             # a key held on THIS machine also typed only one character over there.
             self.sink.on_key(code, val)
