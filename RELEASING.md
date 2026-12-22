@@ -71,7 +71,16 @@ Install over the previous version, as a user would.
 **Together**
 
 - [ ] The pointer crosses both ways, at every edge the arrangement has.
-- [ ] Typing goes where the pointer is, **on both computers' keyboards**.
+- [ ] Typing goes where the pointer is, **on both computers' keyboards** -
+      each computer's own keyboard too while the other computer's mouse
+      drives it.
+- [ ] **Keys:** the number pad both ways, with Num Lock on and then off on
+      the keyboard typed on (on: digits; off: Home, arrows, PgUp...), the
+      other computer's Num Lock light unchanged; Print Screen; Win+L from
+      the Linux keyboard locks Windows; Ctrl held while the pointer crosses
+      is let go where it was pressed (no zooming after).
+- [ ] **Back and forward** mouse buttons act on the computer the pointer is
+      on (a browser's history).
 - [ ] Copy text on each, paste on the other.
 - [ ] Shake the mouse: the pointer is found, on whichever computer it is.
 - [ ] Both Ctrl keys give each computer back its own input.
@@ -82,6 +91,14 @@ Install over the previous version, as a user would.
 - [ ] **Files**: a file, several, and a folder copied on each computer and
       pasted in a folder on the other; a big one says it started, shows its
       progress and says when it is here.
+- [ ] **Dragging files over the edge** (both in Full), both ways, with each
+      computer's mouse: the picture follows the pointer over there; let go,
+      the files are in that computer's Nishro Link Files; Esc stops a drag.
+- [ ] **The sign by the pointer:** *Copied* and *Cut* after Ctrl+C and
+      Ctrl+X, *Pasted from <name>* at a paste of what came from the other
+      computer - text, an image, files - on the screen the pointer is on,
+      from either keyboard; none after Ctrl+C in a terminal with nothing
+      selected; none on Linux in Lite.
 - [ ] **Moving windows** (switched on at both): a window from Windows to
       Linux and back with *Send back*; one from GNOME to Windows through
       GNOME's dialog; *Bring windows home*.
