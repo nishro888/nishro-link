@@ -63,6 +63,17 @@ def main() -> int:
     return helper(args)
 
 
+def helper_token(given: str) -> str:
+    """A helper's token: as given on its command line, or - given as "-" -
+    the first line of its standard input, where the service puts it on Linux
+    (window_service.SECRET_ON_STDIN). Nothing to read: an empty token, which
+    proves nothing."""
+    if given != "-":
+        return given
+    line = sys.stdin.readline() if sys.stdin is not None else ""
+    return line.strip()
+
+
 def share_the_lock() -> None:
     """Mouse events wait for Python's lock between threads. By default a busy
     thread keeps it 5 ms before others get a turn - a whole frame behind at
@@ -79,7 +90,8 @@ def helper(args):
         return tray.run(lambda m: print(m, file=sys.stderr))
     if args.paste_helper:
         from . import paste
-        return paste.helper_main(int(args.paste_helper[0]), args.paste_helper[1])
+        return paste.helper_main(int(args.paste_helper[0]),
+                                 helper_token(args.paste_helper[1]))
     if args.drag_picture:
         from . import dragpic_gtk
         return dragpic_gtk.main()
@@ -108,8 +120,8 @@ def _windows(args) -> int:
     window_service.in_service(False)
 
     if args.window_host:
-        port, token, kind, which, whose = args.window_host
-        why = window_host.one_window(int(port), token, kind, which, whose,
+        port, given, kind, which, whose = args.window_host
+        why = window_host.one_window(int(port), helper_token(given), kind, which, whose,
                                      log=lambda m: print(m, flush=True))
         if why:
             print(why, flush=True)
@@ -122,7 +134,7 @@ def _windows(args) -> int:
         # service cannot read what a program on someone's desktop prints.
         if len(args.list_windows) >= 2:
             why = window_host.send_list(int(args.list_windows[0]),
-                                        args.list_windows[1])
+                                        helper_token(args.list_windows[1]))
             return 2 if why else 0
         import json
         print(json.dumps(window_host.movable()))
