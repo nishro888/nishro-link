@@ -190,6 +190,14 @@ version, below.
   of every 3 seconds all day.
 
 ### Fixed
+- **Linux: a helper's token no longer goes on its command line.** The helpers
+  Nishro Link starts in the session of the person at the screen - the paste
+  helper, a moved window's part, the list of windows - prove themselves to
+  the service with a token, and on Linux any account on the computer can
+  read every process's command line. Whoever read the paste helper's could
+  take its place: see the names of files copied on the other computer, and
+  stop pastes working. Found reading the code, never seen. The token now
+  goes on the helper's standard input.
 - **On Windows, one thing the desk agent could not do no longer stops it
   playing the input after it.** Found reading the code, never seen: an error
   in any one call ended its reader, and the keyboard and mouse driven from
