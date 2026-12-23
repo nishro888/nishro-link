@@ -133,6 +133,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   is enforced by nothing, so make the code hold it (a lock from a frame's
   number to its last byte); then force the race open for a test that
   fails every time (a pause just after the number is taken).
+- **A test that fails without the fix for want of a detail has not yet
+  shown that it guards the fix.** Two of #31's tests (2026-12-23) failed
+  on the old code only because it wrote no line to the log; the one that
+  matters, a copy made while the promise waited not put over, could have
+  passed against a fix that put it over anyway. **Works:** take out the
+  fix's one check (there, the clipboard's change count) and run the test
+  again: it must still fail, and it did.
 - **Windows PowerShell started from CI's steps can answer nothing.**
   GitHub's Windows steps run in PowerShell 7; a test that ran `powershell
   -Command "(Get-Acl ...).AreAccessRulesProtected"` got an empty answer on
