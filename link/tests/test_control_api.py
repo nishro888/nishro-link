@@ -709,9 +709,8 @@ def test_a_connected_device_is_told_it_was_removed(api):
     try:
         r = post(api, "/api/remove", {"name": "aio"})[1]
         assert r["ok"] is True
-        for _ in range(100):
-            if ch.closed:
-                break
+        end = time.monotonic() + 10        # by the clock: a busy machine is slow
+        while not ch.closed and time.monotonic() < end:
             time.sleep(0.01)
         assert ch.sent[-1] == {"t": "removed", "by": "laptop"} and ch.closed
         assert "aio" in api.node._leaving, "forgotten once its link is gone"
