@@ -39,6 +39,40 @@ def tk_garbage_collected_here():
 
 
 @pytest.fixture(autouse=True)
+def no_window_outlives_its_test(request):
+    """Every window a test opens is closed when it ends. All tests share one
+    interpreter, so a window left open lives on through every test after it.
+    Four Quit tests replaced the window's close() to see that Quit calls it,
+    and the fixture then called theirs: their windows stayed open, each
+    refreshing every 0.7 s, and the next window's first update() took 12 s
+    with three of them, 48 with four (2026-12-23). A window left behind is
+    closed here, and the test that left it fails - by name, not as a slow
+    run hours later."""
+    if "tk_session" not in request.fixturenames:
+        yield                                   # no window, no interpreter
+        return
+    r = request.getfixturevalue("tk_session")
+
+    def windows():                              # every toplevel, at any depth
+        found, todo = set(), ["."]
+        while todo:
+            for w in map(str, r.tk.splitlist(r.tk.call("winfo", "children", todo.pop()))):
+                todo.append(w)
+                if str(r.tk.call("winfo", "toplevel", w)) == w:
+                    found.add(w)
+        return found
+    before = windows()
+    yield
+    left = sorted(windows() - before)
+    for w in left:
+        try:
+            r.tk.call("destroy", w)
+        except Exception:                       # gone with the one around it
+            pass
+    assert not left, f"windows still open after the test: {left}"
+
+
+@pytest.fixture(autouse=True)
 def no_broadcasts(monkeypatch):
     """Nothing in the suite may search the real network. The laptop and the AIO
     are on it, and a test that finds them depends on what is switched on - and
