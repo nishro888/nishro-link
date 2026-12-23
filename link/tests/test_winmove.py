@@ -201,6 +201,120 @@ def test_a_truncated_length_header_at_a_clean_close_is_a_hangup():
         away.recv()
     away.close()
 
+# -------------------------------------------- several threads sending at once
+def test_two_threads_sending_at_once_cannot_swap_their_frames():
+    """Each frame is numbered as it is sealed, and the far end takes them in
+    that order only. So numbering and writing have to go together: a frame
+    numbered first but written second is refused as out of order.
+
+    Seen in CI: a test sent a frame from its own thread while the session
+    was sending a picture on the same channel, and the far end ended the
+    window "dropped" - "a frame that was altered, replayed or out of order".
+    Here the first sender stops just after its frame is numbered, to give
+    the second every chance to overtake it."""
+    (a_tx, a_rx), (b_tx, b_rx) = _keys()
+    numbered, overtook = threading.Event(), threading.Event()
+
+    class PausesAfterNumbering:
+        def seal_bytes(self, plain):
+            sealed = a_tx.seal_bytes(plain)
+            if threading.current_thread().name == "first":
+                numbered.set()
+                overtook.wait(0.5)       # never set while the channel holds it back
+            return sealed
+
+    s1, s2 = socket.socketpair()
+    near = BinChannel(s1, PausesAfterNumbering(), a_rx)
+    far = BinChannel(s2, b_tx, b_rx)
+
+    def second():
+        near.send(b"two")
+        overtook.set()
+    first = threading.Thread(target=near.send, args=(b"one",), name="first",
+                             daemon=True)
+    first.start()
+    try:
+        assert numbered.wait(5)
+        other = threading.Thread(target=second, name="second", daemon=True)
+        other.start()
+        first.join(5)
+        other.join(5)
+        assert far.recv() == b"one"
+        assert far.recv() == b"two"
+    finally:
+        near.close()
+        far.close()
+
+
+def test_a_frame_from_another_thread_never_lands_inside_one_being_written():
+    """A big picture is written in pieces whenever the socket's buffer is
+    full, and nothing in the socket stops another thread writing between the
+    pieces. In a moved window's own process one does: a line for the log,
+    sent from whichever thread logs, on the same loopback channel as the
+    pictures. The far end would then read the rest of the picture as the next
+    frame's length - "a window frame says it is 1347440720B, over the cap" -
+    and the line would be lost and the window sent home. Not seen on the
+    real machines: found by looking for every thread that sends, after the
+    test above failed in CI.
+
+    This socket writes each frame in two halves, and the picture's writer
+    waits between them for as long as the other one could take to finish."""
+    halfway, other_done = threading.Event(), threading.Event()
+
+    class InTwoHalves:
+        def __init__(self):
+            self.out = bytearray()
+
+        def setsockopt(self, *_):
+            pass
+
+        def sendall(self, data):
+            half = len(data) // 2
+            self.out += data[:half]
+            if threading.current_thread().name == "picture":
+                halfway.set()
+                other_done.wait(0.5)
+            self.out += data[half:]
+
+    sock = InTwoHalves()
+    ch = winmove.plain_channel(sock)
+    picture = winmove.pack({"t": "pic", "n": 1, "r": []}, b"P" * 100_000)
+    line = winmove.host_log("a line for the log")
+
+    def log_it():
+        ch.send(line)
+        other_done.set()
+    pic = threading.Thread(target=ch.send, args=(picture,), name="picture",
+                           daemon=True)
+    pic.start()
+    assert halfway.wait(5)
+    log = threading.Thread(target=log_it, name="log", daemon=True)
+    log.start()
+    pic.join(5)
+    log.join(5)
+
+    # Read it back as the service reads it.
+    near, far = socket.socketpair()
+    reader = winmove.plain_channel(far)
+
+    def feed():
+        near.sendall(bytes(sock.out))
+        near.shutdown(socket.SHUT_WR)
+    feeder = threading.Thread(target=feed, daemon=True)
+    feeder.start()
+    frames = []
+    try:
+        while True:
+            frames.append(reader.recv())
+    except ChannelError:
+        pass                             # the end of what was written - or garbage
+    finally:
+        feeder.join(5)
+        near.close()
+        reader.close()
+    assert [winmove.unpack(f)[0]["t"] for f in frames] == ["pic", "host_log"]
+    assert frames == [picture, line]
+
 # ------------------------------------------------- messages: header + payload
 def test_a_message_keeps_its_header_and_its_payload_apart():
     """Picture bytes travel as they are, beside the header, never escaped
