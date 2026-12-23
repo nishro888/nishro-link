@@ -427,6 +427,89 @@ def test_a_refresh_with_nothing_new_changes_no_widget(app):
             assert seen == [], f"{name}, on {page}:\n" + "\n".join(seen)
 
 
+def _looks(w):
+    """What a widget and everything in it show, in order: each one's kind,
+    text and colours, and a canvas's shapes - to compare two of them."""
+    out = []
+    for x in _walk(w):
+        seen = [x.winfo_class()]
+        for opt in ("text", "fg", "bg", "highlightbackground"):
+            try:
+                seen.append(str(x.cget(opt)))
+            except tk.TclError:                 # a ttk widget: no fg or bg
+                pass
+        if isinstance(x, tk.Canvas):
+            seen += [(x.type(i), [round(c, 1) for c in x.coords(i)],
+                      x.itemcget(i, "fill"), x.itemcget(i, "outline"))
+                     for i in x.find_all()]
+        out.append(seen)
+    return out
+
+
+def _card_of(app, name):
+    w = app._dev_rows[name]["state"]
+    while w.master is not app.dev_list:
+        w = w.master
+    return w
+
+
+def test_a_device_coming_or_going_changes_its_card_in_place(app):
+    """Every device card was built again when a device came online or went
+    offline: about 20 widgets a card, each a window of its own on Windows -
+    0.12-0.24 s of the window's time on the laptop (2026-12-23). What changes
+    is the card's picture and its state line: changed in place, and the card
+    then shows just what a card built afresh shows."""
+    app.root.after_cancel(app._poll_id)     # every look here is the test's own
+    app._search_nearby = lambda force=False: None   # on its own 8 s clock
+    app.show_page("devices")
+    plain = app.api.status()
+    app._render(copy.deepcopy(plain))
+    app.root.update()
+    for on in (True, False, True):
+        s = copy.deepcopy(plain)
+        for d in s["devices"]:
+            if not d["me"]:
+                d["online"], d["rtt_ms"] = on, 3.2 if on else None
+        with _widget_changes() as seen:
+            app._render(copy.deepcopy(s))
+        made = [x for x in seen if " _setup" in x or " destroy" in x]
+        assert made == [], f"online={on}: widgets made or destroyed:\n" + \
+            "\n".join(made)
+        app.root.update()
+        got = _looks(_card_of(app, "aio"))
+        app._dev_sig = None                 # and the same card, built afresh
+        app._render(copy.deepcopy(s))
+        app.root.update()
+        assert got == _looks(_card_of(app, "aio")), f"online={on}"
+
+
+def test_a_cards_picture_follows_its_displays_as_they_are_moved(app):
+    """Where a device's displays sit is not what its card is built from - their
+    sizes are - so a card built only when that changed went on showing them
+    where they had been. Its picture is drawn from where they are, in place."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("devices")
+    s = copy.deepcopy(app.api.status())
+    aio = next(d for d in s["devices"] if d["name"] == "aio")
+    aio["displays"] = [[1920, 1080], [1280, 1024]]
+    aio["rects"] = [[0, 0, 1920, 1080], [1920, 0, 1280, 1024]]     # side by side
+    app._render(copy.deepcopy(s))
+    app.root.update()
+    before = _looks(_card_of(app, "aio"))
+    aio["rects"] = [[0, 0, 1920, 1080], [0, 1080, 1280, 1024]]     # one under the other
+    with _widget_changes() as seen:
+        app._render(copy.deepcopy(s))
+    assert [x for x in seen if " _setup" in x or " destroy" in x] == []
+    app.root.update()
+    got = _looks(_card_of(app, "aio"))
+    assert got != before, "the picture shows them where they are now"
+    app._dev_sig = None
+    app._render(copy.deepcopy(s))
+    app.root.update()
+    assert got == _looks(_card_of(app, "aio")), "as a card built afresh"
+
+
 # ------------------------------------------------------------ arrangement
 def _move_aio_left(app):
     a = app.arranger

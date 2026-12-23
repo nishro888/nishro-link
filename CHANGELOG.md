@@ -204,6 +204,12 @@ version, below.
   button takes 2-7 ms, a flat one 3-4 ms, a device coming or going
   0.12-0.24 s, and the window opens about a fifth sooner. It looks exactly
   as before, pixel for pixel, for about 1.5 MB more memory.
+- **A device coming online or going offline no longer rebuilds every card.**
+  The window built all the device cards again for it - a dozen widgets a
+  card, each a window of its own on Windows - and was busy 0.14-0.32 s on a
+  Windows laptop. Now only that card's picture and its state line change:
+  0.03-0.05 s. The picture also follows the device's displays when they are
+  moved; before, it showed them where they had been.
 
 ### Fixed
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
