@@ -28,7 +28,7 @@ import time
 import tkinter as tk
 
 from . import pairing, ui_theme
-from .ui_kit import Button, Kit, Toggle, field, info, placeholder
+from .ui_kit import Button, Kit, Toggle, field, info, placeholder, put
 
 POLL_MS = 150
 
@@ -105,6 +105,7 @@ class AddDevice:
         self.outcome = None               # "connected" or a failure reason
         self._poll_id = None
         self._t0 = 0.0
+        self._step_rows = []              # (mark, label) per step: _draw_steps
 
         s = api.status()
         self.port = s.get("port") or 8770
@@ -376,6 +377,7 @@ class AddDevice:
 
         self.steps = tk.Frame(box, bg=C["panel"])
         self.steps.pack(fill="x", pady=(16, 0))
+        self._step_rows = []
         self._draw_steps(-1)
         self.msg = self._text(box, "", "h3", "dim")
         self.msg.pack(anchor="w", fill="x", pady=(12, 0))
@@ -395,26 +397,36 @@ class AddDevice:
         self.top.bind("<Return>", lambda _e: self._go())
 
     def _draw_steps(self, at: int, failed: bool = False, done: bool = False) -> None:
+        """Mark each step done, under way or still to come. The rows are made
+        once and changed in place: _follow looks every 150 ms, and building
+        them anew each time tore down and made again a window per label - on
+        Windows every Tk widget is one - so the list blinked for as long as
+        the attempt lasted (reported: "goes and comes very quickly")."""
         C, F = self.C, self.kit.F
-        for w in self.steps.winfo_children():
-            w.destroy()
-        self.step_labels = []
-        for i, text in enumerate(STEPS[self.mode]):
+        texts = [t.format(t=self.target) for t in STEPS[self.mode]]
+        rows = self._step_rows
+        if len(rows) != len(texts) or not rows[0][0].winfo_exists():
+            for w in self.steps.winfo_children():
+                w.destroy()
+            rows = self._step_rows = []
+            for _ in texts:
+                row = tk.Frame(self.steps, bg=C["panel"])
+                row.pack(fill="x", pady=1)
+                mark = tk.Label(row, font=F["h3"], bg=C["panel"], width=2)
+                mark.pack(side="left")
+                lb = tk.Label(row, font=F["body"], bg=C["panel"])
+                lb.pack(side="left")
+                rows.append((mark, lb))
+        self.step_labels = [lb for _, lb in rows]
+        for i, ((mark, lb), text) in enumerate(zip(rows, texts)):
             if done or i < at:
-                mark, colour = "✓", C["ok"]
+                sign, colour = "✓", C["ok"]
             elif i == at:
-                mark, colour = ("✖", C["bad"]) if failed else ("●", C["accent"])
+                sign, colour = ("✖", C["bad"]) if failed else ("●", C["accent"])
             else:
-                mark, colour = "○", C["faint"]
-            row = tk.Frame(self.steps, bg=C["panel"])
-            row.pack(fill="x", pady=1)
-            tk.Label(row, text=mark, font=F["h3"], bg=C["panel"], fg=colour,
-                     width=2).pack(side="left")
-            lb = tk.Label(row, text=text.format(t=self.target), font=F["body"],
-                          bg=C["panel"],
-                          fg=C["ink"] if (i <= at or done) else C["faint"])
-            lb.pack(side="left")
-            self.step_labels.append(lb)
+                sign, colour = "○", C["faint"]
+            put(mark, text=sign, fg=colour)
+            put(lb, text=text, fg=C["ink"] if (i <= at or done) else C["faint"])
 
     def _go(self) -> None:
         if self.outcome == "connected":
