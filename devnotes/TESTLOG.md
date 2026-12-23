@@ -4,6 +4,50 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (after midnight) - the stack merged; 1.2.0 prepared
+
+- **CI on #37 (3eec416):** 15 of 15.
+- **The laptop's real pointer and clipboard**, with the maintainer's yes
+  for the night: `test_inject_win` and the six paste and clip files at
+  3eec416, the installed Nishro Link running - 220 passed in 95 s.
+- **The AIO, the whole suite from a source copy of 3eec416** (Python 3.14,
+  nothing installed): headless, 2338 passed and 344 skipped (245 for no
+  display, 96 Windows only, 3 needing root or a LAN address), none failed;
+  with a display - `xvfb-run`, kept off the real screen, clipboard and
+  session bus - 2589 passed and 99 skipped (the Windows ones and the same
+  3), none failed. Its service untouched.
+- **Seen there, not a failure:** `test_it_listens_on_loopback_only` skips
+  on the AIO. Its name resolves only to 127.0.1.1, the usual Debian and
+  Ubuntu setting, so `my_addresses()` finds no address (STATE, Open).
+- **The stack collapsed from the top**, #37 into #36 down to #15 into #14,
+  with Rebase and merge, in six minutes: each merge only once that pull
+  request's head had exactly the stack top's tree (`b8280a0`), and with
+  `--match-head-commit`. Each merge started a run on the pull request
+  below; the 21 that the next merge made pointless were cancelled. #14
+  then held the same 44 commits, in the same order, with the same tree.
+- **CI on #14 with all 44 commits (0657319):** 15 of 15. Merged into
+  `main` with Rebase and merge (f980e9a, the same tree). #5 and #7-#13
+  closed as included - GitHub closed #5 itself, as #14's text says
+  "Close #5", a closing keyword.
+- **The release's pictures**, their tools run again. Kept where the window
+  changed: Settings, now three pictures (two more cards, Performance and
+  Developer options, and a switch for Bangla); the tray menu (Lite mode
+  in, *Find the pointer* gone); Help (1.2.0, no "Dev"); and the README's
+  Settings and Help. The 16 others differed only in noise - the info
+  icons' anti-aliasing, a caret, the log's times, a hover - and were kept
+  as they were. `make-icons.py` changed nothing.
+- **shot_tray.py had stopped working** (`KeyError: 'find'`): *Find the
+  pointer* left the tray menu on 2026-10-22 and the tool still looked for
+  it. Fixed; its numbers follow the manual's list (LESSONS).
+- **A test for the release's names:** when `__stage__` is empty, the App
+  Center's newest `<release>` is this version, with CHANGELOG's date for
+  it. It failed first (the newest was 1.1.0, never released) and passes.
+- **The whole suite on the laptop**, with this preparation and
+  `test_inject_win` included: 2758 passed, 7 skipped, in 12 minutes. The
+  slowest test (75 s), `test_each_window_gets_a_token_of_its_own`, waits
+  out the helper's 25-second accept three times, as it has since October:
+  a shorter wait in that test alone would save it.
+
 ## 2026-12-23 (late night) - two limits' dot, encoded once (#37)
 
 - **Found by chance**, reading the cards' code for #36: `_limits` in

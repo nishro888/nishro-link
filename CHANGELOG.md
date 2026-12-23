@@ -10,6 +10,8 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 Works with every 1.x.
 
 1.1.0 was built and dated but never released; everything it held comes with this
@@ -523,7 +525,7 @@ The first public release.
 ## [0.9.1] and [0.9.0] - 2026-09-26
 Private betas.
 
-[1.1.0]: https://github.com/nishro888/nishro-link/releases/tag/v1.1.0
+[1.2.0]: https://github.com/nishro888/nishro-link/releases/tag/v1.2.0
 [1.0.1]: https://github.com/nishro888/nishro-link/releases/tag/v1.0.1
 [1.0.0]: https://github.com/nishro888/nishro-link/releases/tag/v1.0.0
 [0.15.2]: https://github.com/nishro888/nishro-link/releases/tag/v0.15.2-beta

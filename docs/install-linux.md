@@ -12,7 +12,7 @@ from source for everything else. Wayland and X11 both work. See
    terminal:
 
    ```bash
-   sudo apt install ./nishro-link_1.1.0_all.deb
+   sudo apt install ./nishro-link_1.2.0_all.deb
    ```
 
    Use `apt`, not `dpkg -i`: `apt` also installs what it depends on.
@@ -111,8 +111,8 @@ Fedora, Arch, openSUSE and others: install from source, for your user only.
    run the installer:
 
    ```bash
-   tar xf nishro-link-1.1.0.tar.gz
-   cd nishro-link-1.1.0
+   tar xf nishro-link-1.2.0.tar.gz
+   cd nishro-link-1.2.0
    ./link/packaging/install-linux.sh
    ```
 

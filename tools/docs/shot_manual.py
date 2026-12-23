@@ -520,26 +520,56 @@ save(img, "settings-top", [
      if find(st, "What takes control") else None)])
 
 
-def scroll_down(pg):
+def scroller(pg):
     stack = [pg]
     while stack:
         w = stack.pop(0)
         if hasattr(w, "_canvas") and hasattr(w, "inner"):
-            w._canvas.yview_moveto(1.0)
-            return True
+            return w
         stack.extend(w.winfo_children())
-    return False
+    return None
 
+
+def scroll_down(pg):
+    s = scroller(pg)
+    if s:
+        s._canvas.yview_moveto(1.0)
+    return bool(s)
+
+
+def scroll_to(pg, w, margin=12):
+    """Scroll the page so that `w` starts at the top of what is shown."""
+    s = scroller(pg)
+    s.update_idletasks()
+    y = w.winfo_rooty() - s.inner.winfo_rooty() - margin
+    s._canvas.yview_moveto(max(0.0, y / max(1, s.inner.winfo_height())))
+
+
+def card(pg, title):
+    t = find(pg, title)
+    return t.master.master if t else None
+
+
+def card_box(pg, title, o):
+    c = card(pg, title)
+    return box(c, o, 0) if c else None
+
+
+# Settings has more cards than one window shows twice over: three pictures,
+# and the manual's three numbered lists follow them (section 15).
+scroll_to(st, card(st, "Performance"))
+settle(app.root, 10)
+img, o = grab(app.root)
+save(img, "settings-middle", [(1, card_box(st, "Performance", o)),
+                              (2, card_box(st, "Startup", o)),
+                              (3, card_box(st, "Appearance", o))])
 
 scroll_down(st)
 settle(app.root, 10)
 img, o = grab(app.root)
-save(img, "settings-bottom", [
-    (1, box(find(st, "Startup").master.master, o, 0) if find(st, "Startup") else None),
-    (2, box(find(st, "Appearance").master.master, o, 0)
-     if find(st, "Appearance") else None),
-    (3, box(find(st, "Security").master.master, o, 0) if find(st, "Security") else None),
-    (4, box(find(st, "Save"), o) if find(st, "Save") else None)])
+save(img, "settings-bottom", [(1, card_box(st, "Security", o)),
+                              (2, card_box(st, "Developer options", o)),
+                              (3, box(find(st, "Save"), o) if find(st, "Save") else None)])
 
 # ===================================================================== Help
 page("help")

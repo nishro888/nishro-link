@@ -119,6 +119,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 - **Reading one frame for an answer is a bug the moment anything else can
   arrive first.** A log line sent before the answer was read as the answer,
   and every move failed with a message about the window instead.
+- **A picture tool breaks unseen when what it pictures changes.**
+  `tools/docs/shot_tray.py` still looked for the tray's *Find the pointer*
+  row two months after the row was taken out (2026-10-22); CI runs none of
+  the picture tools, so it failed only when the release's pictures were
+  made (2026-12-24). **Works:** after changing a menu or a page the manual
+  shows, run its tool (tools/README.md) and look at the picture; the
+  numbers on a picture are the manual's list under it.
 
 ## Testing
 
