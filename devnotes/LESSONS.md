@@ -287,6 +287,14 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   Check `curl -I http://archive.ubuntu.com/ubuntu/dists/focal/InRelease`,
   then cancel the run and `gh run rerun <id> --failed` (with the
   maintainer's OK).
+- **The two old-system CI jobs have only what they install**: the systems'
+  own Python and libraries (`test-old-distros` in ci.yml), and pytest from
+  pip - not the `dev` extras. #35's theme tests imported Pillow, which
+  Windows and the newest Ubuntu had, and failed on Ubuntu 20.04 and Debian
+  11 (2026-12-23). **Works:** take what Tk can give from Tk (a picture's
+  size); `pytest.importorskip` what a system may lack; and where a check
+  matters on those systems, add the system's own package to that job
+  (`python3-pil`).
 - **`pytest -q` twice hides the summary line** (`-q` is already in the
   project's options), and **`... | tail` reports `tail`'s exit code**. Judge a
   run by pytest's own exit code, with the output saved to a file.
@@ -393,6 +401,19 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   `Dot`, `Metric` and `Button.set_enabled` do it themselves).
   `test_a_refresh_with_nothing_new_changes_no_widget` records every change
   a second look asks of Tk, and wants none.
+- **A ttk theme's picture costs what its pieces cost, at every redraw.** An
+  image element with `-border` repeats its picture's edges and middle to
+  fill the control, one `Tk_RedrawImage` per piece, and Tk 8.6 alpha-blends
+  each one. Sun Valley's pictures are 20 px (the flat button's `empty`, 10
+  px with a 2 px middle): a 200 x 32 button took 72 pieces and a flat one
+  about 1,400 - 5-240 ms a redraw on the laptop, where Windows' own theme
+  takes 0.5-1.6 ms (2026-12-23). Python's profiler showed only `update()`;
+  timing each widget's redraw (`RedrawWindow` on its window, then
+  `update()`) found it. My first guess - the window's `<Configure>` handler,
+  run for every widget - measured cheap: 431 calls, 0.06 s. **Works:** tile
+  once at load (`sv_tiled`, `link/theme/sv.tcl`), and give the element
+  `-width`/`-height` of the original picture - ttk sizes an element by its
+  picture, and would make every button as big as the tiled one.
 - **A connection closed with something unread loses the last thing sent.**
   Windows resets it, and the other end throws away what it had not read
   yet. It took a refusal's reason (2026-12-01), as it once took the end of
