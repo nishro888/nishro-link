@@ -394,6 +394,32 @@ def test_a_helper_without_the_token_is_not_listened_to(tmp_path):
         broker.stop()
 
 
+def test_what_the_helper_has_to_say_goes_into_the_services_log(tmp_path):
+    """On Windows the helper runs in the person's session with no output
+    kept (winsvc.start_as_person): what it has to say - a copy it could not
+    put on the clipboard, and why - comes over its channel. As one line, not
+    too long: it cannot write lines of its own into the log."""
+    said, helpers = [], []
+
+    def launch(port, token):
+        helpers.append(FakeHelper(port, token))
+        return helpers[-1]
+    broker = paste.PasteBroker(FetchesNothing(), launch, lambda: str(tmp_path / "staging"),
+                               log=said.append)
+    try:
+        assert broker.offer({"seq": 3, "origin": "aio", "bytes": 1})
+        helpers[0].ch.send({"t": "log", "msg": "the files aio copied could not be put on\n"
+                                                "the clipboard" + " (and more)" * 100})
+        wait_for(lambda: any("could not be put" in m for m in said), "the helper's word")
+        line = next(m for m in said if "could not be put" in m)
+        assert line.startswith("clipboard: the files aio copied could not be put on the "
+                               "clipboard (and more)")
+        assert "\n" not in line and len(line) <= len("clipboard: ") + 400
+        assert broker.owned(), "and nothing else changes: the promise is still there"
+    finally:
+        broker.stop()
+
+
 # ================================================ dragging over the edge
 # One drag is one press of the left button; it ends when that button comes
 # up, however it does, and nothing of it outlives the release (Node.

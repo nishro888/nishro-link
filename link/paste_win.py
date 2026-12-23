@@ -38,6 +38,7 @@ import ctypes
 import queue
 import struct
 import threading
+import time
 import uuid
 from ctypes import wintypes as W
 
@@ -64,6 +65,14 @@ STGM_READ, STGM_SHARE_DENY_NONE = 0x0, 0x40
 DROPEFFECT_COPY = 1
 WM_TIMER, WM_APP = 0x0113, 0x8000
 CHECK_MS = 300                  # how often to look whether the promise is still ours
+# How long a promise the clipboard refused is tried again, at each of those
+# looks. Windows lets one program at a time open the clipboard and refuses
+# everyone else meanwhile (CLIPBRD_E_CANT_OPEN) - a clipboard manager reading
+# the last copy, or this computer's own agent looking at it - for a moment.
+# Seen in CI: the promise was dropped at that one refusal, and a paste gave
+# what was there before.
+PUT_S = 3.0
+CLIPBRD_E_CANT_OPEN = _hr(0x800401D0)
 LISTED_S = 120.0                # how long a paste waits for the list
 LANDED_S = 6 * 3600.0           # and for one file (a big file on slow Wi-Fi)
 
@@ -210,6 +219,7 @@ def _api():
                                           ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)],
          HRESULT),
         (user32.RegisterClipboardFormatW, [W.LPCWSTR], W.UINT),
+        (user32.GetClipboardSequenceNumber, [], W.DWORD),
         (user32.GetMessageW, [ctypes.POINTER(W.MSG), W.HWND, W.UINT, W.UINT], W.BOOL),
         (user32.TranslateMessage, [ctypes.POINTER(W.MSG)], W.BOOL),
         (user32.DispatchMessageW, [ctypes.POINTER(W.MSG)], ctypes.c_ssize_t),
@@ -619,8 +629,9 @@ class Pad:
 
 def run(ch) -> int:
     """The helper's life: offers from the service become promises on this
-    clipboard; when something else is copied, the service is told; the drop
-    pad goes up and down as it says."""
+    clipboard - one refused for a moment is tried again (PUT_S); when
+    something else is copied, the service is told; the drop pad goes up and
+    down as it says."""
     api = _api()
     try:
         # Real pixels, as capture_win counts them: the pad must be exactly
@@ -634,6 +645,12 @@ def run(ch) -> int:
     tid = api["kernel32"].GetCurrentThreadId()
     inbox = queue.Queue()
     now = {"promise": None}             # the one on offer
+    # One the clipboard refused, tried again at each look until PUT_S: since
+    # when, and the clipboard's change count just before it was first tried.
+    # If that count moves meanwhile, something was copied here, and is newer.
+    # (Measured: a program filling in, when asked, a copy it made earlier
+    # does not move it.)
+    waiting = {"promise": None, "since": 0.0, "count": 0}
     promises = {}                       # seq -> Promise, while anything holds it
     grave = []                          # let go of a tick ago; freed at the next
     def say(msg):
@@ -668,6 +685,62 @@ def run(ch) -> int:
         # goes. A paste still taking from it keeps it until it is done.
         promise.hold(False)
         say({"t": "released", "seq": promise.seq})
+
+    def tell(text):
+        # For the service's log: this helper's own output goes nowhere
+        # (winsvc.start_as_person keeps none).
+        say({"t": "log", "msg": text})
+
+    def on(promise):
+        old, now["promise"] = now["promise"], promise
+        if old is not None and old is not promise:
+            let_go(old)
+
+    def put(promise):
+        # Offered: onto the clipboard - or, refused because another program
+        # has it open just then, waiting for the next look to try again.
+        # Never a wait here: this is the thread Windows calls every promise
+        # on, a paste still taking from an older one included.
+        behind = waiting["promise"]
+        waiting["promise"] = None
+        if behind is not None and behind is not promise:
+            let_go(behind)              # a newer copy: the one waiting gives way
+        count = api["user32"].GetClipboardSequenceNumber()
+        if api["ole32"].OleSetClipboard(promise.ptr) == S_OK:
+            on(promise)
+        elif api["ole32"].OleIsCurrentClipboard(promise.ptr) != S_OK:
+            if now["promise"] is promise:
+                now["promise"] = None
+            waiting.update(promise=promise, since=time.monotonic(), count=count)
+
+    def put_again():
+        # At a look: the promise the clipboard refused, tried again - unless
+        # something was copied here meanwhile, which a paste must give, and
+        # which the promise must not be put over once the clipboard is free.
+        promise = waiting["promise"]
+        if promise is None:
+            return
+        who = promise.who or "another computer"
+        if api["user32"].GetClipboardSequenceNumber() != waiting["count"]:
+            waiting["promise"] = None
+            tell(f"the files {who} copied were not put on the clipboard: something "
+                 f"was copied here while it was busy, and that is newer")
+            let_go(promise)
+            return
+        hr = api["ole32"].OleSetClipboard(promise.ptr)
+        waited = time.monotonic() - waiting["since"]
+        if hr == S_OK:
+            waiting["promise"] = None
+            on(promise)
+        elif waited >= PUT_S:
+            waiting["promise"] = None
+            if hr == CLIPBRD_E_CANT_OPEN:
+                why = f"another program had it open for {waited:.1f} s"
+            else:
+                why = f"Windows refused them for {waited:.1f} s"
+            tell(f"the files {who} copied could not be put on the clipboard: {why} "
+                 f"(0x{hr & 0xFFFFFFFF:08X})")
+            let_go(promise)
 
     def reader():
         while True:
@@ -739,13 +812,7 @@ def run(ch) -> int:
                 if promise is None:
                     promise = promises[seq] = Promise(seq, offer.get("who"), ask)
                 promise.hold(True)
-                old = now["promise"]
-                if api["ole32"].OleSetClipboard(promise.ptr) == S_OK:
-                    now["promise"] = promise
-                    if old is not None and old is not promise:
-                        let_go(old)
-                elif old is not promise:
-                    let_go(promise)     # never on offer
+                put(promise)
         elif msg.message == WM_TIMER and follow["timer"] and msg.wParam == follow["timer"]:
             picture.follow()
         elif msg.message == WM_TIMER and linger["timer"] and msg.wParam == linger["timer"]:
@@ -757,6 +824,7 @@ def run(ch) -> int:
             if pad.shown:
                 say({"t": "pad_up", "gen": settle["gen"]})
         elif msg.message == WM_TIMER:
+            put_again()
             promise = now["promise"]
             if promise is not None and \
                     api["ole32"].OleIsCurrentClipboard(promise.ptr) != S_OK:
