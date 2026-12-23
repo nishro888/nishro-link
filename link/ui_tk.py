@@ -2136,7 +2136,7 @@ def _limits(d) -> str:
         out.append("cannot take control")
     if d.get("may_be_driven") is False:
         out.append("cannot be controlled")
-    return "  Â·  ".join(out)
+    return "  ·  ".join(out)
 
 
 def _device_state(d) -> str:

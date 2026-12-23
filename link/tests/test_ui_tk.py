@@ -771,6 +771,14 @@ def test_a_device_with_limits_says_so_on_its_card(app):
     assert "cannot be controlled" in all_text(app.dev_list)
 
 
+def test_two_limits_on_a_card_are_parted_by_a_dot(app):
+    """Seen (2026-12-23): the dot between them had been saved encoded twice,
+    so the card showed an A with a circumflex before it (test_text_files)."""
+    app.api.node.core.rights["aio"] = {"may_drive": False, "may_be_driven": False}
+    app._render(app.api.status())
+    assert "cannot take control  ·  cannot be controlled" in all_text(app.dev_list)
+
+
 def test_nearby_devices_are_listed_with_what_adding_means(app):
     app._nearby_search = lambda: {"devices": [
         {"name": "kitchen", "waiting": True, "alone": True, "group": "kitchen"},
