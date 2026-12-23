@@ -365,6 +365,141 @@ def test_a_copy_done_without_a_file_does_not_leave_explorer_waiting(borrowed_cli
         ole32.OleUninitialize()
 
 
+# ===================================== a clipboard another program has open
+# Windows lets one program at a time open the clipboard, and refuses everyone
+# else meanwhile: a clipboard manager reading the last copy, or this
+# computer's own agent looking at it. The test plays that program.
+user32.OpenClipboard.argtypes = [W.HWND]
+user32.SetClipboardData.argtypes = [W.UINT, W.HANDLE]
+user32.SetClipboardData.restype = W.HANDLE
+user32.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, W.HWND, W.HMENU,
+                                   W.HINSTANCE, W.LPVOID]
+user32.CreateWindowExW.restype = W.HWND
+user32.DestroyWindow.argtypes = [W.HWND]
+kernel32.GlobalAlloc.argtypes = [W.UINT, ctypes.c_size_t]
+kernel32.GlobalAlloc.restype = W.HGLOBAL
+
+
+@contextlib.contextmanager
+def clipboard_kept_open():
+    """The clipboard opened by this test, as another program opens it: while
+    this lasts, nothing else can be put on it. Yields copy(text), a copy
+    made meanwhile by the program that has it open."""
+    owner = user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, None, None, None, None)
+    end = time.monotonic() + 2.0
+    while not user32.OpenClipboard(owner):
+        if time.monotonic() > end:
+            user32.DestroyWindow(owner)
+            pytest.fail("the clipboard could not be opened for the test")
+        time.sleep(0.01)
+
+    def copy(text):
+        data = text.encode("utf-16-le") + b"\0\0"
+        h = kernel32.GlobalAlloc(0x0002, len(data))         # GMEM_MOVEABLE
+        ctypes.memmove(kernel32.GlobalLock(h), data, len(data))
+        kernel32.GlobalUnlock(h)
+        user32.EmptyClipboard()
+        assert user32.SetClipboardData(13, h)               # CF_UNICODETEXT: it owns h now
+    try:
+        yield copy
+    finally:
+        user32.CloseClipboard()
+        user32.DestroyWindow(owner)
+
+
+def logged(service):
+    return [m.get("msg") for m in service.got if m.get("t") == "log"]
+
+
+def test_an_offer_the_clipboard_refused_for_a_moment_goes_on_once_it_is_free(
+        borrowed_clipboard, copy):
+    """Another program had the clipboard open just as the offer came, and
+    Windows refused the promise (CLIPBRD_E_CANT_OPEN). It used to be dropped
+    at that one refusal: the service heard "released", and a paste gave what
+    was there before. Seen in CI once in about fifty runs, as "timed out
+    waiting for the promise". Tried again at the helper's next looks, it
+    goes on as soon as the clipboard is free - and a paste gets it."""
+    top, items, paths = copy
+    service = FakeService(top, items, paths)
+    try:
+        with clipboard_kept_open():
+            service.offer(15)
+            time.sleep(1.0)                     # three of the helper's looks, all refused
+            assert not told(service, "released", 15), "dropped at the first refusal"
+            assert not user32.IsClipboardFormatAvailable(CF_DESCRIPTOR)
+        wait(lambda: user32.IsClipboardFormatAvailable(CF_DESCRIPTOR),
+             "the promise, once the clipboard is free")
+        assert not told(service, "released", 15)
+        assert logged(service) == [], "nothing went wrong, so nothing to say"
+        ole32.OleInitialize(None)
+        try:
+            dataobj = ctypes.c_void_p()
+            assert ole32.OleGetClipboard(ctypes.byref(dataobj)) == 0
+            try:
+                hr, med = get_data(dataobj, CF_DESCRIPTOR, TYMED_HGLOBAL)
+                assert hr == 0, f"the list: 0x{hr & 0xFFFFFFFF:08X}"
+                hglobal_bytes(med)
+            finally:
+                release(dataobj)
+        finally:
+            ole32.OleUninitialize()
+    finally:
+        service.stop()
+
+
+def test_something_copied_while_the_offer_waited_is_not_put_over(borrowed_clipboard, copy):
+    """The program that had the clipboard open was copying: that copy is
+    newer than the offer, and it is what a paste must give. So the offer
+    gives way - at the next look, not once the clipboard is free, when it
+    would be put over that copy - and the service's log says why: the
+    helper has no output of its own to say it in."""
+    top, items, paths = copy
+    service = FakeService(top, items, paths)
+    try:
+        with clipboard_kept_open() as copied:
+            service.offer(17)
+            time.sleep(0.5)                     # refused at least once
+            copied("copied here while the offer waited")
+            wait(lambda: told(service, "released", 17), "the offer to give way", timeout=2.0)
+        time.sleep(1.0)                         # three more looks: nothing put over it
+        assert not user32.IsClipboardFormatAvailable(CF_DESCRIPTOR)
+        assert clip.get() == "copied here while the offer waited"
+        said = logged(service)
+        assert len(said) == 1 and "something was copied here" in said[0], said
+    finally:
+        service.stop()
+
+
+# The helper with a shorter wait for a clipboard kept open, so that a test
+# need not keep the person's clipboard for the whole of it.
+SHORT_WAIT = ("import sys; from link import paste, paste_win; paste_win.PUT_S = 0.6; "
+              "sys.exit(paste.helper_main(int(sys.argv[1]), sys.argv[2]))")
+
+
+def test_an_offer_refused_for_too_long_is_let_go_of_and_says_why(borrowed_clipboard, copy):
+    """A clipboard kept open for longer than a moment - a program hung with
+    it open - and the offer is not tried for ever: the service hears it was
+    let go of, its log says what Windows said, and it stays let go of once
+    the clipboard is free."""
+    top, items, paths = copy
+    service = FakeService(top, items, paths, code=SHORT_WAIT)
+    try:
+        with clipboard_kept_open():
+            service.offer(19)
+            time.sleep(0.3)
+            assert not told(service, "released", 19), "let go of at the first refusal"
+            wait(lambda: told(service, "released", 19), "the offer to be let go of",
+                 timeout=3.0)
+        time.sleep(1.0)                         # free now: three looks, and it stays off
+        assert not user32.IsClipboardFormatAvailable(CF_DESCRIPTOR)
+        said = logged(service)
+        assert len(said) == 1 and "another program" in said[0] and "0x800401D0" in said[0], \
+            said
+    finally:
+        service.stop()
+
+
 # ============================================ the drop pad (drag over the edge)
 def hdrop_object(paths):
     """An IDataObject holding a file list (CF_HDROP), as Explorer's drag has."""

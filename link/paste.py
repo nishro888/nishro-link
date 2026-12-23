@@ -24,6 +24,7 @@ from it finishes, and only once nothing holds it does its staging folder go.
       done {tops} | failed {why}    -->
       <-- released {seq}                 something else was copied
       <-- gone {seq}                     and no paste is taking from it
+      <-- log {msg}                      a line for this log: the helper has no output
 
 The token is made when the service starts and given to each helper it
 starts: on Windows on its command line, which only the same account and
@@ -341,6 +342,11 @@ class PasteBroker:
             ready = getattr(self.node, "pad_ready", None)
             if ready is not None:
                 ready(gen)
+            return
+        if t == "log":
+            # The helper's word, for this log: on Windows nothing keeps its
+            # output (winsvc.start_as_person). One line, and not a long one.
+            self.log("clipboard: " + " ".join(str(msg.get("msg") or "").split())[:400])
             return
         old = []
         with self._lock:
