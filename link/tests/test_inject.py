@@ -238,24 +238,26 @@ def test_brightness_presses_that_arrive_together_are_added_up(monkeypatch):
     import threading
     from link import inject
     ran = []
-    gate = threading.Event()
+    running, gate = threading.Event(), threading.Event()
 
     def run(cmd, **kw):
-        gate.wait(2)
+        running.set()
+        gate.wait(10)
         ran.append(cmd[-1])
     monkeypatch.setattr(inject.subprocess, "run", run)
     inj = inject.WindowsInjector.__new__(inject.WindowsInjector)
     inj._b_lock = threading.Lock()
     inj._b_pending, inj._b_busy = 0, False
     inj._brightness(10)                               # starts the worker
-    import time
-    time.sleep(0.05)
+    # Until PowerShell runs - not 50 ms, which stood for it: on a busy machine
+    # the worker can start later, and all three presses would go as one.
+    assert running.wait(10), "the worker never ran PowerShell"
     inj._brightness(10)                               # while PowerShell runs
     inj._brightness(10)
     gate.set()
-    for _ in range(100):
-        if not inj._b_busy:
-            break
+    import time
+    end = time.monotonic() + 10                       # by the clock
+    while inj._b_busy and time.monotonic() < end:
         time.sleep(0.02)
     assert len(ran) == 2 and "+ (10)" in ran[0] and "+ (20)" in ran[1]
 
