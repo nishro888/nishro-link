@@ -4,6 +4,31 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (night) - windows that blinked (#33)
+
+- **CI on #32:** 15 of 15 - the new check that no window outlives its test
+  passed on every system, so no other test leaves one open.
+- **Reported by the maintainer:** in some windows, "like connecting popup
+  or password entering", the window "goes and comes very quickly". Two
+  causes found in the code, each shown by a test before the fix:
+  - *Add a device*, while it connects, looks at the attempt every 150 ms
+    and built its list of steps anew each time - every label a window of
+    its own on Windows, torn down and made again. The test follows an
+    attempt for 0.6 s: the rows were new ones after it (`!frame5` had
+    become `!frame17`: three rebuilds).
+  - A box with grey example text (the password, a name, an address): the
+    text is a label laid over the box. Simulated with the crossing events
+    Windows' Tk sends, no pointer moved: on the text, the box's `hover`
+    state was gone - ttk acts on the Leave "for a child" that bindings
+    never see - while the label stayed lit. Crossing the text, the box
+    blinked between its two looks.
+- **The fix:** the steps are made once and changed in place
+  (`ui_kit.put`: configure only what differs); the example's Enter sets
+  the box's hover state before anything is drawn.
+- **Results:** both new tests failed before the fix and pass with it;
+  `test_ui_pair`, and the field tests: 39 passed. All six window test
+  files: 210 passed in 14 min 20 s. Ruff clean.
+
 ## 2026-12-23 (evening) - the window tests: four windows never closed
 
 - **CI on #31:** 15 of 15 - the three Windows jobs ran its clipboard tests.
