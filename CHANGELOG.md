@@ -194,6 +194,16 @@ version, below.
   shows. Left open with nothing happening, it used 9-24% of one processor
   core on a Windows laptop; now under 1%, because only what changed is set.
   Nothing on screen looks different.
+- **Buttons, boxes and scrollbars draw in a fraction of the time.** The theme draws
+  each from a small picture repeated to fill the control - and repeated it
+  afresh, piece by piece, every time the control was drawn: 72 pieces for a
+  200 px button, about 1,400 for a flat one. On a Windows laptop a button took
+  5-32 ms to draw and a flat one 27-238 ms, so pointing at a button,
+  changing pages and a device coming or going (0.4-1.2 s) all kept the
+  window busy. The pictures are now repeated once, when the theme loads: a
+  button takes 2-7 ms, a flat one 3-4 ms, a device coming or going
+  0.12-0.24 s, and the window opens about a fifth sooner. It looks exactly
+  as before, pixel for pixel, for about 1.5 MB more memory.
 
 ### Fixed
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
