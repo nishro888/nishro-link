@@ -295,6 +295,16 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   size); `pytest.importorskip` what a system may lack; and where a check
   matters on those systems, add the system's own package to that job
   (`python3-pil`).
+- **Text saved encoded twice passes every check but a person's eye.** A dot
+  in `ui_tk.py` was its UTF-8 bytes read as Windows-1252 and encoded again
+  (c3 82 c2 b7): Python read it, ruff passed it, and the card's test looked
+  for "cannot be controlled", which was there. It showed on device cards for
+  three months (95c65f7, 2026-09-27, to 2026-12-23). How it got in is not
+  known - the file's other dots were right, so one edit carried it.
+  **Works:** `test_text_files` looks through every text file for it; and
+  on Windows, an encoding given wherever text is read or written
+  (PowerShell 5.1's `Get-Content` takes a file without a BOM for the ANSI
+  code page).
 - **`pytest -q` twice hides the summary line** (`-q` is already in the
   project's options), and **`... | tail` reports `tail`'s exit code**. Judge a
   run by pytest's own exit code, with the output saved to a file.
