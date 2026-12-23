@@ -161,6 +161,22 @@ def field(parent, kit: Kit, show=None, width=None):
     return e
 
 
+def put(widget, **options) -> None:
+    """configure(), for only the options whose value differs. Tk redraws a
+    widget at every configure, even to what it already shows; a window that
+    looks again every fraction of a second should change what changed."""
+    new = {}
+    for k, v in options.items():
+        try:
+            if str(widget.cget(k)) == str(v):
+                continue
+        except tk.TclError:
+            pass
+        new[k] = v
+    if new:
+        widget.configure(**new)
+
+
 def label(parent, kit: Kit, text="", role="body", tone="ink", wrap=None, **kw):
     C = kit.C
     lb = tk.Label(parent, text=text, font=kit.F[role], bg=_bg(parent, kit),
@@ -403,7 +419,23 @@ def placeholder(entry, kit: Kit, text: str) -> tk.Label:
                        C["field_hover"] if hovered else C["field"])
     for seq in ("<FocusIn>", "<FocusOut>", "<Enter>", "<Leave>"):
         entry.bind(seq, lambda _e: entry.after_idle(paint), add="+")
-    hint.bind("<Enter>", lambda _e: hint.configure(bg=C["field_hover"]), add="+")
+
+    def onto_hint(_e):
+        # The pointer is still on the field. Tk tells the field it left, for a
+        # child of it; bindings never see that, but ttk does, and drew the
+        # field as if no one pointed at it, round an example still lit - the
+        # box blinked as the pointer crossed the text. Lit again here, before
+        # anything is drawn.
+        try:
+            entry.state(["hover"])
+        except tk.TclError:
+            return
+        paint()
+    hint.bind("<Enter>", onto_hint, add="+")
+    # Off it: back onto the field (which ttk lights itself), or out of the
+    # field altogether (which the field's own Leave paints) - either way, the
+    # look follows once the move is done.
+    hint.bind("<Leave>", lambda _e: entry.after_idle(paint), add="+")
 
     def update(*_):
         try:
