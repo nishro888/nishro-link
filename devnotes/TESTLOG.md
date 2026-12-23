@@ -4,6 +4,67 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (late night) - the theme's buttons, drawn faster (#35)
+
+- **CI on #34:** 15 of 15.
+- **Followed up from #34's "seen on the way":** after a look where a device
+  came online or went offline, Tk worked 0.9-1.1 s on the Overview and
+  2.1-2.4 s on the Devices page - real CPU in the window's thread (719 ms
+  of CPU for 727 ms of clock), not waiting. Python's profiler: everything
+  inside `update()`. Taken apart: the device cards' rebuild; on the Devices
+  page even a 1-px frame added to the list cost 640 ms (a whole-page
+  repaint, no scrollbar flip-flop: one scroll update, five Configure
+  events). Each widget's repaint timed on its own (`RedrawWindow`, then
+  `update()`): ttk buttons 62-125 ms each, labels, frames and canvases
+  under the 16 ms the timer sees.
+- **Why:** Sun Valley's button picture is 20 x 20 with a 4 px border, and
+  ttk repeats its edges and middle to fill the button, one
+  `Tk_RedrawImage` per piece, at every redraw; the flat button's rest
+  picture, `empty`, is 10 x 10 with a 2 px middle. Measured with one
+  button, the old theme (CPU per redraw): a button 5 ms at 100 x 32 to
+  32 ms at 800 x 32, a flat one 27-238 ms; Windows' own theme 0.5-1.6 ms
+  at any size.
+- **Tried in scratch first**, the pictures repeated once at load: the same
+  sizes asked for, 36 screen grabs pixel-identical, a button 1-5 ms.
+- **The tests first** (`test_ui_theme`), from what the theme hands ttk -
+  recorded while `sv.tcl` loads, in a Tk of its own: at the sizes the
+  windows use, a control takes at most 9 pieces, the widest box 30 (before:
+  a 150 x 32 button 56, a flat one 1,022, a 200 px box 105, the scrollbar
+  65-112); each tiled picture is its sprite repeated the way ttk repeats
+  it, every pixel; each element asks for its original picture's size. All
+  three failed on the old theme, and pass on the new.
+- **The look, end to end:** every themed control the windows use, in up to
+  six states, both modes, drawn with the old theme and the new and grabbed
+  from the screen (1180 x 700): no pixel differs. One grab differed in an
+  empty corner - a grab of the new theme against itself showed the same, so
+  something on the screen; two fresh pairs, identical.
+- **Measured, old theme against new, back to back** (the laptop quieter
+  than earlier in the evening, when the same build took 4.2-6.8 s):
+  - a button's redraw 5.2-31.8 ms -> 1.6-7.3 ms, 2-8 times less at the
+    same size (the 5.7-7.3 ms at sizes beyond the tiled picture's, 800 px
+    wide or 64-128 px tall, which the windows have none of); a flat one
+    26.6-237.5 ms -> 2.6-3.6 ms, 7-77 times less;
+  - a device online or offline: Overview 391-418 ms -> 120-125 ms; Devices
+    721-1164 ms -> 227-244 ms - the rest is the card's rebuild, about 20
+    widgets at some 10 ms each, every one a window of its own;
+  - a whole page's repaint: Devices 562-703 ms -> 62-94 ms;
+  - the window built: 1.85-1.89 s -> 1.49-1.54 s;
+  - memory, the window shown: private 38.1-38.4 MB -> 39.7-39.9 MB. The
+    first tiled sizes (buttons 200 px, boxes 410 px) cost 2.3 MB; fitted to
+    the sizes the controls usually are (152 and 210), 1.5 MB.
+- **The six window test files** (test_ui_tk, _help, _pair, _device,
+  _arrange, _theme): 214 passed in 8 min 54 s (13 min 3 s for #34's 211,
+  with the laptop busier). Ruff clean.
+- **CI, first run: 13 of 15.** The two jobs with the systems' own Python
+  and libraries (Ubuntu 20.04, Debian 11) have no Pillow, and the three new
+  tests imported it; the 2582 others passed there, as on #34. Now the
+  sizes come from Tk, the pixel test skips without Pillow, and those two
+  jobs install their systems' own (`python3-pil`). Checked with Pillow
+  hidden: two pass and one skips on the new theme, all three fail on the
+  old. **Second run: 15 of 15**, both old systems 2585 passed (python3-pil
+  7.0.0 on 20.04, 8.1.2 on Debian 11: the pixel test ran there). Squashed
+  into one commit (the maintainer's choice).
+
 ## 2026-12-23 (night) - an open window's cost while nothing changes (#34)
 
 - **CI on #33:** 15 of 15.

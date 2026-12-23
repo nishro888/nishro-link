@@ -23,6 +23,24 @@ namespace eval ttk::theme::sv_light {
 
   load_images [file join [file dirname [info script]] spritesheet_light.png]
 
+  # Nishro Link: the pictures that its controls draw by tiling, tiled once
+  # here (sv_tiled, in sv.tcl), about as large as those controls usually are
+  # in its windows - a larger one takes a few pieces more, not hundreds.
+  variable T
+  foreach {border w h names} {
+    4 152 32 {button-rest button-hover button-pressed button-dis button-focus
+              button-focus-hover button-accent-rest button-accent-hover
+              button-accent-pressed button-accent-dis button-accent-focus
+              button-accent-focus-hover empty}
+    5 210 40 {textbox-rest textbox-hover textbox-focus textbox-dis textbox-error}
+    {0 6} 12 212 {scrollbar-trough-vert}
+    {0 3} 12 212 {scrollbar-thumb-vert}
+  } {
+    foreach n $names {
+      set T($n) [::sv_tiled $I($n) $border $w $h]
+    }
+  }
+
   ttk::style theme create sun-valley-light -parent clam -settings {
         
     # Button
@@ -38,15 +56,15 @@ namespace eval ttk::theme::sv_light {
     ttk::style map TButton -foreground [list disabled "#a2a2a2" pressed "#636363" active "#1a1a1a"]
     
     ttk::style element create Button.button image \
-      [list $I(button-rest) \
-        {selected disabled} $I(button-dis) \
-        disabled $I(button-dis) \
-        selected $I(button-rest) \
-        pressed $I(button-pressed) \
-        {active focus} $I(button-focus-hover) \
-        active $I(button-hover) \
-        focus $I(button-focus) \
-      ] -border 4 -sticky nsew
+      [list $T(button-rest) \
+        {selected disabled} $T(button-dis) \
+        disabled $T(button-dis) \
+        selected $T(button-rest) \
+        pressed $T(button-pressed) \
+        {active focus} $T(button-focus-hover) \
+        active $T(button-hover) \
+        focus $T(button-focus) \
+      ] -border 4 -sticky nsew {*}[::sv_size $I(button-rest)]
 
     # Toolbutton
     ttk::style layout Toolbutton {
@@ -60,13 +78,13 @@ namespace eval ttk::theme::sv_light {
     ttk::style configure Toolbutton -padding {8 2 8 3} -anchor center
     
     ttk::style element create Toolbutton.button image \
-      [list $I(empty) \
-        disabled $I(button-dis) \
-        pressed $I(button-pressed) \
-        {active focus} $I(button-focus-hover) \
-        active $I(button-hover) \
-        focus $I(button-focus) \
-      ] -border 4 -sticky nsew
+      [list $T(empty) \
+        disabled $T(button-dis) \
+        pressed $T(button-pressed) \
+        {active focus} $T(button-focus-hover) \
+        active $T(button-hover) \
+        focus $T(button-focus) \
+      ] -border 4 -sticky nsew {*}[::sv_size $I(empty)]
 
     # Accent.TButton
     ttk::style layout Accent.TButton {
@@ -81,15 +99,15 @@ namespace eval ttk::theme::sv_light {
     ttk::style map Accent.TButton -foreground [list pressed "#c1d8ee" disabled "#ffffff"]
 
     ttk::style element create AccentButton.button image \
-      [list $I(button-accent-rest) \
-        {selected disabled} $I(button-accent-dis) \
-        disabled $I(button-accent-dis) \
-        selected $I(button-accent-rest) \
-        pressed $I(button-accent-pressed) \
-        {active focus} $I(button-accent-focus-hover) \
-        active $I(button-accent-hover) \
-        focus $I(button-accent-focus) \
-      ] -border 4 -sticky nsew
+      [list $T(button-accent-rest) \
+        {selected disabled} $T(button-accent-dis) \
+        disabled $T(button-accent-dis) \
+        selected $T(button-accent-rest) \
+        pressed $T(button-accent-pressed) \
+        {active focus} $T(button-accent-focus-hover) \
+        active $T(button-accent-hover) \
+        focus $T(button-accent-focus) \
+      ] -border 4 -sticky nsew {*}[::sv_size $I(button-accent-rest)]
 
     # Menubutton
     ttk::style layout TMenubutton {
@@ -216,19 +234,19 @@ namespace eval ttk::theme::sv_light {
       ]
 
     ttk::style element create ToggleButton.button image \
-      [list $I(button-rest) \
-        {selected disabled} $I(button-accent-dis) \
-        disabled $I(button-dis) \
-        {pressed selected} $I(button-rest) \
-        {active focus selected} $I(button-accent-focus-hover) \
-        {active selected} $I(button-accent-hover) \
-        {focus selected} $I(button-accent-focus) \
-        selected $I(button-accent-rest) \
-        {pressed !selected} $I(button-accent-rest) \
-        {active focus} $I(button-focus-hover) \
-        active $I(button-hover) \
-        focus $I(button-focus) \
-      ] -border 4 -sticky nsew
+      [list $T(button-rest) \
+        {selected disabled} $T(button-accent-dis) \
+        disabled $T(button-dis) \
+        {pressed selected} $T(button-rest) \
+        {active focus selected} $T(button-accent-focus-hover) \
+        {active selected} $T(button-accent-hover) \
+        {focus selected} $T(button-accent-focus) \
+        selected $T(button-accent-rest) \
+        {pressed !selected} $T(button-accent-rest) \
+        {active focus} $T(button-focus-hover) \
+        active $T(button-hover) \
+        focus $T(button-focus) \
+      ] -border 4 -sticky nsew {*}[::sv_size $I(button-rest)]
 
     # Radiobutton
     ttk::style layout TRadiobutton {
@@ -262,13 +280,13 @@ namespace eval ttk::theme::sv_light {
     ttk::style map TEntry -foreground [list disabled $colors(-disfg) pressed "#636363" active "#626262"]
 
     ttk::style element create Entry.field image \
-      [list $I(textbox-rest) \
-        {focus hover !invalid} $I(textbox-focus) \
-        invalid $I(textbox-error) \
-        disabled $I(textbox-dis) \
-        {focus !invalid} $I(textbox-focus) \
-        hover $I(textbox-hover) \
-      ] -border 5 -sticky nsew
+      [list $T(textbox-rest) \
+        {focus hover !invalid} $T(textbox-focus) \
+        invalid $T(textbox-error) \
+        disabled $T(textbox-dis) \
+        {focus !invalid} $T(textbox-focus) \
+        hover $T(textbox-hover) \
+      ] -border 5 -sticky nsew {*}[::sv_size $I(textbox-rest)]
 
     # Combobox
     ttk::style layout TCombobox {
@@ -386,8 +404,8 @@ namespace eval ttk::theme::sv_light {
     ttk::style element create Horizontal.Scrollbar.rightarrow image $I(scrollbar-right) -sticky e -width 13
     ttk::style element create Horizontal.Scrollbar.leftarrow image $I(scrollbar-left) -sticky w -width 13
 
-    ttk::style element create Vertical.Scrollbar.trough image $I(scrollbar-trough-vert) -sticky ns -border {0 6}
-    ttk::style element create Vertical.Scrollbar.thumb image $I(scrollbar-thumb-vert) -sticky ns -border {0 3}
+    ttk::style element create Vertical.Scrollbar.trough image $T(scrollbar-trough-vert) -sticky ns -border {0 6} {*}[::sv_size $I(scrollbar-trough-vert)]
+    ttk::style element create Vertical.Scrollbar.thumb image $T(scrollbar-thumb-vert) -sticky ns -border {0 3} {*}[::sv_size $I(scrollbar-thumb-vert)]
 
     ttk::style element create Vertical.Scrollbar.uparrow image $I(scrollbar-up) -sticky n -height 13
     ttk::style element create Vertical.Scrollbar.downarrow image $I(scrollbar-down) -sticky s -height 13
