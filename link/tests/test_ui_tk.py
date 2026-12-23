@@ -54,7 +54,11 @@ def app(tmp_path, tk_root):
     try:
         yield a
     finally:
-        a.close()
+        # The class's own close, not the instance's: a test that replaces
+        # close() to see that Quit calls it still has its window closed.
+        # Called through the instance, four stayed open for the rest of the
+        # run, and slowed every window after them (conftest.py).
+        ui_tk.App.close(a)
         node.stop()
 
 
@@ -75,6 +79,26 @@ def _walk(w):
     yield w
     for c in w.winfo_children():
         yield from _walk(c)
+
+
+def _until(app, cond, timeout=10.0):
+    """Run the window until cond() holds, for at most `timeout` seconds by the
+    clock. What these tests wait for comes from another thread, through Tk's
+    own polling. The wait counted 100 rounds of 20 ms before, and a round is
+    one Tk update, of no fixed length: the same 100 rounds once lasted 3.4 s,
+    so a test meant to outlast them passed against them (2026-12-23). A wait
+    that holds ends at once, so a long one costs a passing test nothing."""
+    import time
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        try:
+            app.root.update()
+        except tk.TclError:
+            pass
+        time.sleep(0.02)
+    return cond()
 
 
 # ------------------------------------------------------------------ pages
@@ -577,11 +601,7 @@ def test_nearby_devices_are_listed_with_what_adding_means(app):
         {"name": "aio", "waiting": False, "group": "laptop"}]}
     app.show_page("devices")
     app._render(app.api.status())
-    import time
-    end = time.monotonic() + 3
-    while time.monotonic() < end and "kitchen" not in all_text(app.nearby_list):
-        app.root.update()
-        time.sleep(0.02)
+    _until(app, lambda: "kitchen" in all_text(app.nearby_list))
     text = all_text(app.nearby_list)
     assert "kitchen" in text and "  On its own" in text
     assert "aio" not in text, "already in this group: not 'nearby'"
@@ -791,19 +811,6 @@ def test_the_navigation_pane_holds_only_navigation(app):
 
 
 # ---------------------------------------------------------------- Quit
-def _until(app, cond, n=100):
-    import time
-    for _ in range(n):
-        if cond():
-            return True
-        try:
-            app.root.update()
-        except tk.TclError:
-            pass
-        time.sleep(0.02)
-    return cond()
-
-
 def test_quit_in_the_window_stops_everything(app, monkeypatch, tmp_path):
     """Asked for: "an option in the app and the taskbar to quit Nishro Link
     fully". A window onto the service: Quit stops the service, then closes."""
@@ -893,6 +900,25 @@ def test_a_declined_permission_prompt_does_not_claim_a_fix(app, monkeypatch):
     assert app.net_btn.enabled
 
 
+def test_a_prompt_answered_after_a_while_is_still_heard(app, monkeypatch):
+    """Windows' prompt waits for the person, for as long as they take, and the
+    window waits with it: an answer 3 s on is still shown. (The tests' old
+    wait, 100 rounds of about 20 ms, gave up first in 4 runs of 5.)"""
+    import time
+    from link import runtime
+
+    def make_private(names):
+        time.sleep(3)                  # the person reads it, then says No
+        return False
+    monkeypatch.setattr(runtime, "make_private", make_private)
+    monkeypatch.setattr(runtime, "public_networks", lambda *a: ["Home-WiFi"])
+    app._render(dict(app.api.status(), network_public=["Home-WiFi"]))
+    app._fix_network()
+    assert _until(app, lambda: "declined" in app.msg.cget("text")), \
+        "an answer 3 s on never reached the window"
+    assert app.net_btn.enabled
+
+
 def test_a_network_windows_still_calls_public_is_said_so(app, monkeypatch):
     from link import runtime
     monkeypatch.setattr(runtime, "make_private", lambda names: True)
@@ -908,7 +934,7 @@ def test_make_it_private_with_nothing_public_asks_nothing(app, monkeypatch):
     monkeypatch.setattr(runtime, "make_private", lambda names: asked.append(names) or True)
     app._render(dict(app.api.status(), network_public=[]))
     app._fix_network()
-    _until(app, lambda: False, n=10)
+    _until(app, lambda: False, timeout=0.2)
     assert asked == [], "no permission prompt for nothing"
 
 
@@ -921,7 +947,7 @@ def test_cancelling_quit_stops_nothing(app, monkeypatch, tmp_path):
     monkeypatch.setattr(service, "quit_everything", lambda: asked.append(1) or {"ok": True})
     monkeypatch.setattr(app, "close", lambda: closed.append(1))
     app._quit_all()
-    _until(app, lambda: False, n=10)
+    _until(app, lambda: False, timeout=0.2)
     assert asked == [] and closed == []
     assert not (tmp_path / "quit").exists()
 
