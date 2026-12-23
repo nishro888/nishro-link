@@ -140,6 +140,30 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   passed against a fix that put it over anyway. **Works:** take out the
   fix's one check (there, the clipboard's change count) and run the test
   again: it must still fail, and it did.
+- **A fixture's teardown that calls a method the test may have replaced
+  calls the replacement.** Four Quit tests replaced the window's `close()`
+  to see that Quit calls it, and the `app` fixture's `a.close()` then ran
+  theirs: monkeypatch undoes its changes only after the fixtures set up
+  after it are gone. Four windows stayed open for the rest of the run,
+  each refreshing every 0.7 s, and the next window's first `update()`
+  took 12 s, then 48 - so tests far from the four failed, two runs hung,
+  and a longer wait only moved the failure (2026-12-23). **Works:**
+  teardown calls the class's own method (`ui_tk.App.close(a)`); and
+  conftest checks that no window outlives its test, so a leak fails the
+  test that made it. The tracebacks of a hung run showed only `update()`
+  itself; a probe that timed each `update()` and counted the callbacks in
+  it found the cause in one run.
+- **A wait counted in rounds has no fixed length, and a sleep is no sign
+  that another thread got anywhere.** The window tests' `_until` waited
+  100 rounds of 20 ms, each round a Tk update: the same 100 rounds once
+  lasted 3.4 s, so a test meant to outlast them passed against them. A
+  removal test waited 100 rounds of 10 ms for a channel another thread
+  closes; made 1.5 s late on purpose, it failed. And 50 ms stood for
+  "PowerShell is running" in a brightness test: with the worker started
+  0.3 s late, its three presses went as one (2026-12-23). **Works:** wait
+  by the clock, as long as the other test files do (5-10 s) - a wait that
+  holds ends at once, so only a real failure pays for it; and for "the
+  other thread got there", an Event the fake sets, never a sleep.
 - **Windows PowerShell started from CI's steps can answer nothing.**
   GitHub's Windows steps run in PowerShell 7; a test that ran `powershell
   -Command "(Get-Acl ...).AreAccessRulesProtected"` got an empty answer on
