@@ -70,7 +70,10 @@ class Button(ttk.Button):
 
     def set_enabled(self, on: bool) -> None:
         self._enabled = bool(on)
-        self.state(["!disabled"] if on else ["disabled"])
+        # Only when it shows the other: ttk redraws a button at every state
+        # given, even the one it is in, and the window asks every 0.7 s.
+        if self.instate(["disabled"]) == self._enabled:
+            self.state(["!disabled"] if on else ["disabled"])
 
     def set_text(self, text: str) -> None:
         if str(self.cget("text")) != text:
@@ -98,7 +101,7 @@ class Pill(tk.Label):
         fg = {"ok": C["ok"], "warn": C["warn"], "bad": C["bad"],
               "accent": C["accent"], "accent2": C["accent2"]}.get(tone, C["dim"])
         bg = {"bad": C["bad_bg"], "warn": C["warn_bg"]}.get(tone, C["card_hi"])
-        self.configure(text=text, fg=fg, bg=bg)
+        put(self, text=text, fg=fg, bg=bg)
 
 
 class Dot(tk.Canvas):
@@ -111,7 +114,8 @@ class Dot(tk.Canvas):
                                     fill=colour or kit.C["faint"])
 
     def set(self, colour):
-        self.itemconfigure(self._id, fill=colour)
+        if self.itemcget(self._id, "fill") != colour:     # a redraw, if set
+            self.itemconfigure(self._id, fill=colour)
 
 
 class Toggle(ttk.Checkbutton):
@@ -221,7 +225,7 @@ class Metric(tk.Frame):
 
     def set(self, value, tone="ink"):
         C = self._kit.C
-        self.value.configure(text=value, fg=C.get(tone, C["ink"]))
+        put(self.value, text=value, fg=C.get(tone, C["ink"]))
 
 
 class Monitors(tk.Canvas):
