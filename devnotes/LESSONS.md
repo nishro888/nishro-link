@@ -382,6 +382,17 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   look for the pattern, not just the one window: `destroy()` in anything a
   timer calls. **Works:** make the rows once; change text and colour only
   where they differ (`ui_kit.put`).
+- **Setting a widget to what it already shows is not free.** Tk redraws a
+  label at every `configure`, a ttk widget at every `state([...])` given,
+  and a canvas item at every `itemconfigure` - the same value or not; a
+  variable's `set` runs its traces either way. Measured on the laptop
+  (2026-12-23): 0.45-1.1 ms each with the redraw, against under 0.01 ms to
+  read the value. The main window set some 34 of them on every 0.7 s look,
+  and left open with nothing happening it used 9-24% of a core; nothing on
+  screen showed it. **Works:** compare, then set (`ui_kit.put`; `Pill`,
+  `Dot`, `Metric` and `Button.set_enabled` do it themselves).
+  `test_a_refresh_with_nothing_new_changes_no_widget` records every change
+  a second look asks of Tk, and wants none.
 - **A connection closed with something unread loses the last thing sent.**
   Windows resets it, and the other end throws away what it had not read
   yet. It took a refusal's reason (2026-12-01), as it once took the end of
