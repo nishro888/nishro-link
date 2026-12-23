@@ -122,6 +122,17 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **A test that fails now and then, in a way the code says cannot happen,
+  is a report about the code.** `BinChannel` said "one thread sends, one
+  receives"; a test sent a frame from its own thread while its session
+  was sending too, and failed in 2 of about 140 CI jobs (2026-12-23):
+  a frame numbered first, written second, refused as out of order.
+  Looking for every thread that sends found the program doing the same -
+  log lines and acknowledgements from other threads, on a channel where a
+  big picture is written in pieces. **Works:** a rule written in a comment
+  is enforced by nothing, so make the code hold it (a lock from a frame's
+  number to its last byte); then force the race open for a test that
+  fails every time (a pause just after the number is taken).
 - **Windows PowerShell started from CI's steps can answer nothing.**
   GitHub's Windows steps run in PowerShell 7; a test that ran `powershell
   -Command "(Get-Acl ...).AreAccessRulesProtected"` got an empty answer on
@@ -472,6 +483,17 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## The tools used to do the work
 
+- **A watcher that fails at every look still waits out its whole time.**
+  A background job meant to wait for CI piped `gh` into `jq`, which this
+  computer does not have: every look printed "jq: command not found", the
+  loop read that as "still running", and it waited its full 90 minutes
+  having read nothing (2026-12-23). **Works:** read a watcher's first
+  lines the moment it starts; `gh ... --jq` has jq built in.
+- **A long commit id typed from memory is a guess.** A force-push was
+  given a lease made up from a short id; git refused it, so nothing was
+  pushed - but a `;` let the next step run anyway (2026-12-23).
+  **Works:** look ids up (`git rev-parse`), and chain whatever depends on
+  a push with `&&`.
 - **A check called the wrong way can pass by checking nothing.** The
   personal-details scan run before a push took the commit range as its
   first argument, which names the repository, found nothing to scan, and
