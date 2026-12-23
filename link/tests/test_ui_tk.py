@@ -4,6 +4,8 @@ Driven headless against a real Tk. Most of these are things that were wrong in
 an earlier version and invisible until someone opened it on a small screen or a
 dark desktop, or with the machines in a state nobody had tried.
 """
+import contextlib
+import copy
 import os
 import sys
 
@@ -15,6 +17,7 @@ pytestmark = pytest.mark.skipif(
     reason="no display for Tk")
 
 import tkinter as tk                                       # noqa: E402
+from tkinter import ttk                                    # noqa: E402
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -332,6 +335,96 @@ def test_cards_are_not_rebuilt_every_poll(app):
     first = app.dev_list.winfo_children()
     app._render(app.api.status())
     assert app.dev_list.winfo_children() == first, "a rebuild every poll flickers"
+
+
+@contextlib.contextmanager
+def _widget_changes():
+    """Every request to change a widget made inside the block, as text: a
+    configure with options (Tk redraws a widget at each one, even to what it
+    already shows), a ttk state given (redrawn the same way), a Tk variable set
+    (its traces run, and what shows it is redrawn), a canvas, text or entry
+    edited, a widget made, placed, taken away or destroyed."""
+    seen = []
+
+    def say(o, name, a, k):
+        try:
+            return f"{o} {name} {a} {k}".rstrip(" {}")
+        except Exception:                       # one not made yet: no name
+            return f"a {type(o).__name__} {name}"
+
+    with pytest.MonkeyPatch.context() as m:
+        def spy(cls, name, matters=lambda *a, **k: True):
+            real = getattr(cls, name)
+
+            def call(self, *a, **k):
+                if matters(self, *a, **k):
+                    seen.append(say(self, name, a, k))
+                return real(self, *a, **k)
+            m.setattr(cls, name, call)
+
+        spy(tk.Misc, "_configure",              # configure, itemconfigure, ...
+            lambda self, cmd, cnf, kw: bool(kw) or (isinstance(cnf, dict)
+                                                    and bool(cnf)))
+        spy(tk.Variable, "set")
+        spy(tk.BooleanVar, "set")               # its own, not Variable's
+        spy(ttk.Widget, "state", lambda self, spec=None: spec is not None)
+        spy(tk.Canvas, "_create")
+        spy(tk.Canvas, "delete")
+        spy(tk.Canvas, "coords", lambda self, *a: len(a) > 1)
+        for cls in (tk.Text, tk.Entry):
+            spy(cls, "insert")
+            spy(cls, "delete")
+        for cls, names in ((tk.Pack, ("pack", "pack_configure", "pack_forget")),
+                           (tk.Grid, ("grid", "grid_configure", "grid_forget")),
+                           (tk.Place, ("place", "place_configure", "place_forget"))):
+            for name in names:                  # pack names the same function as
+                spy(cls, name)                  # pack_configure: each is spied
+        spy(tk.BaseWidget, "_setup")            # every widget made
+        spy(tk.BaseWidget, "destroy")
+        yield seen
+
+
+def _busy(s):
+    """A status with something in every part of the window: another device
+    online with a round trip, setup to do, a public network, a firewall block."""
+    s = copy.deepcopy(s)
+    for d in s["devices"]:
+        d["online"] = True
+    s["peers"] = [{"name": "aio", "rtt_ms": 3.2}]
+    s["connected"] = True
+    s["setup"] = {"ok": False, "relogin": False, "fixable": True,
+                  "problems": ["It cannot read this computer's keyboard and mouse."]}
+    s["network_public"] = ["Home-WiFi"]
+    s["firewall_blocked"] = ["nishrolink.exe (TCP, private networks)"]
+    return s
+
+
+def _member(s):
+    """A member whose hub keeps refusing its password: the problem box shows."""
+    s = copy.deepcopy(s)
+    s.update(role="member", group="desktop-1", connected=False,
+             dial={"phase": "failed", "reason": "wrong_password"})
+    return s
+
+
+def test_a_refresh_with_nothing_new_changes_no_widget(app):
+    """The window looks again every 0.7 s, and Tk redraws a widget at every
+    configure - even to what it already shows. Each look set every label,
+    light and figure again, and a window nobody touched cost 9-24% of a core
+    on the laptop (2026-12-23); under 1% once a look set only what changed.
+    A second look at the same status asks Tk for nothing."""
+    app.root.after_cancel(app._poll_id)     # every look here is the test's own
+    app._search_nearby = lambda force=False: None   # on its own 8 s clock
+    plain = app.api.status()
+    for page in ("overview", "devices"):
+        app.show_page(page)
+        for name, s in (("plain", plain), ("busy", _busy(plain)),
+                        ("member", _member(plain))):
+            app._render(copy.deepcopy(s))
+            app.root.update()               # what follows a look: layout, redraw
+            with _widget_changes() as seen:
+                app._render(copy.deepcopy(s))
+            assert seen == [], f"{name}, on {page}:\n" + "\n".join(seen)
 
 
 # ------------------------------------------------------------ arrangement
