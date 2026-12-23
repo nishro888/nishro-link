@@ -6,6 +6,10 @@ Nishro Link is released under the [MIT License](LICENSE). It includes or uses:
 `link/theme/` - the look of the window's controls.
 Copyright (c) rdbende. MIT License - see [link/theme/LICENSE](link/theme/LICENSE).
 <https://github.com/rdbende/Sun-Valley-ttk-theme>
+Changed here: the pictures that buttons, boxes and scrollbars repeat to fill
+themselves are repeated once, when the theme loads, instead of at every
+redraw (`sv_tiled` in `sv.tcl`, used in `dark.tcl` and `light.tcl`). The
+look is the same, pixel for pixel.
 
 ## EFF short word list 1
 `link/words.py` - the words of generated passwords (a few left out).
