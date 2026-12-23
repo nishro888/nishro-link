@@ -4,6 +4,25 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (late night) - two limits' dot, encoded once (#37)
+
+- **Found by chance**, reading the cards' code for #36: `_limits` in
+  ui_tk.py joined two limits with a "·" whose UTF-8 had been encoded a
+  second time (bytes c3 82 c2 b7), since 95c65f7 (2026-09-27; v1.0.0 and
+  v1.0.1 have it). A card whose device may neither take control nor be
+  controlled read: cannot take control, an "Â", the dot, cannot be
+  controlled. Every tracked text file looked through: that line, nothing
+  else.
+- **The tests first:** the card with both limits shows them parted by the
+  dot (before: its text was `cannot take control  \xc2\xb7  cannot be
+  controlled`); and `test_text_files` looks through every text file in the
+  tree for a run that, encoded back to Windows-1252 or Latin-1, is the
+  UTF-8 of one character (before: `link/ui_tk.py:2139`). Its detector has
+  a test of its own: it finds a dot, a times sign and a dash encoded twice,
+  and not this program's own dot, times sign, status lights or Bangla.
+  Both failed before the fix; all pass with it. Ruff clean.
+- **CI on #36 (f60edb8):** 15 of 15.
+
 ## 2026-12-23 (late night) - a device's card changed in place (#36)
 
 - **CI on #35, squashed into one commit (5c12995):** 15 of 15.
