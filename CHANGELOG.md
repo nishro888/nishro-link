@@ -218,6 +218,11 @@ version, below.
   example text in it - the password, a device's name, an address - lost its
   lit look while the pointer was over the example, so moving across it made
   the box blink. Reported.
+- **Two limits on a device card are parted by a dot again.** A device that
+  may neither take control nor be controlled had both on its card, with an
+  "Â" before the dot between them: the dot had been saved encoded twice
+  (in 1.0.0 and 1.0.1 too). A test now looks through every text file for
+  text encoded twice.
 - **Linux: a helper's token no longer goes on its command line.** The helpers
   Nishro Link starts in the session of the person at the screen - the paste
   helper, a moved window's part, the list of windows - prove themselves to
