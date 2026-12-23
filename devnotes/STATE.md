@@ -30,10 +30,13 @@
     and at midday #30, a moved window's channel sent on by several threads
     at once - one lock, so each frame goes out whole and in order; and in
     the afternoon #31, a promise of files the clipboard refused for a moment
-    - tried again at the helper's next looks, not dropped.
+    - tried again at the helper's next looks, not dropped; and in the
+    evening #32, four window tests that never closed their windows, which
+    slowed every window after them (behind two failures in a full run),
+    and the tests' waits for another thread, by the clock.
   - **How to merge** (#14 says it): `main` must be up to date before a
-    merge, so the stack is collapsed from the top - **Rebase and merge** #31
-    into its base, then #30, #29, and so on to #15 into #14 - and #14 is then
+    merge, so the stack is collapsed from the top - **Rebase and merge** #32
+    into its base, then #31, #30, and so on to #15 into #14 - and #14 is then
     merged into `main` once, after one green run. #5 and #7-#13 are then
     closed as included, and the branches deleted at the very end.
   - **Known CI failures, all understood:** lint on #14-#20 (ruff F823, the
@@ -42,10 +45,10 @@
     (#27 before its squash, which changed no file); after the squash, #27
     and #28 one red each, the race #30 fixes; **#29 green, 15 of 15**
     (TESTLOG 2026-12-23, midday); #30 one red, a paste test on Windows
-    3.11, the refused promise #31 fixes (TESTLOG 2026-12-23, afternoon).
-    Once in #27's first run, Windows 3.11 timed out in a paste test, not
-    reproduced (TESTLOG 2026-12-23); if it comes back, run the job again
-    and keep the paste broker's log in that test.
+    3.11, the refused promise #31 fixes (TESTLOG 2026-12-23, afternoon);
+    **#31 green, 15 of 15**. Once in #27's first run, Windows 3.11 timed
+    out in a paste test, not reproduced (TESTLOG 2026-12-23); if it comes
+    back, run the job again and keep the paste broker's log in that test.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
