@@ -4,6 +4,31 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (late night) - a device's card changed in place (#36)
+
+- **CI on #35, squashed into one commit (5c12995):** 15 of 15.
+- **Seen:** what #35 left of a device coming or going was the device cards
+  built again - every one, as the cards' "built from" check included each
+  device's `online`. A card is a dozen widgets (the test counted 12, where
+  #35's entry first said about 20), each a window of its own on Windows.
+- **Tried in scratch first** (the flipped card's picture and state line
+  set in place, monkeypatched): Devices 487-1252 -> 18-49 ms, the Overview
+  about 60% less; with the cards left out entirely, the Overview's look
+  still took 45-52 ms - its other labels.
+- **The tests first** (test_ui_tk): a device flipped online, offline and
+  online makes and destroys no widget, and its card then equals the same
+  card built afresh - kind, text, colours and the picture's shapes of every
+  widget in it; a device's two displays moved from side by side to one
+  under the other (sizes the same) redraw its picture, in place. Before the
+  change: 12 widgets destroyed and 12 made at each flip, and the picture unchanged after the displays moved.
+  Run on a checkout of #35: both fail; on #36: both pass.
+- **Measured, #35 against #36, back to back:** a device online or offline,
+  the Overview 135-323 ms -> 47-49 ms, Devices 261-276 ms -> 32-42 ms. A
+  second pair, with the laptop busier, rose on both sides (136-308 and
+  266-609 ms against 49-159 and 67-84).
+- **The six window test files:** 215 passed in 8 min 44 s; the displays
+  test, written while that ran, passed on its own. Ruff clean.
+
 ## 2026-12-23 (late night) - the theme's buttons, drawn faster (#35)
 
 - **CI on #34:** 15 of 15.
@@ -45,8 +70,9 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
     wide or 64-128 px tall, which the windows have none of); a flat one
     26.6-237.5 ms -> 2.6-3.6 ms, 7-77 times less;
   - a device online or offline: Overview 391-418 ms -> 120-125 ms; Devices
-    721-1164 ms -> 227-244 ms - the rest is the card's rebuild, about 20
-    widgets at some 10 ms each, every one a window of its own;
+    721-1164 ms -> 227-244 ms - the rest is the cards' rebuild: a dozen
+    widgets a card, destroyed and made again, each a window of its own
+    ("about 20" was written here first; #36's test counted 12);
   - a whole page's repaint: Devices 562-703 ms -> 62-94 ms;
   - the window built: 1.85-1.89 s -> 1.49-1.54 s;
   - memory, the window shown: private 38.1-38.4 MB -> 39.7-39.9 MB. The
