@@ -37,10 +37,12 @@
     #33, two windows that blinked (reported): *Add a device* while it
     connects, and a box under the pointer crossing its example text; and
     #34, an open window's cost while nothing changes - only what changed is
-    set now, 9-24% of a core down to under 1%.
+    set now, 9-24% of a core down to under 1%; and late at night #35, the
+    theme's buttons, boxes and scrollbars drawn in a fraction of the time -
+    their pictures repeated once at load, not at every redraw.
   - **How to merge** (#14 says it): `main` must be up to date before a
-    merge, so the stack is collapsed from the top - **Rebase and merge** #34
-    into its base, then #33, #32, and so on to #15 into #14 - and #14 is then
+    merge, so the stack is collapsed from the top - **Rebase and merge** #35
+    into its base, then #34, #33, and so on to #15 into #14 - and #14 is then
     merged into `main` once, after one green run. #5 and #7-#13 are then
     closed as included, and the branches deleted at the very end.
   - **Known CI failures, all understood:** lint on #14-#20 (ruff F823, the
@@ -50,7 +52,7 @@
     and #28 one red each, the race #30 fixes; **#29 green, 15 of 15**
     (TESTLOG 2026-12-23, midday); #30 one red, a paste test on Windows
     3.11, the refused promise #31 fixes (TESTLOG 2026-12-23, afternoon);
-    **#31, #32 and #33 green, 15 of 15**. Once in #27's first run, Windows 3.11
+    **#31-#34 green, 15 of 15**. Once in #27's first run, Windows 3.11
     timed out in a paste test, not reproduced (TESTLOG 2026-12-23); if it
     comes back, run the job again and keep the paste broker's log in that
     test.
@@ -176,6 +178,11 @@
   Full: service 25.2 MB, tray 17.0, paste helper 14.4, desk agent 13.9).
 - **The AIO once refused a window** (2026-10-15), cause unknown. Refusals
   now carry their reason - watch for it.
+- **A device coming online or going offline still costs the window
+  0.12-0.24 s** (after #35; TESTLOG 2026-12-23, late night): its card is
+  built again, about 20 widgets at some 10 ms each, each a window of its
+  own on Windows. Cards changed in place would take that away - a change
+  to `ui_tk`'s cards, for the maintainer to choose.
 - **A moved window's own loopback socket keeps its 15-second connect
   timeout** as a read timeout (`window_host.one_window`; TESTLOG
   2026-12-23, midday). Harmless while a still window sends its whole
