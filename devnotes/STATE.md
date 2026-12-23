@@ -41,10 +41,12 @@
     theme's buttons, boxes and scrollbars drawn in a fraction of the time -
     their pictures repeated once at load, not at every redraw; and #36, a
     device coming online or going offline changes its card in place instead
-    of building every card again.
+    of building every card again; and #37, two limits on a device card
+    parted by a dot again - a dot saved encoded twice in 1.0.x - with a test
+    that looks through every text file for text encoded twice.
   - **How to merge** (#14 says it): `main` must be up to date before a
-    merge, so the stack is collapsed from the top - **Rebase and merge** #36
-    into its base, then #35, #34, and so on to #15 into #14 - and #14 is then
+    merge, so the stack is collapsed from the top - **Rebase and merge** #37
+    into its base, then #36, #35, and so on to #15 into #14 - and #14 is then
     merged into `main` once, after one green run. #5 and #7-#13 are then
     closed as included, and the branches deleted at the very end.
   - **Known CI failures, all understood:** lint on #14-#20 (ruff F823, the
@@ -54,7 +56,7 @@
     and #28 one red each, the race #30 fixes; **#29 green, 15 of 15**
     (TESTLOG 2026-12-23, midday); #30 one red, a paste test on Windows
     3.11, the refused promise #31 fixes (TESTLOG 2026-12-23, afternoon);
-    **#31-#35 green, 15 of 15** (#35 after a fix for the old systems' CI
+    **#31-#36 green, 15 of 15** (#35 after a fix for the old systems' CI
     jobs, squashed in). Once in #27's first run, Windows 3.11
     timed out in a paste test, not reproduced (TESTLOG 2026-12-23); if it
     comes back, run the job again and keep the paste broker's log in that
