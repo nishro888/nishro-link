@@ -238,9 +238,16 @@ class Monitors(tk.Canvas):
         # the width in it made every later call on the canvas a call to a Tcl
         # command named "92".
         self._kit, self._pw, self._ph = kit, w, h
+        self._drawn = None
 
     def draw(self, parts, colour, fill):
-        """`parts`: [(x, y, w, h)] in the machine's own coordinates."""
+        """`parts`: [(x, y, w, h)] in the machine's own coordinates. Drawn
+        again only when it is something else: a device's card is given its
+        picture at every look of the window (ui_tk.App._card_shows)."""
+        drawn = (tuple(tuple(p) for p in parts or ()), colour, fill)
+        if drawn == self._drawn:
+            return
+        self._drawn = drawn
         self.delete("all")
         if not parts:
             return
