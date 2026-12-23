@@ -18,8 +18,11 @@
     not go across, the sign by the pointer, helper tokens on standard
     input on Linux, and the fixes and speed-ups of the last days
     (CHANGELOG; TESTLOG 2026-12-23 and 2026-12-24).
-  - Then the release's preparation, in a pull request of its own ("Next",
-    item 4).
+  - Then the release's preparation, #38, merged (3afa871).
+  - **Its builds:** the Release workflow, run by hand on `main`, made the
+    setup and the `.deb` and published nothing; both scanned clean, the
+    `.deb` checked on the AIO (TESTLOG 2026-12-24, before dawn). Waiting
+    for the checks by hand ("Next", item 1).
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
