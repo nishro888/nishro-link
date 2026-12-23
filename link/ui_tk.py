@@ -34,7 +34,8 @@ from tkinter import messagebox
 from . import (autostart, features, ui_arrange, ui_device, ui_help, ui_menu, ui_pair,
                ui_theme)
 from .ui_kit import (Button, Card, Dot, Kit, Metric, Monitors, Pill, Scroll,
-                     Segmented, Toggle, Tooltip, ago, field, info, keys, label)
+                     Segmented, Toggle, Tooltip, ago, field, info, keys, label,
+                     put)
 
 POLL_MS = 700
 WM_CLASS = "nishro-link"      # Tk shows the class as "Nishro-link"
@@ -607,7 +608,7 @@ class App:
         for d in devs:
             row = self._dev_rows.get(d["name"])
             if row:
-                row["state"].configure(text=_device_state(d))
+                put(row["state"], text=_device_state(d))
 
     def _empty_group(self, s) -> None:
         """No other devices yet: one line, one button."""
@@ -1002,26 +1003,30 @@ class App:
             self._render(self.api.status())
         except Exception as e:
             try:
-                self.subtitle.configure(text=f"cannot read status: {e!r}")
+                put(self.subtitle, text=f"cannot read status: {e!r}")
             except tk.TclError:
                 return
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
     def _render(self, s: dict) -> None:
+        # It looks again every POLL_MS, and Tk redraws a widget at every
+        # configure, even to what it already shows: here only what changed is
+        # set (ui_kit.put), or a window nobody touches costs a tenth to a
+        # quarter of a core (seen on the laptop, 2026-12-23).
         C = self.C
         self._last = s
         self.help_page.show(s)
         devs = s.get("devices") or []
         online = sum(1 for d in devs if d["online"])
-        self.subtitle.configure(text=f"{s['node']}  ·  {_role_words(s)}  ·  "
-                                     f"{online} of {len(devs)} online")
+        put(self.subtitle, text=f"{s['node']}  ·  {_role_words(s)}  ·  "
+                                f"{online} of {len(devs)} online")
         text, tone = _chip(s)
         self.chip.set(text, tone)
         on = bool(s["enabled"])
         if self.sharing.get() != on:
             self.sharing.set(on)
-        self.sharing_label.configure(text="Sharing on" if on else "Sharing off",
-                                     fg=C["ink"] if on else C["dim"])
+        put(self.sharing_label, text="Sharing on" if on else "Sharing off",
+            fg=C["ink"] if on else C["dim"])
         self._notices(s)
 
         setup = s.get("setup")
@@ -1031,7 +1036,7 @@ class App:
         elif not setup and shown:
             self.setup_box.pack_forget()
         if setup:
-            self.setup_text.configure(text=(
+            put(self.setup_text, text=(
                 "Almost ready - log out and back in once" if setup.get("relogin")
                 else "Keyboard and mouse access needed"))
             self.setup_info.tip.set(" ".join(setup["problems"]))
@@ -1040,7 +1045,6 @@ class App:
                     self.setup_btn.pack(side="right", padx=12)
             elif self.setup_btn.winfo_manager():
                 self.setup_btn.pack_forget()
-            self.chip.set("SETUP NEEDED", "warn")
 
         blocked = bool(s.get("firewall_blocked"))
         shown = self.fw_box.winfo_manager() == "pack"
@@ -1052,8 +1056,8 @@ class App:
         shown = self.net_box.winfo_manager() == "pack"
         if public:
             names = ", ".join(public)
-            self.net_text.configure(text=f"{names} is a public network - Windows "
-                                         f"keeps other devices out")
+            put(self.net_text, text=f"{names} is a public network - Windows "
+                                    f"keeps other devices out")
             self.net_info.tip.set(
                 f"Windows calls {names} a public network, and Nishro Link is "
                 f"allowed only on private ones, so other devices cannot connect "
@@ -1065,14 +1069,14 @@ class App:
             self.net_box.pack_forget()
 
         # ---- overview
-        self.hero_name.configure(text=s["node"] if s["holds"] else
-                                 (s["holder"] or "nobody"),
-                                 fg=C["accent"] if s["holder"] else C["faint"])
+        put(self.hero_name, text=s["node"] if s["holds"] else
+            (s["holder"] or "nobody"),
+            fg=C["accent"] if s["holder"] else C["faint"])
         self.hero_pill.set("YOU" if s["holds"] else
                            ("DRIVING" if s["holder"] else "IDLE"),
                            "accent" if s["holds"] else "dim")
         cur = s["cursor"]
-        self.hero_sub.configure(text=(
+        put(self.hero_sub, text=(
             f"Pointer on {cur['screen']}"
             + ("  ·  keyboard follows it" if cur["remote"] else "")))
         self.m_online.set(f"{online} / {len(devs)}",
@@ -1086,7 +1090,7 @@ class App:
         for key, (value, tone, tip) in _status(s).items():
             dot, lb, tipw = self.status_rows[key]
             dot.set(C.get(tone, C["dim"]) if tone != "dim" else C["faint"])
-            lb.configure(text=value)
+            put(lb, text=value)
             tipw.tip.set(tip or "")
             if tip and not tipw.winfo_manager():
                 tipw.pack(side="left", padx=(8, 0))
@@ -1123,16 +1127,17 @@ class App:
             self._search_nearby()
 
         # ---- settings
-        if "claim" not in self.touched:
-            self.claim.set(s["policy"].get("claim", "motion"))
+        claim = s["policy"].get("claim", "motion")
+        if "claim" not in self.touched and self.claim.get() != claim:
+            self.claim.set(claim)       # a set runs its traces, same value or not
         if "node" not in self.touched:
             self._replace(self.node_name, s["node"])
         if "port" not in self.touched:
             self._replace(self.port, str(s["port"]))
-        if "may_drive" not in self.touched:
-            self.may_drive.set(s["policy"].get("may_drive", True))
-        if "may_be_driven" not in self.touched:
-            self.may_be_driven.set(s["policy"].get("may_be_driven", True))
+        for key in ("may_drive", "may_be_driven"):
+            var, value = getattr(self, key), bool(s["policy"].get(key, True))
+            if key not in self.touched and var.get() != value:
+                var.set(value)
         if "find_on_shake" in s and self.find_shake.get() != s["find_on_shake"]:
             self.find_shake.set(bool(s["find_on_shake"]))
         if "notify" in s and self.notify.get() != s["notify"]:
@@ -1172,7 +1177,7 @@ class App:
             self.log.configure(state="disabled")
             if at_end:
                 self.log.see("end")
-        self.logpath.configure(text=f"Also written to {_log_path(self._service)}")
+        put(self.logpath, text=f"Also written to {_log_path(self._service)}")
 
     @staticmethod
     def _replace(entry, value):
@@ -1219,8 +1224,8 @@ class App:
         C = self.C
         role, group = s.get("role"), s.get("group")
         if not self._renaming:
-            self.me_name.configure(text=s["node"])
-        self.me_cred_name.configure(text=s["node"])
+            put(self.me_name, text=s["node"])
+        put(self.me_cred_name, text=s["node"])
         me = next((d for d in devs if d["me"]), None)
         if me:
             sig = tuple(map(tuple, _parts(me)))
@@ -1238,7 +1243,7 @@ class App:
             self.me_pill.set("MEMBER", "accent")
             meta = (f"In {group}'s group  ·  "
                     + ("connected" if s["connected"] else "not connected"))
-        self.me_role.configure(text=meta)
+        put(self.me_role, text=meta)
         if self.page == "devices" or not self.me_password.cget("text") or \
                 time.monotonic() - self._pw_at > 5:
             self._pw_at = time.monotonic()
@@ -1267,7 +1272,7 @@ class App:
         elif not headline and shown:
             self.me_problem.pack_forget()
         if headline:
-            self.me_problem_text.configure(text=headline)
+            put(self.me_problem_text, text=headline)
             self.me_problem_info.tip.set(detail or "")
             if fix and not self.me_problem_btn.winfo_manager():
                 self.me_problem_btn.pack(side="right", padx=12)
@@ -1703,9 +1708,9 @@ class App:
     def _arr_text(self) -> None:
         """What the arrangement means, in words: the selected machine, and
         anything wrong - so nobody has to work it out from the picture."""
-        self.arr_info.configure(text=self.arranger.describe())
+        put(self.arr_info, text=self.arranger.describe())
         problems = self.arranger.problems()
-        self.arr_problems.configure(text="\n".join("⚠  " + p for p in problems))
+        put(self.arr_problems, text="\n".join("⚠  " + p for p in problems))
         for what, b in self.arr_btns.items():
             b.set_enabled(self.arranger.can(what))
 
