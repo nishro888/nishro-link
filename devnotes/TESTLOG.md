@@ -4,6 +4,60 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (evening) - the window tests: four windows never closed
+
+- **CI on #31:** 15 of 15 - the three Windows jobs ran its clipboard tests.
+- **The two window tests that failed** in the afternoon's full run
+  (`test_ui_tk`: *a declined permission prompt*, *a network Windows still
+  calls Public*) were first put down to their wait: `_until`, 100 rounds
+  of 20 ms, for an answer that comes from another thread. It waits by the
+  clock now (below), and that was not the cause: with 10 s, two runs of
+  `test_ui_tk` and `test_ui_help` each failed one of the network tests,
+  and three runs never finished - an `update()` in the fixture ran for
+  minutes. The tracebacks showed only `update()` itself.
+- **The cause, found by a probe** (a pytest plugin, not committed, that
+  timed every `update()` and counted the Tk callbacks in it): no
+  `update()` over 3 s in the first 67 tests. Then four Quit tests each
+  replaced the window's `close()`, to see that Quit calls it - and the
+  fixture's teardown called the replacement, so those windows were never
+  closed. They stayed on screen, each refreshing every 0.7 s, for the rest
+  of the run. The next window's first `update()` took 4.5 s with one of
+  them open, 7-8 s with two, 10-14 s with three, 48 s with four. In a
+  12 s `update()` the window's message is shown and cleared again by its
+  8 s timer before the test can look - at any length of wait. The leak is
+  from 1.1.0 (October); the night's full run, with it, took 18 minutes.
+- **Shown first:** a check in `conftest.py` that every window a test opens
+  is closed when it ends. Without the fix it failed exactly those four
+  tests ("windows still open after the test: ['.!toplevel']"; the Quit and
+  network tests around them: 7 passed, 4 errors).
+- **The fix (#32):** the fixture closes the window with the class's own
+  `close()`, which no test replaces; the check stays.
+- **And the waits, by the clock** (the change first asked for; kept for
+  what it shows): `_until` waits 10 s by the clock, as the other test
+  files' waits do; a wait that holds ends at once. A new test, the person
+  answering Windows' prompt after 3 s, failed on the old wait in 4 runs of
+  5 - the fifth passed in 3.36 s, its 100 rounds stretched past 3 s - and
+  3 of 3 with the deadline set to the old 2 s by the clock. Two more waits
+  for another thread failed when that thread was made late on purpose (a
+  scratch test, not committed): `test_control_api`'s removal test, 100
+  rounds of 10 ms for a channel closed 1.5 s late; `test_inject`'s
+  brightness test, 50 ms of sleep for "PowerShell is running", with the
+  worker started 0.3 s late - one run where two were due. Both now wait
+  by the clock, the second for an Event its fake PowerShell sets; both
+  pass made late.
+- **Results:** with the fix, all six window test files in one run, under
+  the probe: 208 passed in 11 min 55 s, and no window was left over after
+  any test. Three `update()`s took 3.1-4.6 s, each with 0.1 s of it in
+  Python callbacks - Tk itself, on a busy laptop. Before the fix,
+  `test_ui_tk` and `test_ui_help` alone never finished in 30 minutes,
+  three runs of three. `test_ui_theme`, `test_control_api` and
+  `test_inject`: 160 passed. The new test: 3 of 3. Ruff clean.
+- **Seen on the way, not changed here:** one window, open and idle, keeps
+  Tk busy - 21% of a core on the laptop over 30 s, while its status
+  refreshes took 6 ms each (42 of them). Four left open come near a whole
+  core: enough to stall a busy laptop, not an idle one. Looked at next,
+  as its own change.
+
 ## 2026-12-23 (afternoon) - a paste test on #30, and a clipboard another program has open
 
 - **CI on #30** (the lock): 14 of 15. The red, Windows 3.11:
