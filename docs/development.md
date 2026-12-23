@@ -168,7 +168,7 @@ Releases are cut from `main` and nowhere else.
 5. PR, CI green, merge.
 6. Tag `v1.2.0` on `main` and run the Release workflow.
 7. Install the **published** builds on the real machines before telling
-   anyone the release exists. `devnotes/RELEASING.md` has the hand checks.
+   anyone the release exists. [RELEASING.md](../RELEASING.md) has the hand checks.
 
 ## Practising the hard parts
 

@@ -58,12 +58,19 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="1.1.0" date="2026-09-30">
+    <release version="1.2.0" date="2026-12-24">
       <description>
-        <p>A tray icon in the top bar with the everyday controls - sharing on
-        and off, release input, the devices - and
-        notifications when a device connects or drops out. The dock's
-        right-click menu offers the same. A new logo.</p>
+        <p>Copy files or folders on one computer and paste them on the other,
+        or drag them across the edge; images on the clipboard, both ways; and
+        a sign by the pointer when a copy, a cut or a paste has worked.</p>
+        <p>Lite mode for computers with little memory, and a switch for each
+        feature that costs something, under Developer options. A window can
+        move to the other computer, once switched on. A tray icon in the top
+        bar with the everyday controls, notifications when a device connects
+        or drops out, and a new logo.</p>
+        <p>Fixed: this computer's own keyboard typed nothing while another
+        computer's mouse drove it; the number pad, and a mouse's back and
+        forward buttons, now work on the other computer.</p>
       </description>
     </release>
     <release version="1.0.1" date="2026-09-29">

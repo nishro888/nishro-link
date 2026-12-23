@@ -7,6 +7,7 @@ does not look in - would otherwise surface only on the other machine.
 import hashlib
 import importlib.util
 import pathlib
+import re
 import shutil
 
 import pytest
@@ -209,6 +210,26 @@ def test_the_version_carries_the_stage_from_one_place():
     import link
     stage = f"~{link.__stage__}" if link.__stage__ else ""
     assert bd.version() == link.__version__ + stage
+
+
+def test_a_release_is_named_in_the_app_center_and_the_changelog_alike():
+    """RELEASING.md, section 1: a release has its dated entry in CHANGELOG.md
+    and a <release> on the App Center's page, with the same date - the page
+    showed 1.1.0, never released, as the newest until 1.2.0 was prepared. A
+    build that is not a release ("dev", "beta") is not held to it."""
+    import link
+    if link.__stage__:
+        pytest.skip(f"not a release: {link.__stage__}")
+    root = HERE.parent.parent
+    meta = (root / "link" / "packaging" / "deb"
+            / "io.github.nishro888.nishro-link.metainfo.xml").read_text(encoding="utf-8")
+    newest = re.search(r'<release version="([^"]+)" date="([^"]+)"', meta)
+    assert newest and newest.group(1) == link.__version__, newest and newest.groups()
+    log = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    dated = re.search(r"^## \[" + re.escape(link.__version__) + r"\] - (\d{4}-\d{2}-\d{2})$",
+                      log, re.M)
+    assert dated, f"CHANGELOG.md has no dated entry for {link.__version__}"
+    assert dated.group(1) == newest.group(2)
 
 
 def test_the_description_says_the_link_is_encrypted():

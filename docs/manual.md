@@ -87,7 +87,7 @@ The full list, with what has been tested, is in [requirements](requirements.md).
 
 ## 3. Installing on Windows
 
-1. Download **`NishroLink-Setup-1.1.0.exe`** from the
+1. Download **`NishroLink-Setup-1.2.0.exe`** from the
    [releases page](https://github.com/nishro888/nishro-link/releases/latest).
 2. Run it. Windows asks once for permission to make changes; choose **Yes**.
 
@@ -136,13 +136,13 @@ More detail: [install-windows.md](install-windows.md).
 
 ### Ubuntu, Debian, Linux Mint, Pop!_OS and others
 
-1. Download **`nishro-link_1.1.0_all.deb`** from the
+1. Download **`nishro-link_1.2.0_all.deb`** from the
    [releases page](https://github.com/nishro888/nishro-link/releases/latest).
 2. Install it. Either double-click it (Ubuntu's App Center opens and installs
    it), or in a terminal:
 
    ```bash
-   sudo apt install ./nishro-link_1.1.0_all.deb
+   sudo apt install ./nishro-link_1.2.0_all.deb
    ```
 
 3. **Log out and back in once.** Nishro Link reads the keyboard and mouse
@@ -545,16 +545,14 @@ controls.)
 2. **Sharing.** Untick to pause sharing, tick to carry on: the same as the
    switch on Home ([§9](#9-everyday-use)).
 3. **Release input** ([§13](#13-getting-your-computer-back)).
-4. **Devices:** every device in the group, and whether it is online
+4. **Lite mode:** tick it for Lite, untick it for Full ([§15](#15-settings)).
+5. **Devices:** every device in the group, and whether it is online
    (● online, ○ offline). **Add a device…** opens the window at adding one
    ([§6](#6-connecting-your-computers)).
-5. **Open Nishro Link** opens the window.
-6. **Hide this icon** removes the icon until you next sign in or open the
+6. **Open Nishro Link** opens the window.
+7. **Hide this icon** removes the icon until you next sign in or open the
    window. Sharing carries on.
-7. **Quit Nishro Link** stops it completely ([§5](#quitting)).
-
-Under **Release input** there is also **Lite mode** (newer than the picture):
-tick it for Lite, untick it for Full ([§15](#15-settings)).
+8. **Quit Nishro Link** stops it completely ([§5](#quitting)).
 
 **The icon shows the state** at a glance:
 
@@ -803,26 +801,30 @@ it and type the group's new password.
    - **Shake the mouse to find the pointer** ([§11](#11-finding-the-pointer)).
    - **Notify when a device connects or drops:** the tray icon's
      notifications ([§10](#10-the-tray-icon-and-the-dock)).
+   - **Type Bangla from other keyboards (Avro, F12):** where Avro Keyboard
+     runs, F12 on another computer's keyboard switches Bangla on and off
+     ([§20](#20-when-something-is-wrong)).
+
+![Settings, middle](manual/settings-middle.png)
+
+1. **Performance: Full or Lite.** Lite is for computers with little memory,
+   8 GB or less. Each computer has its own mode, and they work together
+   whichever each one is in. It changes at once, stays after a restart or an
+   update, and never changes by itself. Going to Lite, windows on another
+   screen come home, and a drag you are making ends first.
+2. **Startup.** Installed with the setup or the `.deb`, Nishro Link **starts
+   with the computer**, before anyone signs in, and this card says so. Run from
+   source, it offers **Start at login** instead.
+3. **Appearance:** **System** follows the computer's own light or dark setting;
+   **Light** and **Dark** choose one.
 
 ![Settings, bottom](manual/settings-bottom.png)
 
-1. **Startup.** Installed with the setup or the `.deb`, Nishro Link **starts
-   with the computer**, before anyone signs in, and this card says so. Run from
-   source, it offers **Start at login** instead.
-2. **Appearance:** **System** follows the computer's own light or dark setting;
-   **Light** and **Dark** choose one.
-3. **Security:** the **group password**, on the hub. Leave it empty to keep the
+1. **Security:** the **group password**, on the hub. Leave it empty to keep the
    current one. On other devices this is set by the hub.
-4. **Save** applies the name, port, password and control choices. Everything
+2. **Developer options:** see below.
+3. **Save** applies the name, port, password and control choices. Everything
    else applies as soon as you change it.
-
-Two more cards are newer than the pictures:
-
-**Performance: Full or Lite.** Lite is for computers with little memory, 8 GB
-or less. Each computer has its own mode, and they work together whichever
-each one is in. It changes at once, stays after a restart or an update, and
-never changes by itself. Going to Lite, windows on another screen come home,
-and a drag you are making ends first.
 
 **Developer options** has a switch for each feature that costs something.
 **Each mode has its own**: the card says whose you are changing, and what you

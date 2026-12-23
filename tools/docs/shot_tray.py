@@ -151,13 +151,17 @@ def union(*rs):
 main = [local(r) for r in shot["main"]]
 subr = [local(r) for r in shot["sub"]]
 at = {it.get("action") or it["kind"]: i for i, it in enumerate(items)}
+# The numbers are the manual's list under the picture (section 10): a row
+# added to or taken from the menu changes both.
+DEVICES_MARK = 5
 marks = [(1, main[0]),
          (2, main[at["sharing"]]),
-         (3, union(main[at["find"]], main[at["release"]])),
-         (4, union(main[DEVICES], *subr)),
-         (5, main[at["open"]]),
-         (6, main[at["hide"]]),
-         (7, main[at["quit"]])]
+         (3, main[at["release"]]),
+         (4, main[at["lite"]]),
+         (DEVICES_MARK, union(main[DEVICES], *subr)),
+         (6, main[at["open"]]),
+         (7, main[at["hide"]]),
+         (8, main[at["quit"]])]
 d = ImageDraw.Draw(img)
 for n, r in marks:
     a, b, c, e = r
@@ -165,7 +169,7 @@ for n, r in marks:
 for n, r in marks:
     cy = (r[1] + r[3]) // 2
     cx = PADL - 20
-    if n == 4:                               # its box spans both menus: badge at the row
+    if n == DEVICES_MARK:                    # its box spans both menus: badge at the row
         cy = (main[DEVICES][1] + main[DEVICES][3]) // 2
     d.line((cx + 12, cy, r[0] - 2, cy), fill=AMBER, width=2)
     d.ellipse((cx - 12, cy - 12, cx + 12, cy + 12), fill=AMBER, outline=(20, 20, 20),
