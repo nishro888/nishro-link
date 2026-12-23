@@ -4,6 +4,50 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (midday) - a test failing now and then, and the window channel's senders
+
+- **CI on #27-#29**, the runs after the morning's push: #29 green, 15 of
+  15. #27 and #28 one red each, the same test on two systems, Linux 3.14
+  and Windows 3.12:
+  `test_winmove_live.py::test_a_frame_already_open_is_taken_away_when_a_message_will_not_read`,
+  `assert 'dropped' == 'failed'`. #29 holds the code of both and passed,
+  and #27's code had passed the night before; the test failed in none of
+  the night's other runs - 2 hits in about 140 test jobs.
+- **The cause, proven.** The test sends its bad frame from its own thread
+  while the session is sending a picture on the same channel, and
+  `BinChannel` said one thread sends. A frame numbered first can then be
+  written second, and the far end refuses it as out of order - so away
+  ended "dropped" (the channel broke), not "failed" (the peer sent
+  nonsense). Left to chance it never failed here in 300 runs (the window
+  is microseconds wide); with home paused just after numbering its first
+  picture, 20 of 20 ended "dropped", away's log saying "a frame that was
+  altered, replayed or out of order". With the fix, 20 of 20 "failed", as
+  the test expects.
+- **Where the program itself had it.** On the network each window channel
+  has one sender: the relay passes each direction on a thread of its own,
+  and other threads only ever close it. But the loopback channel in a
+  moved window's own process has several. A line for the log goes out from
+  whichever thread logs - the look for Avro Keyboard, made at the first key
+  typed into a moved window, always logs once; hiding the window logs from
+  a thread of its own just as the first, whole picture goes - and away
+  acknowledges pictures from its receiving loop while what the person does
+  goes from another thread. That socket writes a big picture in pieces
+  whenever its buffer is full, so another thread's frame could land
+  between the pieces, and the service would have read garbage as a length
+  and sent the window home. Never seen on the real machines.
+- **The fix (#30):** one lock, held from a frame's number to its last byte
+  written. Two tests, each failing without it - "a frame that was altered,
+  replayed or out of order", and a log line lost inside a picture
+  (`['pic'] == ['pic', 'host_log']`) - and passing with it. The laptop's
+  full suite: 2,740 passed, 7 skipped, 1 failed - `test_inject_win`'s
+  exact-pointer test, which fails while the laptop is in use (STATE, test
+  notes): the pointer landed off the desktop at (-973, 300), moved by
+  something else meanwhile. Ruff clean.
+- **Not changed:** that loopback socket keeps the 15-second timeout it was
+  connected with, a cousin of 2026-10-14's five seconds. Harmless today,
+  because a still window sends its whole picture every 10 s, and it is
+  also what ends a session whose service has hung. For after 1.2.0.
+
 ## 2026-12-23 - Ubuntu's keyboard, the number pad, side buttons, the sign; the pull requests
 
 - **Asked by the maintainer**, for overnight: the AIO's keyboard typing
