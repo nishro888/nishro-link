@@ -364,6 +364,24 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Windows at run time
 
+- **A widget laid over a ttk control takes the control's hover away.** The
+  grey example text in a box is a label of its own, over the box. Moving
+  onto it, Tk sends the box a Leave "for a child of it"; Tk's bindings drop
+  that one, so nothing in Python heard it - but ttk's own code does not, and
+  drew the box as if no one pointed at it. The old code lit the label on
+  its Enter, which made it worse: a lit label in an unlit box, and the box
+  blinked as the pointer crossed the text (reported, 2026-12-23). **Works:**
+  the label's Enter sets the control's `hover` state itself, before
+  anything is drawn; to see it in a test, `event_generate` with
+  `detail="NotifyInferior"`, the crossing Windows' Tk sends.
+- **A dialog that looks again every fraction of a second must change in
+  place.** *Add a device* rebuilt its list of steps on every 150 ms look,
+  and on Windows every Tk widget is a window of its own: the list blinked
+  for the whole attempt (reported, 2026-12-23). The Details window had
+  been fixed for the same thing, and the lesson written down, in 1.0 - so
+  look for the pattern, not just the one window: `destroy()` in anything a
+  timer calls. **Works:** make the rows once; change text and colour only
+  where they differ (`ui_kit.put`).
 - **A connection closed with something unread loses the last thing sent.**
   Windows resets it, and the other end throws away what it had not read
   yet. It took a refusal's reason (2026-12-01), as it once took the end of
