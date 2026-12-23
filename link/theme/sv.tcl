@@ -1,5 +1,49 @@
 package require Tk 8.6-
 
+# Nishro Link: an image element with -border draws its picture's edges and
+# middle by tiling them, one piece at a time, at every redraw - and in Tk 8.6
+# each piece goes through alpha blending. This theme's pictures are small (a
+# button's is 20 x 20 with a 12 px middle; `empty`, the flat button's, 10 x 10
+# with a 2 px one), so a 200 x 32 button was drawn in 72 pieces and a flat one
+# in about 1,400: 5-240 ms a redraw on a Windows laptop, against 0.5-1.6 ms in
+# Windows' own theme (2026-12-23). sv_tiled does that tiling once, at load:
+# the picture repeated the way ttk repeats it, into one at least w x h whose
+# middle is a whole number of the original's, so the pattern carries on where
+# a control is larger still. A control up to that size is then drawn in nine
+# pieces, a larger one in a few more. The elements that use one give the
+# original's size (sv_size) - ttk would take the tiled picture's - so nothing
+# looks or measures differently (link/tests/test_ui_theme.py checks both,
+# pixel for pixel).
+proc sv_tiled {img border w h} {
+  lassign $border l t r b
+  if {$t eq ""} {set t $l}
+  if {$r eq ""} {set r $l}
+  if {$b eq ""} {set b $t}
+  set iw [image width $img]
+  set ih [image height $img]
+  set mw [expr {$iw - $l - $r}]
+  set mh [expr {$ih - $t - $b}]
+  if {$mw > 0} {set w [expr {$l + $r + $mw * max(1, ($w - $l - $r + $mw - 1) / $mw)}]} else {set w $iw}
+  if {$mh > 0} {set h [expr {$t + $b + $mh * max(1, ($h - $t - $b + $mh - 1) / $mh)}]} else {set h $ih}
+  set out [image create photo -width $w -height $h]
+  foreach {sx0 sx1 dx0 dx1} [list 0 $l 0 $l  $l [expr {$iw - $r}] $l [expr {$w - $r}] \
+                                 [expr {$iw - $r}] $iw [expr {$w - $r}] $w] {
+    foreach {sy0 sy1 dy0 dy1} [list 0 $t 0 $t  $t [expr {$ih - $b}] $t [expr {$h - $b}] \
+                                   [expr {$ih - $b}] $ih [expr {$h - $b}] $h] {
+      if {$sx1 > $sx0 && $sy1 > $sy0} {
+        # -to with a larger region repeats the source, from its top left
+        $out copy $img -from $sx0 $sy0 $sx1 $sy1 -to $dx0 $dy0 $dx1 $dy1 \
+          -compositingrule set
+      }
+    }
+  }
+  return $out
+}
+
+proc sv_size {img} {
+  list -width [image width $img] -height [image height $img]
+}
+
 source [file join [file dirname [info script]] light.tcl]
 source [file join [file dirname [info script]] dark.tcl]
 
