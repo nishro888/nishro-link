@@ -190,6 +190,12 @@ version, below.
   of every 3 seconds all day.
 
 ### Fixed
+- **Windows that blinked.** *Add a device* rebuilt its list of steps about
+  seven times a second while it connected, and the list blinked for as long
+  as that lasted; now only the marks that move change. And a box with grey
+  example text in it - the password, a device's name, an address - lost its
+  lit look while the pointer was over the example, so moving across it made
+  the box blink. Reported.
 - **Linux: a helper's token no longer goes on its command line.** The helpers
   Nishro Link starts in the session of the person at the screen - the paste
   helper, a moved window's part, the list of windows - prove themselves to
