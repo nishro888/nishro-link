@@ -4,6 +4,61 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (afternoon) - a paste test on #30, and a clipboard another program has open
+
+- **CI on #30** (the lock): 14 of 15. The red, Windows 3.11:
+  `test_paste_win.py::test_a_copy_done_without_a_file_does_not_leave_explorer_waiting`,
+  "timed out waiting for the promise". Not #30's: nothing of the paste uses
+  the window channel. The first time in about fifty Windows jobs since #18
+  added it. (Not the paste test #27's first run timed out in: that one is
+  the service's side, with no clipboard, and still unexplained.)
+- **The cause, shown here.** The helper puts a promise on the clipboard
+  with one call (OleSetClipboard), and Windows refuses it while another
+  program has the clipboard open (CLIPBRD_E_CANT_OPEN): a clipboard manager
+  reading the last copy, the desk agent looking at it, in CI whatever had
+  it just then. At that one refusal the promise was dropped - the service
+  heard "released", a paste gave what was there before, and nothing said
+  so. With the test holding the clipboard open as the offer came, the
+  helper said "released" at once. Not proven that CI met exactly this; it
+  is the one way the code had of losing an offer.
+- **Measured first:** does the clipboard's change count
+  (GetClipboardSequenceNumber) move when a program fills in, on being
+  asked, a copy it made earlier (delayed rendering)? No: 868 before the
+  read, 868 after. Emptying and setting moved it by one each, and closing
+  by three more (most likely the text forms Windows adds itself). So a
+  count that moves while a promise waits means something was copied here.
+- **The fix (#31):** refused, the promise waits and is tried again at each
+  of the helper's looks (300 ms), never with a wait in between, for at most
+  3 s (`PUT_S`); it gives way at once if something is copied here
+  meanwhile, which is newer and what a paste must give. Given way or given
+  up, the service's log says so: on Windows the helper's own output goes
+  nowhere, so it sends a line for the log (`log {msg}`, which an older
+  service ignores).
+- **Tests:** three with the real helper and clipboard, the test holding the
+  clipboard open - the promise goes on once it is free, and a paste gets
+  the list; a copy made meanwhile is not put over; refused for too long,
+  let go of, with 0x800401D0 in the log - and one for the broker: one line,
+  at most 400 characters. All four failed without the fix, the first as
+  "dropped at the first refusal", the others for want of the log line. With
+  only the change-count check taken out of the fix, the second still fails
+  ("timed out waiting for the offer to give way"): it guards the overwrite,
+  not just the log. Both paste test files: 77 passed.
+- **Full suite** (`test_inject_win` left out: the laptop was in use):
+  2,700 passed, 7 skipped, 4 failed, in 2 h 9 min (the night's took 18;
+  the laptop was busy, its processor at 79% as the run ended). None of the
+  four reaches the paste, and each passed when run again. Two are
+  `test_window_win`'s Shift and Caps Lock tests, "HIJ" for "HIj" and "AB"
+  for "Ab": the pair LESSONS records for Caps Lock on. It was off when
+  looked at after the run, and the four Ctrl, Shift, Caps Lock and Alt
+  tests then passed twice. Two are `test_ui_tk`'s *a declined permission
+  prompt* and *a network Windows still calls Public*: the window's answer
+  did not come within the test's 2 s. The window waits for it with no
+  deadline, and nothing was found that could write over it; alone, the
+  five network tests passed three times of three. A longer wait in those
+  two tests would be a change of its own, not made here. Ruff clean.
+- The tests' borrowed clipboard puts an image back too: the laptop's held
+  one all through, and it was there after each run.
+
 ## 2026-12-23 (midday) - a test failing now and then, and the window channel's senders
 
 - **CI on #27-#29**, the runs after the morning's push: #29 green, 15 of
