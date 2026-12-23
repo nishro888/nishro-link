@@ -4,6 +4,35 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-23 (night) - an open window's cost while nothing changes (#34)
+
+- **CI on #33:** 15 of 15.
+- **Seen while finding #32's cause:** the main window, open and untouched,
+  kept the Tk thread at about a fifth of a core. Split three ways on the
+  laptop, 10 s each: a bare Tk window 0.0%; this window with its status
+  refresh stopped, 0.0%; as it runs, 9-24% (the laptop's load varies). The
+  refresh itself took about 6 ms; the rest was Tk drawing what it set.
+- **Why:** each 0.7 s look set every label, status light and figure again,
+  and Tk redraws at every set, the same value or not. Measured with a
+  small window: a label given its own text 0.53 ms with the redraw, a ttk
+  button its own state 1.1 ms, a canvas item its own colour 0.45 ms -
+  against under 0.01 ms to read each.
+- **The test first:** after a look, a second look at the same status - plain,
+  with something in every part of the window, and as a refused member; on
+  the Overview and the Devices page - records every change it asks of Tk.
+  Before the fix: 34 on the plainest (every label, light and figure, three
+  settings, the arrangement's buttons). After: none. A variant with each
+  case in its own window showed the same, and was folded into one window
+  (7 s to build each).
+- **Idle CPU, the window as it runs:** before 23.7%, 10.6% (10 s) and 20.7%
+  (30 s); after 0.3%, 0.2%, 0.8% (10 s) and 0.5% (30 s) - the 30 s pair
+  back to back, the same minute.
+- **Results:** all six window test files, 211 passed in 13 min 3 s. Ruff
+  clean.
+- **Seen on the way, not changed here:** building the window took 6.8 s,
+  and after a look where something did change (a device online, a setup
+  box shown), Tk then worked 1.4-1.9 s before the window was idle again.
+
 ## 2026-12-23 (night) - windows that blinked (#33)
 
 - **CI on #32:** 15 of 15 - the new check that no window outlives its test
