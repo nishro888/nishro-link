@@ -188,6 +188,12 @@ version, below.
   and 32 MB less for a moment while a copied 4K image is converted. Avro Keyboard
   is now looked for only while another computer controls this one, instead
   of every 3 seconds all day.
+- **An open window costs almost nothing while nothing changes.** The window
+  looks at the service every 0.7 s, and each time it set every label, status
+  light and figure again - which Tk redraws even when it is what it already
+  shows. Left open with nothing happening, it used 9-24% of one processor
+  core on a Windows laptop; now under 1%, because only what changed is set.
+  Nothing on screen looks different.
 
 ### Fixed
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
