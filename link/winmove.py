@@ -1018,8 +1018,16 @@ class BinChannel:
     numbering carries straight on from the handshake, so the first binary
     frame is simply the next number.
 
-    Not thread-safe for concurrent senders: one thread sends, one receives,
-    as the sessions use it.
+    Any number of threads may send, and one receives. Each frame is
+    numbered, sealed and written whole under one lock, because the sessions
+    do send from several threads: away acknowledges pictures from its
+    receiving loop and passes on what the person does from another, and in
+    a moved window's own process a line for the log goes out from whichever
+    thread logs. This used to say "one thread sends", and nothing held
+    anyone to it. Seen in CI: a frame numbered first was written second, and
+    the far end refused it as out of order. And a picture big enough to be
+    written in pieces could have had another thread's frame land between
+    them. So a send may wait while another thread's frame goes.
     """
 
     def __init__(self, sock: socket.socket, sealer, opener, rest: bytes = b""):
@@ -1027,6 +1035,7 @@ class BinChannel:
         self._sealer = sealer
         self._opener = opener
         self._buf = bytearray(rest)         # bytes read during the handshake but past its last line
+        self._sending = threading.Lock()    # from a frame's number to its last byte
         try:
             self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError:
@@ -1035,11 +1044,12 @@ class BinChannel:
     def send(self, payload: bytes) -> None:
         """Seal and send one frame. Raises ChannelError if the socket is gone,
         so the caller brings the window home rather than sending blind."""
-        sealed = self._sealer.seal_bytes(payload)
-        try:
-            self.sock.sendall(_LEN.pack(len(sealed)) + sealed)
-        except OSError as e:
-            raise ChannelError(f"the window channel could not send: {e}") from None
+        with self._sending:
+            sealed = self._sealer.seal_bytes(payload)
+            try:
+                self.sock.sendall(_LEN.pack(len(sealed)) + sealed)
+            except OSError as e:
+                raise ChannelError(f"the window channel could not send: {e}") from None
 
     def _fill(self, n: int) -> None:
         """Read until the buffer holds at least n bytes, or the peer hangs up."""
