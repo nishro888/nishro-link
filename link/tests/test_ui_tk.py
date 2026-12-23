@@ -702,6 +702,49 @@ def test_a_placeholder_is_shown_but_never_read(tk_root):
         top.destroy()
 
 
+def test_a_field_keeps_its_look_while_the_pointer_is_on_its_example_text(tk_root):
+    """Reported: the password field "flashes". Its example text is a label of
+    its own, laid over the field. Moving onto it, Tk tells the field the
+    pointer has left - for a child of it - and ttk drew the field as if no one
+    pointed at it, round an example still lit; moving off, lit again. Crossing
+    the text made the box blink. These are the events Windows' Tk sends."""
+    from link import ui_theme
+    from link.ui_kit import Kit, field, placeholder
+    top = tk.Toplevel(tk_root)
+    try:
+        kit = Kit(ui_theme.palette(top), ui_theme.fonts(top))
+        e = field(top, kit)
+        e.pack()
+        hint = placeholder(e, kit, "word-word-word-word")
+        top.update()
+        lit, rest = kit.C["field_hover"], kit.C["field"]
+        e.event_generate("<Enter>", detail="NotifyAncestor")
+        top.update()
+        assert "hover" in e.state() and hint.cget("bg") == lit
+        e.event_generate("<Leave>", detail="NotifyInferior")      # onto the text
+        hint.event_generate("<Enter>", detail="NotifyAncestor")
+        assert "hover" in e.state(), "lit before anything is drawn, not after"
+        top.update()
+        assert "hover" in e.state() and hint.cget("bg") == lit
+        hint.event_generate("<Leave>", detail="NotifyAncestor")   # off it
+        e.event_generate("<Enter>", detail="NotifyInferior")
+        top.update()
+        assert "hover" in e.state() and hint.cget("bg") == lit
+        e.event_generate("<Leave>", detail="NotifyAncestor")      # away
+        top.update()
+        assert "hover" not in e.state() and hint.cget("bg") == rest
+        # Straight off the text and out of the field, in one move:
+        e.event_generate("<Enter>", detail="NotifyVirtual")
+        hint.event_generate("<Enter>", detail="NotifyNonlinear")
+        top.update()
+        hint.event_generate("<Leave>", detail="NotifyNonlinear")
+        e.event_generate("<Leave>", detail="NotifyNonlinearVirtual")
+        top.update()
+        assert "hover" not in e.state() and hint.cget("bg") == rest
+    finally:
+        top.destroy()
+
+
 # ------------------------------------------- resizing and copies, end to end
 def test_a_copy_placed_on_the_page_is_in_force_on_the_link(app):
     app._render(app.api.status())
