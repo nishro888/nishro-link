@@ -582,10 +582,15 @@ class App:
         return page
 
     def _device_cards(self, s) -> None:
-        """Rebuilt only when WHO is there changes; round trips and 'last seen'
-        are updated in place, so the page does not flicker every poll."""
+        """Built again only when what the cards are made of changes: who is
+        there, a name, the displays, the rights, the columns. What changes
+        while a card stands - a device coming online or going offline, its
+        round trip, 'last seen' - is set in place (_card_shows). Every card
+        built again for that kept the window busy 0.12-0.24 s on the laptop
+        (2026-12-23): a dozen widgets a card, each a window of its own on
+        Windows. Nor does the page flicker at every look."""
         devs = [d for d in s.get("devices") or [] if not d["me"]]
-        sig = tuple((d["name"], d["online"], d["hub"], d.get("may_drive"),
+        sig = tuple((d["name"], d["hub"], d.get("may_drive"),
                      d.get("may_be_driven"), d.get("rename_to"),
                      tuple(map(tuple, d["displays"]))) for d in devs) + \
             (s.get("role"), s.get("group"), s.get("can_manage"),
@@ -608,7 +613,19 @@ class App:
         for d in devs:
             row = self._dev_rows.get(d["name"])
             if row:
-                put(row["state"], text=_device_state(d))
+                self._card_shows(row, d)
+
+    def _card_shows(self, row, d) -> None:
+        """The part of a device's card that changes while it stands: its
+        picture's colours and its state line - online or not, the round trip,
+        when it was last seen. A new card gets it from here too, so a card
+        changed in place shows just what one built afresh shows. Set only
+        where it differs (Monitors.draw, put)."""
+        C = self.C
+        on = d["online"]
+        row["pic"].draw(_parts(d), C["theirs"] if on else C["offline"],
+                        C["theirs_fill"] if on else C["offline_fill"])
+        put(row["state"], text=_device_state(d), fg=C["ok"] if on else C["faint"])
 
     def _empty_group(self, s) -> None:
         """No other devices yet: one line, one button."""
@@ -637,12 +654,9 @@ class App:
                         highlightbackground=C["line"])
         inner = tk.Frame(card, bg=C["card"])
         inner.pack(fill="both", expand=True, padx=14, pady=12)
-        pic = Monitors(inner, kit)
+        pic = Monitors(inner, kit)              # drawn by _card_shows, below
         pic.configure(bg=C["card"])
         pic.pack(side="left", padx=(0, 14))
-        colour = C["theirs"] if d["online"] else C["offline"]
-        fill = C["theirs_fill"] if d["online"] else C["offline_fill"]
-        pic.draw(_parts(d), colour, fill)
         text = tk.Frame(inner, bg=C["card"])
         text.pack(side="left", fill="both", expand=True)
         top = tk.Frame(text, bg=C["card"])
@@ -656,8 +670,7 @@ class App:
         tk.Label(text, text=f"{n} display{'s' if n != 1 else ''}  ·  {sizes}",
                  font=F["small"], bg=C["card"], fg=C["dim"],
                  anchor="w").pack(fill="x", pady=(3, 0))
-        state = tk.Label(text, text=_device_state(d), font=F["small"], bg=C["card"],
-                         fg=C["ok"] if d["online"] else C["faint"], anchor="w")
+        state = tk.Label(text, font=F["small"], bg=C["card"], anchor="w")
         state.pack(fill="x")
         limits = _limits(d)
         if limits:
@@ -667,7 +680,8 @@ class App:
             tk.Label(text, text="renamed · applies when online",
                      font=F["small"], bg=C["card"], fg=C["faint"],
                      anchor="w").pack(fill="x")
-        self._dev_rows[d["name"]] = {"state": state}
+        self._dev_rows[d["name"]] = row = {"state": state, "pic": pic}
+        self._card_shows(row, d)
         acts = tk.Frame(text, bg=C["card"])
         acts.pack(anchor="w", pady=(6, 0))
         Button(acts, kit, "Details", lambda n=d["name"]: self._details(n),
