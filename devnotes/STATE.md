@@ -26,16 +26,20 @@
     PowerShell, #27 helper tokens on standard input on Linux (one commit:
     its fix for CI squashed in, the maintainer's choice); and, added the
     next morning, #28 a test's stand-in helper cut off part-way (the
-    suite's only warning) and #29 these notes with RELEASING's new checks.
+    suite's only warning) and #29 these notes with RELEASING's new checks;
+    and at midday #30, a moved window's channel sent on by several threads
+    at once - one lock, so each frame goes out whole and in order.
   - **How to merge** (#14 says it): `main` must be up to date before a
-    merge, so the stack is collapsed from the top - **Rebase and merge** #29
-    into its base, then #28, #27, and so on to #15 into #14 - and #14 is then
+    merge, so the stack is collapsed from the top - **Rebase and merge** #30
+    into its base, then #29, #28, and so on to #15 into #14 - and #14 is then
     merged into `main` once, after one green run. #5 and #7-#13 are then
     closed as included, and the branches deleted at the very end.
-  - **Known CI failures, both understood:** lint on #14-#20 (ruff F823, the
+  - **Known CI failures, all understood:** lint on #14-#20 (ruff F823, the
     `--setup` bug #21 fixes) and one Windows test on #14-#25 (the handle
     check #26 makes without PowerShell). **#26 and #27 green, 15 of 15**
-    (#27 before its squash, which changed no file).
+    (#27 before its squash, which changed no file); after the squash, #27
+    and #28 one red each, the race #30 fixes; **#29 green, 15 of 15**
+    (TESTLOG 2026-12-23, midday).
     Once in #27's first run, Windows 3.11 timed out in a paste test, not
     reproduced (TESTLOG 2026-12-23); if it comes back, run the job again
     and keep the paste broker's log in that test.
@@ -161,6 +165,12 @@
   Full: service 25.2 MB, tray 17.0, paste helper 14.4, desk agent 13.9).
 - **The AIO once refused a window** (2026-10-15), cause unknown. Refusals
   now carry their reason - watch for it.
+- **A moved window's own loopback socket keeps its 15-second connect
+  timeout** as a read timeout (`window_host.one_window`; TESTLOG
+  2026-12-23, midday). Harmless while a still window sends its whole
+  picture every 10 s, and it is what ends a session whose service has
+  hung - so a design question, not a quick fix: write that down in the
+  code, or give the loopback a liveness of its own.
 - **Windows programs that will not hide** this way (their own per-pixel
   transparency, some Store apps): to try on Chrome, Explorer and Office in
   the manual test (moving-windows.md section 8).
