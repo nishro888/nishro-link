@@ -264,6 +264,33 @@ def test_the_attempt_is_followed_to_connected(root, api):
         d.close()
 
 
+def test_following_an_attempt_changes_the_steps_in_place(root, api):
+    """Reported: while it connects the window "goes and comes very quickly".
+    It looks at the attempt every 150 ms, and built its list of steps anew
+    each time: on Windows every label is a window of its own, torn down and
+    made again, and the list blinked for as long as the attempt lasted. The
+    rows are made once; a look changes only the marks that moved."""
+    d = dialog(root, api)
+    try:
+        d._password("invite", "aio")
+        d.f_pin.insert(0, "B3NR 8WZC 4TYH")
+        d._go()
+        rows = [str(w) for w in d.steps.winfo_children()]
+        progress(api, "searching")
+        end = time.monotonic() + 0.6               # four looks, or so
+        while time.monotonic() < end:
+            d.top.update()
+            time.sleep(0.02)
+        assert [str(w) for w in d.steps.winfo_children()] == rows, \
+            "the same rows, not new ones every look"
+        progress(api, "verifying")
+        settle(d, lambda: texts(d.steps)[2] == "●")
+        assert [str(w) for w in d.steps.winfo_children()] == rows
+        assert texts(d.steps)[:4] == ["✓", "Find aio", "●", "Check the password"]
+    finally:
+        d.close()
+
+
 def test_a_wrong_password_says_so_and_lets_you_try_again(root, api):
     d = dialog(root, api)
     try:
