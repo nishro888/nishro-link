@@ -581,6 +581,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## The tools used to do the work
 
+- **Git Bash rewrites a `revision:path` argument as Windows paths.**
+  `git show origin/main:.github/workflows/release.yml` reached git as
+  `origin\main;.github\workflows\release.yml` and failed (2026-12-24).
+  The check it fed was chained with `&&`, so the step that depended on it
+  did not run. **Works:** `MSYS_NO_PATHCONV=1 git show origin/main:<path>`.
 - **A watcher that fails at every look still waits out its whole time.**
   A background job meant to wait for CI piped `gh` into `jq`, which this
   computer does not have: every look printed "jq: command not found", the

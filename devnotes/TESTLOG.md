@@ -4,6 +4,33 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (before dawn) - 1.2.0's builds, made and checked
+
+- **CI on `main` with the stack (f980e9a):** 15 of 15.
+- **CI on #38, the release's preparation (7ac18e2):** 15 of 15. Merged
+  (3afa871). Then the 25 branches of the merged pull requests deleted,
+  each only while it still pointed where it had at its merge; the eight
+  of #5 and #7-#13, closed without a merge, kept.
+- **The Release workflow, run by hand on `main` (3afa871):** the Windows
+  and Linux jobs built, the publish job skipped - no tag, nothing
+  published. `NishroLink-Setup-1.2.0.exe`, 14,260,192 bytes, product and
+  file version 1.2.0, not code-signed; `nishro-link_1.2.0_all.deb`,
+  540,402 bytes. sha256:
+  `a8801d9ba26afa628acf3745289bf54f531142615b2659817917a57f96c8ef1b`
+  (setup), `3cdc77aca6906aeb2e90d0f826435eac1929ad22d76c6b8b96b0237152b2e64f`
+  (.deb).
+- **Windows Defender** (signatures 1.467.135.0), both files: no threats.
+- **The AIO:** the `.deb` downloaded and checked there, not installed.
+  Size and sha256 as above; version 1.2.0, with the same dependencies as
+  the 1.2.0~dev build installed there (apt needs nothing new), and an
+  upgrade from it; the same 99 files and 44 folders as the 1.2.0-dev
+  `.deb` of 2026-12-23, all owned by root, no links or special files,
+  every md5sum right; its maintainer scripts byte for byte the installed
+  ones; its Python the code the whole suite ran on (3eec416), with
+  `__stage__` "" the one difference.
+- **Next:** the maintainer installs both, as a user would, and makes the
+  checks by hand (RELEASING.md section 3); then the tag `v1.2.0`.
+
 ## 2026-12-24 (after midnight) - the stack merged; 1.2.0 prepared
 
 - **CI on #37 (3eec416):** 15 of 15.
