@@ -214,6 +214,15 @@ version, below.
   moved; before, it showed them where they had been.
 
 ### Fixed
+- **Ubuntu: the sign after a copy showed far from the pointer**, and a
+  drag's picture drifted away from it. Wayland tells no program where the
+  pointer is, so Nishro Link works it out from the mouse - and it added up
+  the mouse's movement, where the desktop moves the pointer further than
+  that on a quick move and less on a slow one. It now works each move out
+  as the desktop does (libinput's acceleration, with GNOME's mouse speed
+  and acceleration settings and the mouse's resolution), so the sign comes
+  by the pointer, and the pointer crosses to the next computer as it
+  reaches the edge, at the height it really is. Reported.
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
   seven times a second while it connected, and the list blinked for as long
   as that lasted; now only the marks that move change. And a box with grey

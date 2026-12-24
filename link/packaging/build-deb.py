@@ -168,6 +168,14 @@ def copyright_file() -> bytes:
             f" https://github.com/torifat/jsAvroPhonetic - the changes are described at\n"
             f" the top of the file. The licence's full text is in\n"
             f" /usr/share/doc/{PACKAGE}/MPL-1.1.txt.\n\n"
+            f"Files: {LIB}/link/pointer_accel.py\n"
+            f"Copyright: 2006-2009 Simon Thum\n"
+            f" 2012 Jonas Ådahl\n"
+            f" 2013-2019 Red Hat, Inc.\n"
+            f"License: Expat\n"
+            f" A port of libinput's mouse acceleration,\n"
+            f" https://gitlab.freedesktop.org/libinput/libinput - the notice is at the\n"
+            f" top of the file.\n\n"
             f"License: Expat\n{lic}\n").encode()
 
 

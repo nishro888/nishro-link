@@ -270,3 +270,17 @@ def test_avro_phonetic_s_licence_travels_with_the_package(deb):
     assert b"MOZILLA PUBLIC LICENSE" in deb["data"][doc + "MPL-1.1.txt"][1]
     copyright = deb["data"][doc + "copyright"][1].decode()
     assert "link/avro_phonetic.py" in copyright and "License: MPL-1.1" in copyright
+
+
+def test_libinputs_notice_travels_with_its_port(deb):
+    """pointer_accel.py is a port of libinput's code: MIT, but with its own
+    copyright holders, named for that file."""
+    doc = "./usr/share/doc/nishro-link/"
+    copyright = deb["data"][doc + "copyright"][1].decode()
+    block = copyright[copyright.index("link/pointer_accel.py"):]
+    block = block[:block.index("\n\n")]
+    assert "Simon Thum" in block and "Red Hat, Inc." in block
+    assert "License: Expat" in block
+    data = deb["data"]
+    port = next(v[1] for k, v in data.items() if k.endswith("/link/pointer_accel.py"))
+    assert b"Permission is hereby granted" in port and b"Simon Thum" in port

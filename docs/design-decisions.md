@@ -938,6 +938,7 @@ bug".
 | **Two computers took control from each other forever** | When one computer moved the pointer on the other's screen, nothing told the capture there. The next one-pixel twitch was measured from the old position, hundreds of pixels away, looked like a deliberate move, and claimed control. Two computers did it to each other endlessly. | Every position you set yourself must be fed back to whatever measures movement. |
 | **Control jumped back to a computer nobody touched** | A claim sent just before a handover was granted just after it. | Claims and grants need a notion of time: the epoch. |
 | **An idle holder looked like a dead link** | The watchdog was fed only by input, and keep-alives ran slower than its timeout. | A liveness signal must be faster than the timeout it feeds: 0.4 s against 1.5 s. |
+| **On Linux, the sign by the pointer showed far from it** | Wayland tells no program where the pointer is, so the capture kept a position of its own by adding up the mouse's counts. The desktop moves the pointer by libinput's acceleration instead - twice the counts on a quick move at GNOME's default, a third of them on a slow crawl - so the two drifted apart with every move that did not end against a screen edge. Nothing showed it until a sign was drawn at that position. | A position worked out instead of read must be worked out the way the real one is: the same events (whole frames, with their times), the same arithmetic, the same settings - and checked against the real thing, here libinput's own numbers on the real machine. |
 | **Typing on the Linux computer did nothing across** | Input devices were opened once, at start; the keyboard had re-appeared after. | Hardware comes and goes: rescan. |
 | **On Python 3.8, a renamed device could never reconnect** | One line merged dicts with `\|`, a 3.9 feature; static checkers cannot see it. | Test on the oldest version you claim, with its real libraries. |
 | **Two copies could both answer on the discovery port** | `SO_REUSEADDR` means "reuse after close" for TCP on Linux, but "share this port" for UDP. | The same socket option means different things per protocol and per OS. |
@@ -976,6 +977,14 @@ bug".
   more, two members' copies would have to be passed on by the hub → member to
   member, with a topology of its own.
 - On Linux, a monitor change needs a restart for the pointer's new size.
+- On Linux, where the pointer is, is worked out, not read: from the mouse,
+  with the desktop's acceleration (pointer_accel.py). Movement it does not
+  follow - a touchpad's, a pen's, a trackpoint's own curve, another program
+  moving the pointer, the speed set on a desktop other than GNOME - leaves
+  it out of step until the pointer is next pushed against a screen's edge or
+  put in place from another computer. So does the service starting with the
+  pointer away from the screen's centre, where the place starts (an update,
+  while someone works).
 - The tray, the dock menu and the command-line controls find the background
   service, so a from-source install, which has no service, has only the
   window's controls → publish a per-user handle when running as an app.

@@ -100,7 +100,9 @@ class FakeEvdev:
     InputDevice = FakeDev
 
     class ecodes:
-        EV_KEY, EV_REL = 1, 2
+        EV_SYN, EV_KEY, EV_REL = 0, 1, 2
+        SYN_REPORT = 0
+        REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
 
 
 class FakeSelector:
@@ -124,9 +126,14 @@ def cap(monkeypatch):
     import sys
     from link import capture_linux
     FakeEvdev.nodes, FakeEvdev.inodes, FakeDev.opened = {}, {}, []
+    FakeEvdev.props = {}
     monkeypatch.setitem(sys.modules, "evdev", FakeEvdev)
     monkeypatch.setattr(capture_linux.glob, "glob", lambda _: list(FakeEvdev.nodes))
     monkeypatch.setattr(capture_linux, "_inode", lambda p: FakeEvdev.inodes.get(p))
+    # udev's word on each device (MOUSE_DPI and the like), never this
+    # computer's own devices.
+    monkeypatch.setattr(capture_linux, "_udev_props",
+                        lambda p: FakeEvdev.props.get(p, {}), raising=False)
     c = capture_linux.LinuxCapture()
     c._sel = FakeSelector()
     return c
@@ -543,3 +550,309 @@ def test_a_mouses_side_buttons_are_read(cap, code, name):
         cap._handle(types.SimpleNamespace(type=1, code=code, value=value),
                     FakeEvdev.ecodes, None)
     assert got == [(name, True), (name, False)]
+
+
+
+# ------------------------------- the pointer, as the desktop moves it (2026-12-24)
+T0 = 10 ** 12                      # microseconds: a clock that has been running a while
+
+
+class Moves:
+    def __init__(self):
+        self.at, self.motions = [], []
+
+    def on_pointer(self, x, y, dx, dy):
+        self.at.append((x, y, dx, dy))
+
+    def on_motion(self, dx, dy):
+        self.motions.append((dx, dy))
+
+
+def frame(cap, dev, dx=0, dy=0, t_us=T0):
+    """One frame of a mouse's counts, as the kernel sends it: REL_X, REL_Y,
+    then the SYN_REPORT that ends it - each stamped with its time."""
+    import types
+
+    def ev(type_, code, value):
+        return types.SimpleNamespace(type=type_, code=code, value=value,
+                                     sec=t_us // 10 ** 6, usec=t_us % 10 ** 6)
+    if dx:
+        cap._handle(ev(2, 0, dx), FakeEvdev.ecodes, dev)
+    if dy:
+        cap._handle(ev(2, 1, dy), FakeEvdev.ecodes, dev)
+    cap._handle(ev(0, 0, 0), FakeEvdev.ecodes, dev)
+
+
+def a_mouse(cap, props=None):
+    plug("/dev/input/event3", MSE, 3)
+    FakeEvdev.props["/dev/input/event3"] = props or {}
+    cap._open_devices()
+    cap.sink = Moves()
+    cap.note_injected(500, 500)                  # a known place to start from
+    return cap._devs[0]
+
+
+def test_a_quick_flick_takes_the_pointer_as_far_as_the_desktop_does(cap):
+    """Reported (2026-12-24, the AIO): the "Copied" sign showed far from
+    the pointer. The desktop moves the pointer by libinput's acceleration -
+    twice the counts on a quick move, at GNOME's default settings - and the
+    position here was the counts added up: 200 pixels for this flick, where
+    the pointer went 380.
+
+    Twenty counts of 10, a millisecond apart. The first comes after a pause
+    (libinput takes it over a second): 0.35 of it, 3.5 pixels. The second,
+    by Simpson's rule between its speed and the pause: 1.733, 17.33 pixels.
+    The rest at the ceiling, 2.0: 18 x 20. In all 380.83."""
+    mouse = a_mouse(cap)
+    for i in range(20):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    x, y, _, _ = cap.sink.at[-1]
+    assert (x, y) == (500 + 380, 500), "the counts alone would say 700"
+
+
+def test_a_slow_crawl_takes_it_less_far_than_the_counts(cap):
+    """Below 0.07 counts a millisecond libinput slows the pointer, down to
+    0.3 of the hand. One count every 20 ms: 0.8 of each, after the first
+    two (0.30 and 0.55) - 23.25 pixels for 30 counts."""
+    mouse = a_mouse(cap)
+    for i in range(30):
+        frame(cap, mouse, dx=1, t_us=T0 + 20000 * i)
+    assert cap.sink.at[-1][:2] == (500 + 23, 500)
+
+
+def test_a_frame_is_one_move_with_both_of_its_counts(cap):
+    """libinput adds a frame's counts up and moves the pointer once, at its
+    SYN_REPORT; the next computer is reached by the counts themselves."""
+    mouse = a_mouse(cap)
+    frame(cap, mouse, dx=3, dy=-4)
+    assert len(cap.sink.at) == 1
+    assert cap.sink.at[0][2:] == (3, -4)
+
+
+def test_the_pointer_stops_at_the_edge_as_the_desktop_stops_it(cap):
+    """Anywhere on the screen, to a fraction of a pixel; past its edge, on
+    the last pixel - and the counts the edge ate carry on to the next
+    computer."""
+    mouse = a_mouse(cap)
+    cap.note_injected(1915, 0)
+    for i in range(5):
+        frame(cap, mouse, dx=10, dy=-10, t_us=T0 + 1000 * i)
+    assert cap.sink.at[-1] == (1919, 0, 10, -10)
+
+
+def test_gnomes_settings_decide_how_far(cap):
+    """Flat moves the pointer by the counts times (1 + speed); a faster
+    speed raises the adaptive ceiling."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    for i in range(10):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    assert cap.sink.at[-1][0] == 500 + 100
+    cap._mouse_settings = ("flat", 0.5)
+    frame(cap, mouse, dx=10, t_us=T0 + 20000)
+    assert cap.sink.at[-1][0] == 500 + 100 + 15
+    cap._mouse_settings = ("adaptive", 1.0)           # a ceiling of 3.5
+    cap.note_injected(500, 500)
+    for i in range(20):
+        frame(cap, mouse, dx=10, t_us=T0 + 10 ** 7 + 1000 * i)
+    assert cap.sink.at[-1][0] > 500 + 600
+
+
+def test_a_mouse_of_known_dpi_is_measured_in_it(cap):
+    """udev's MOUSE_DPI (from its hwdb): libinput counts a 1600-dpi mouse's
+    counts as 1000/1600 of a pixel each before accelerating them."""
+    mouse = a_mouse(cap, {"ID_INPUT_MOUSE": "1", "MOUSE_DPI": "800@125 *1600@125"})
+    cap._mouse_settings = ("adaptive", 0.0)
+    for i in range(20):
+        frame(cap, mouse, dx=16, t_us=T0 + 1000 * i)
+    # 10 units a frame - the flick above, exactly.
+    assert cap.sink.at[-1][0] == 500 + 380
+
+
+def test_a_trackpoint_keeps_its_counts(cap):
+    """libinput gives a trackpoint a curve of its own, not ported: its
+    counts are used as they are, as before."""
+    mouse = a_mouse(cap, {"ID_INPUT_POINTINGSTICK": "1"})
+    for i in range(20):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    assert cap.sink.at[-1][0] == 500 + 200
+
+
+def test_a_taken_mouse_is_not_seen_by_the_desktop_so_teaches_it_nothing(cap):
+    """While another computer is driven the mouse is grabbed and libinput
+    sees none of it: to libinput, its next move here comes after a pause,
+    so it must to the position kept here too. That move: the pause's speed
+    (0.4) and the quick one libinput saw last (2.0), by Simpson's rule -
+    1.733 of its 10 counts. Seen a millisecond after the frame before, as
+    the frames over there were, it would have been 2.0."""
+    mouse = a_mouse(cap)
+    for i in range(5):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    here = cap._fx
+    cap.set_suppress(True, True)
+    for i in range(5, 2000):                             # two seconds over there
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    assert cap._fx == here and len(cap.sink.motions) == 1995
+    cap.set_suppress(False, False)
+    frame(cap, mouse, dx=10, t_us=T0 + 1000 * 2000)
+    assert cap._fx - here == pytest.approx(17.333, abs=0.001)
+
+
+def test_a_mouse_left_with_the_desktop_moves_nothing_here_but_is_measured(cap):
+    """Files dragged over the edge: the mouse is left with the desktop
+    (open_mice), which moves the pointer, and NodeCore puts it back on the
+    drop pad. Its counts go over there; libinput saw every frame, so the
+    acceleration must have seen them too - the next frame here, a
+    millisecond on, is at the ceiling."""
+    mouse = a_mouse(cap)
+    cap.open_mice(True)
+    cap.set_suppress(True, True)
+    assert not mouse.grabbed
+    for i in range(5):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    assert cap.sink.at == [] and cap.sink.motions == [(10, 0)] * 5
+    cap.set_suppress(False, False)
+    cap.open_mice(False)
+    here = cap._fx
+    frame(cap, mouse, dx=10, t_us=T0 + 5000)
+    assert cap._fx - here == pytest.approx(20.0)
+
+
+def test_a_mouse_plugged_in_where_another_was_is_measured_afresh(cap):
+    """udev gives a new mouse the old one's path; its dpi is its own."""
+    mouse = a_mouse(cap, {"MOUSE_DPI": "*1600@125"})
+    frame(cap, mouse, dx=16)
+    cap._drop(mouse)
+    unplug("/dev/input/event3")
+    plug("/dev/input/event3", MSE, 4)
+    FakeEvdev.props["/dev/input/event3"] = {}
+    cap._open_devices()
+    cap.note_injected(500, 500)
+    for i in range(20):
+        frame(cap, cap._devs[0], dx=10, t_us=T0 + 10 ** 7 + 1000 * i)
+    assert cap.sink.at[-1][0] == 500 + 380        # the flick, at 1000 dpi
+
+
+def test_the_place_the_pointer_was_put_is_kept_to_the_pixel(cap):
+    """Driven from another computer the pointer is put in place exactly
+    (an absolute move); its own mouse goes on from there."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap.note_injected(1200, 300)
+    frame(cap, mouse, dx=1, dy=1)
+    assert cap.sink.at[-1][:2] == (1201, 301)
+
+
+# ------------------------------------------------------------ GNOME's mouse settings
+MOUSE_GS = ("org.gnome.desktop.peripherals.mouse accel-profile 'flat'\n"
+            "org.gnome.desktop.peripherals.mouse speed 0.25\n")
+DCONF = "/home/person/.config/dconf/user"
+
+
+class World:
+    """Who is logged in, their dconf file's time, the clock - and every
+    gsettings started."""
+
+    def __init__(self):
+        import types
+        self.types = types
+        self.user, self.files, self.now = "person", {DCONF: 1}, 100.0
+        self.out, self.code, self.runs = MOUSE_GS, 0, []
+
+    def settings(self):
+        from link.capture_linux import MouseSettings
+        return MouseSettings(run=self.run, active=self.active, stat=self.stat,
+                             home=lambda u: "/home/" + u, clock=lambda: self.now)
+
+    def active(self):
+        return {"user": self.user} if self.user else None
+
+    def stat(self, path):
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        return self.types.SimpleNamespace(st_mtime_ns=self.files[path])
+
+    def run(self, cmd, **kw):
+        self.runs.append(cmd)
+        return self.types.SimpleNamespace(returncode=self.code, stdout=self.out)
+
+
+def test_the_settings_are_read_once_and_again_only_when_they_change():
+    """gsettings, from the service, is a login session in the journal each
+    time: it runs when the person's settings file changes, not at every
+    look."""
+    w = World()
+    s = w.settings()
+    assert s.poll() == ("flat", 0.25)
+    assert w.runs == [["gsettings", "list-recursively",
+                       "org.gnome.desktop.peripherals.mouse"]]
+    for _ in range(5):
+        assert s.poll() is None
+    assert len(w.runs) == 1
+    w.files[DCONF] = 2                               # a setting changed
+    w.out = MOUSE_GS.replace("0.25", "-0.5")
+    assert s.poll() == ("flat", -0.5)
+    assert len(w.runs) == 2
+
+
+def test_with_nobody_logged_in_nothing_is_started():
+    w = World()
+    w.user = None
+    assert w.settings().poll() is None and w.runs == []
+
+
+def test_someone_who_never_changed_a_setting_is_read_once():
+    """No dconf file yet: everything at its default - read, once, in case
+    the system's defaults differ."""
+    w = World()
+    w.files = {}
+    s = w.settings()
+    assert s.poll() == ("flat", 0.25)
+    assert s.poll() is None and len(w.runs) == 1
+
+
+def test_another_person_logging_in_is_read_afresh():
+    w = World()
+    s = w.settings()
+    s.poll()
+    w.user = "someone"
+    w.files["/home/someone/.config/dconf/user"] = 1
+    assert s.poll() == ("flat", 0.25) and len(w.runs) == 2
+
+
+def test_settings_that_cannot_be_read_are_tried_again_later_not_at_every_look():
+    """Not GNOME, or its session not up yet: libinput's defaults meanwhile."""
+    from link import capture_linux
+    w = World()
+    w.code, w.out = 1, ""
+    s = w.settings()
+    assert s.poll() is None
+    w.now += capture_linux.SETTINGS_RETRY_S - 1
+    assert s.poll() is None and len(w.runs) == 1
+    w.now += 2
+    w.code, w.out = 0, MOUSE_GS
+    assert s.poll() == ("flat", 0.25) and len(w.runs) == 2
+
+
+def test_the_settings_reach_the_reading_thread(cap, monkeypatch):
+    """Read on a thread of their own (they may start a program, P1), and
+    used from the next frame on."""
+    import threading
+    import time
+    from link import capture_linux
+    monkeypatch.setattr(capture_linux, "SETTINGS_S", 0.01)
+    w = World()
+    cap._settings = w.settings()
+    t = threading.Thread(target=cap._watch_settings, daemon=True)
+    t.start()
+    try:
+        end = time.monotonic() + 2
+        while time.monotonic() < end and cap._mouse_settings != ("flat", 0.25):
+            time.sleep(0.01)
+        assert cap._mouse_settings == ("flat", 0.25)
+        mouse = a_mouse(cap)
+        frame(cap, mouse, dx=8)
+        assert cap.sink.at[-1][0] == 500 + 10        # flat, 1.25 of the counts
+    finally:
+        cap.stop()
+        t.join(1)

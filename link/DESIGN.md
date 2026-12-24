@@ -782,6 +782,8 @@ link/
   config.py       one JSON document, atomic writes
   capture_win.py  WH_MOUSE_LL / WH_KEYBOARD_LL -> events        (obeys P1)
   capture_linux.py evdev read + EVIOCGRAB                       (must obey P6)
+  pointer_accel.py libinput's mouse acceleration: where Linux     [pure]
+                  put the pointer for a mouse's counts
   inject.py       Windows SendInput / Linux uinput
   keymap.py       VK <-> evdev
   clip.py         lazy, chunked, multi-format
@@ -827,6 +829,17 @@ an *additional* backend, never the only one.
   login screen, without a desktop portal - and why there is no Flatpak or Snap.
 - **Linux monitor changes** reach the arrangement at once, but the injector
   keeps the screen size it started with until the program restarts.
+- **Where the Linux pointer is, is worked out, not read.** Wayland gives no
+  program the pointer's position, so `capture_linux.py` keeps it from the
+  mouse's counts, a frame at a time, accelerated as libinput accelerates
+  them (`pointer_accel.py`), with GNOME's speed and profile (read with
+  gsettings when the person's dconf file changes) and the mouse's MOUSE_DPI
+  from udev. A touchpad's or a pen's movement, a trackpoint's own curve,
+  another program moving the pointer, or another desktop's speed setting
+  leave it out of step until the pointer is next pushed against an edge or
+  put in place from another computer. So does the service starting while
+  the pointer is somewhere else - after an update, say: the place starts
+  at the screen's centre.
 
 ---
 

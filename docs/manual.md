@@ -488,7 +488,11 @@ or a paste has worked, for about a second:
   arrived, or **Not pasted** if they could not come.
 
 It shows on the screen the pointer is on, whichever keyboard you typed on,
-and only while the computers are connected. It follows the keys: a copy
+and only while the computers are connected. On Linux it goes where Nishro
+Link has worked out the pointer to be, from the mouse: after the pointer was
+moved with a touchpad or a pen, or just after Nishro Link started (an update,
+say), it can show away from it until the pointer next goes to another
+computer or against an edge of the screen. It follows the keys: a copy
 from a menu has no sign. On Ubuntu, copying exactly the same thing again
 has none either - nothing there says it was copied again. Switch it off in
 **Settings → Developer options**.

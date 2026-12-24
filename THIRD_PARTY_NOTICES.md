@@ -28,6 +28,17 @@ of what was changed, and the rest of Nishro Link is unaffected
 ([licenses/README.md](licenses/README.md)). Their source, as built into the
 programs, is in this repository.
 
+## libinput
+`link/pointer_accel.py` - on Linux, how far the desktop moves the pointer for
+a mouse's movement, so that Nishro Link knows where the pointer is. A Python
+port of the mouse acceleration of
+[libinput](https://gitlab.freedesktop.org/libinput/libinput) 1.31.1
+(`src/filter-mouse.c`, `filter-low-dpi.c`, `filter-flat.c`, `filter.c`, and
+the MOUSE_DPI reader in `util-prop-parsers.c`).
+Copyright © 2006-2009 Simon Thum, © 2012 Jonas Ådahl,
+© 2013-2019 Red Hat, Inc. MIT License - the notice is at the top of the
+file.
+
 ## Libraries used at run time
 Not included in the source; installed with the program or by the system.
 
