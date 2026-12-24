@@ -39,6 +39,27 @@ def tk_garbage_collected_here():
 
 
 @pytest.fixture(autouse=True)
+def tk_garbage_left_to_the_main_thread(request):
+    """Nor in the middle of a window test, where a dialog's worker is a
+    thread too: the collector ran there once, freeing Tk variables the
+    module's earlier tests had left - "main thread is not in main loop", and
+    7 s, in test_ui_pair on CI's Ubuntu 20.04. So it does not run by itself
+    while a test that uses the interpreter is running; between tests, and
+    as the module ends, it runs on the main thread as before. gc.collect()
+    itself still works."""
+    if "tk_session" not in request.fixturenames:
+        yield                                   # no window, no interpreter
+        return
+    was = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was:
+            gc.enable()
+
+
+@pytest.fixture(autouse=True)
 def no_window_outlives_its_test(request):
     """Every window a test opens is closed when it ends. All tests share one
     interpreter, so a window left open lives on through every test after it.
@@ -79,6 +100,19 @@ def no_broadcasts(monkeypatch):
     tells them things. Direct questions to loopback still work."""
     from link import discovery
     monkeypatch.setattr(discovery, "NETWORK", False)
+
+
+@pytest.fixture(autouse=True)
+def nothing_listens_on_the_real_network(monkeypatch):
+    """Nor listen on it. A test's hub, and its answers to "who is ...?", are
+    on loopback, where the test's own peers dial them. They were on every
+    network of the computer the tests ran on: noticed by the AIO, whose live
+    tests had a hub listening on its home network for 82 s, with a test's
+    made-up password. The program itself still listens on every network
+    (test_node_live)."""
+    from link import discovery, node
+    monkeypatch.setattr(node.Node, "LISTEN_ON", "127.0.0.1")
+    monkeypatch.setattr(discovery.Responder, "LISTEN_ON", "127.0.0.1")
 
 
 @pytest.fixture(autouse=True)
