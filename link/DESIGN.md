@@ -232,7 +232,9 @@ moved the pointer yet. On Windows a click-through layered window darkens every
 screen but a circle round the pointer (`spotlight_win.py`; in the service the
 desk agent draws it, so it works on the lock screen too). On Linux only the
 compositor may draw over everything on Wayland, so GNOME's own Locate Pointer
-does it - a lone Ctrl tap - turned on for the moment if it is off, and back.
+does it - a lone Ctrl tap - turned on for the moment if it is off, and back,
+also when a find fails half-way. A find asked for while one shows is a Ctrl
+again, the setting kept on for that ripple too (`inject.locate_gnome`).
 
 ## 5. The arrangement, and how the pointer moves across it
 

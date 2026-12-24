@@ -121,6 +121,8 @@ LOOPS = {                   # module.function: one that pauses and looks again
     "winmove.AwaySession._send_events": "move_windows",
     "control_api.ControlAPI._join.run": BRIEFLY,
     "files.send_over": BRIEFLY,
+    # Linux: while GNOME's ripple shows, its setting kept on for the last one.
+    "inject.locate_gnome": BRIEFLY,
     "nishro_link.attach": BRIEFLY,
     "nishro_link._find_service": BRIEFLY,
     "node.Node._clip_room": BRIEFLY,

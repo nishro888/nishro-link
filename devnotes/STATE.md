@@ -41,7 +41,14 @@
     service starts, and in each new session as soon as its desktop has
     started (its Wayland socket, watched for every half second), so the
     capture counts from where the pointer is (TESTLOG 2026-12-24, midday).
-    **So the builds are made again once #39-#41 are merged**, and
+  - **And a second *find the pointer*** soon after the first, dropped on
+    Linux while the first kept GNOME's setting on (the AIO's journal,
+    TESTLOG 2026-12-24, late morning and midday; the maintainer's choice:
+    in 1.2.0): `fix/find-pointer-twice` (#42), a pull request on #41 - a
+    Ctrl again, the setting kept on until that ripple is done too, and the
+    log's reason the true one when nothing is shown (TESTLOG 2026-12-24,
+    afternoon).
+    **So the builds are made again once #39-#42 are merged**, and
     installed on both for the checks by hand.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
@@ -180,14 +187,6 @@
   the pointer. In every version; the AIO has no touchpad. A fix reads the
   touchpad as libinput does (its own acceleration too): after 1.2.0, the
   maintainer's choice.
-- **A second *find the pointer* within about 2 s shows nothing** (the AIO's
-  journal, TESTLOG 2026-12-24, late morning): `locate_gnome` keeps its lock
-  until GNOME's Locate Pointer setting is put back, 1.6 s after the ripple,
-  and one asked for meanwhile is dropped - logged as "not GNOME, or no one
-  logged in", which it was not - seen again in the live run (TESTLOG
-  2026-12-24, midday). A fix: press Ctrl again while the setting is still
-  on, and log the true reason. The maintainer's choice (2026-12-24): in
-  1.2.0, a pull request after #41.
 - **A computer's own address is not found on a usual Ubuntu** (the AIO's
   run, TESTLOG 2026-12-24): `my_addresses()` asks for the addresses of
   the computer's name, which Debian and Ubuntu map to 127.0.1.1 only. So
