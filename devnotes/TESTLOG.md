@@ -4,6 +4,62 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (evening) - #39-#44 merged; 1.2.0's builds made again
+
+- **#44's CI:** 15 of 15 on 2c1e630.
+- **The new axes, live on the AIO** (#44; GNOME 50.1, Wayland, one
+  1920x1080 monitor), with the maintainer's yes there: a fullscreen window
+  read where the pointer landed for 15 spots, each sent through
+  `LinuxInjector`. 14 landed in the pixel asked, 0.000 to 0.027 px into it
+  and never before it (a value overshoots by at most 1920/65536 = 0.029 px
+  across, 1080/65536 = 0.016 px down). That includes the last pixels
+  (1919,1079; 1919,0; 0,1079) and 1728,972, where the pointer is put at a
+  login. Each was within 0.002 px of what libinput's arithmetic gives
+  (GNOME's positions are on a 1/256 px grid). The first spot, 0,0, moved
+  nothing. A new device's axes start at 0, and the kernel drops a value an
+  axis already has (LESSONS, Linux at run time). 0 itself landed right on
+  each axis later in the list. Nothing was installed or changed there.
+- **The stack collapsed from the top**, #44 into #43 down to #40 into #39,
+  with Rebase and merge, in 83 s. Each merge came only once that pull
+  request's head held the stack top's tree (`a5475cc`) and the commits
+  expected, in order, and used `--match-head-commit`. The four runs that
+  the next merge made pointless were cancelled.
+- **CI on #39 with all seven commits (b905616):** 14 of 15 at first.
+  Debian 11's install job stopped at `apt-get`: `deb.debian.org` reset the
+  connection in the middle of a package, before the `.deb` was unpacked
+  (LESSONS, Testing). That job, run again, passed: 15 of 15. Merged into
+  `main` with Rebase and merge (`9b1ddc1`, the same tree). Then the six
+  branches were deleted, each only while it still pointed where it had at
+  its merge.
+- **CI on `main` (9b1ddc1):** 15 of 15.
+- **The Release workflow, run by hand on `main` (9b1ddc1):** the Windows
+  and Linux jobs built, the publish job skipped - no tag, nothing
+  published. `NishroLink-Setup-1.2.0.exe`, 14,283,416 bytes, product and
+  file version 1.2.0, not code-signed; `nishro-link_1.2.0_all.deb`,
+  552,370 bytes. sha256:
+  `907a6a9af79363448903dda4c1d8afd46784dbba307a331d97ad3f96c601f7c9`
+  (setup), `ed17b00fedd29c815192d729c832be00e571475ce8655e7a6e1e7f600e4883ba`
+  (.deb).
+- **Windows Defender** (signatures 1.467.149.0), both files: no threats.
+- **RELEASING.md section 3** now has the checks for #40-#44: the sign at
+  the pointer's tail on Linux, the pointer's start and a login, two finds
+  in a row, and two monitors.
+- **The AIO:** the `.deb` downloaded and checked there, not installed.
+  Size and sha256 as above; the same control fields as the installed
+  1.2.0 of `3afa871`, its Installed-Size apart (1,598 KB against 1,561).
+  One new file, `link/pointer_accel.py` (#40), and eight changed: the six
+  modules (capture_linux, desktop, features, inject, node, session), the
+  copyright file (a stanza for the port) and the Debian changelog (its
+  date only). Every entry owned by root, no links or special files, every
+  md5sum right; its maintainer scripts byte for byte the installed ones.
+  Its Python the code both of the day's suites ran on (`4ed7592`), file
+  for file, once that copy's line ends were LF again (LESSONS, the
+  tools). `apt-get install --simulate --reinstall` would put it over the
+  installed 1.2.0 and touch no other package.
+- **Next:** both installed as a user would (the AIO's with `--reinstall`,
+  as the 1.2.0 installed there has the same version), then the checks by
+  hand (RELEASING.md section 3), then the tag `v1.2.0`.
+
 ## 2026-12-24 (late afternoon) - two or more monitors on Linux (#44); #43's CI
 
 - **#43's CI:** 15 of 15 on 90192fd.

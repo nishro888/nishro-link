@@ -325,7 +325,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   container jobs failed, the others hung - for up to GitHub's 6 hours.
   Check `curl -I http://archive.ubuntu.com/ubuntu/dists/focal/InRelease`,
   then cancel the run and `gh run rerun <id> --failed` (with the
-  maintainer's OK).
+  maintainer's OK). Seen again on Debian 11's install job (2026-12-24):
+  `deb.debian.org` reset the connection in the middle of one package
+  (`104: Connection reset by peer`), and apt stopped with exit 100 before
+  the `.deb` was unpacked. The same tree had passed an hour before; the
+  failed job, run again, passed.
 - **The two old-system CI jobs have only what they install**: the systems'
   own Python and libraries (`test-old-distros` in ci.yml), and pytest from
   pip - not the `dev` extras. #35's theme tests imported Pillow, which
@@ -584,6 +588,14 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Linux at run time
 
+- **A new virtual device's first move to 0,0 moves nothing.** Its axes start
+  at 0, and the kernel drops an absolute value that an axis already has.
+  The live check of the new axes saw no motion at its first spot, 0,0,
+  while 0 landed right on each axis later in the list (the AIO,
+  2026-12-24). The service already moves a pixel off first where one move
+  must count: the pointer put in step, the drop pad. **Works:** a check's
+  first spot is never where a new device's axes start, and a move that
+  must count goes a pixel off first.
 - **`close()` on a socket does not wake a thread blocked in `recv()` on
   Linux** (on Windows it does). A link closed because the far side went
   silent stayed blocked; `shutdown(SHUT_RDWR)` first wakes it. The link tests
@@ -653,6 +665,22 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## The tools used to do the work
 
+- **`git archive` on the laptop writes CRLF**, and with `core.autocrlf`
+  off too. `* text=auto` makes every file text, and git writes text with
+  the native line end, CRLF on Windows, unless told otherwise. A source
+  copy sent to the AIO had CRLF in every `.py`, so the `.deb`'s Python,
+  LF, matched it in no file byte for byte, and in all 66 once the line
+  ends were made LF (2026-12-24). Python and the tests do not mind; a
+  byte-for-byte check does. **Works:** `git -c core.autocrlf=input archive`:
+  every text file LF, as stored (only the pictures, and `.gitattributes`
+  with the one CR stored in it, then hold a CR).
+- **GitHub cuts a commit's headline after 72 characters.** A merge script
+  compared `gh pr view --json commits` (`messageHeadline`) with the
+  subjects it expected. #44's subject has 75 characters and came back
+  ending "...and a new m…", so the check stopped before any merge
+  (2026-12-24). **Works:** take the subjects from git
+  (`git log --reverse --format=%s <base>..<head>`), and only the count from
+  GitHub.
 - **`grep -c $'\r'` in Git Bash counts every line, CR or not**: a commit
   stored with LF only looked like CRLF throughout (2026-12-24). **Works:**
   count the bytes of the stored blob -

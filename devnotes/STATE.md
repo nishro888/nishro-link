@@ -19,17 +19,18 @@
     input on Linux, and the fixes and speed-ups of the last days
     (CHANGELOG; TESTLOG 2026-12-23 and 2026-12-24).
   - Then the release's preparation, #38, merged (3afa871).
-  - **Its builds:** the Release workflow, run by hand on `main`, made the
-    setup and the `.deb` and published nothing; both scanned clean, the
-    `.deb` checked on the AIO (TESTLOG 2026-12-24, before dawn); in the
-    morning installed on both, as a user would, and connected (TESTLOG
-    2026-12-24, morning). Waiting for the checks by hand ("Next", item 1).
+  - **Its first builds** (of `3afa871`): the Release workflow, run by hand
+    on `main`, made the setup and the `.deb` and published nothing; both
+    scanned clean, the `.deb` checked on the AIO (TESTLOG 2026-12-24,
+    before dawn); in the morning installed on both, as a user would, and
+    connected (TESTLOG 2026-12-24, morning). Then the fixes below, so the
+    builds were made again.
   - **A fix after those builds** (2026-12-24, the maintainer's report that
     morning): on the AIO the sign after a copy showed far from the
     pointer. The Linux capture added up the mouse's counts; GNOME moves the
     pointer by libinput's acceleration. Fixed on
-    `fix/linux-pointer-acceleration`, a pull request on `docs/release-builds`
-    (#39): the same acceleration, ported from libinput 1.31.1
+    `fix/linux-pointer-acceleration` (#40), a pull request on
+    `docs/release-builds` (#39): the same acceleration, ported from libinput 1.31.1
     (`pointer_accel.py`), with GNOME's settings. The AIO's recording
     replayed through the capture follows the real pointer within 1.4 px,
     hand-overs included (TESTLOG 2026-12-24, late morning); and live on the
@@ -62,8 +63,12 @@
     once - so a monitor plugged in needs no restart either (TESTLOG
     2026-12-24, late afternoon). Checked with one monitor only: none with
     two here.
-    **So the builds are made again once #39-#44 are merged**, and
-    installed on both for the checks by hand.
+  - **#39-#44 merged** (2026-12-24, evening, with the maintainer's yes,
+    after the AIO's live check of #44's axes): the stack collapsed from the
+    top into #39, then #39 into `main` (`9b1ddc1`). **The builds made again
+    from it:** the Release workflow by hand, published nowhere; both
+    scanned clean (TESTLOG 2026-12-24, evening). To be installed on both
+    for the checks by hand ("Next", item 1).
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -75,7 +80,8 @@
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
 - Both run 1.2.0, the Release workflow's builds of `3afa871`, installed on
-  2026-12-24 as a user would: the laptop's setup over the 1.0.1 setup's
+  2026-12-24 as a user would (the builds of `9b1ddc1`, with #40-#44, are
+  made and checked, not yet installed): the laptop's setup over the 1.0.1 setup's
   install (which held a development build of `fe891c7`), the AIO's `.deb`
   over its development build of `b6a5689`. The AIO ran the whole suite from a source copy
   of `3eec416` (the stack's top), with a display and without, none
@@ -89,7 +95,9 @@
 ## Next - to publish 1.2.0
 
 1. **The checks by hand, with the builds of the Release workflow, run by
-   hand on `main` (published nowhere), installed on both:** the
+   hand on `main` (`9b1ddc1`, published nowhere), installed on both** (the
+   AIO's with `--reinstall`: the same version as installed; RELEASING.md
+   section 3 now has the checks for #40-#44): the
    AIO's own keyboard while the laptop's mouse drives it; the number pad
    both ways, with Num Lock on and off on each side; back and forward
    both ways; the sign after a copy, a cut and a paste - of text, an image
@@ -124,7 +132,8 @@
    build on its own branch: real relative movement while a program holds
    the pointer, the pointer kept on that computer meanwhile. The
    maintainer's choice (2026-11-03): after 1.2.0, as 1.2.1.
-2. **The merges: done** (2026-12-24, with the maintainer's yes; TESTLOG).
+2. **The merges: done** (2026-12-24: the night's stack, then #39-#44 in
+   the evening; each with the maintainer's yes; TESTLOG).
 3. **Code signing:** the maintainer applies to SignPath Foundation (2FA on
    GitHub first); then the SignPath project, the secret
    `SIGNPATH_API_TOKEN`, the variable `SIGNPATH_ORGANIZATION_ID`, and the
