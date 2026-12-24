@@ -122,6 +122,15 @@
     printed none to type: both asked the computer's name, which Debian
     and Ubuntu give 127.0.1.1. Now one function, discovery's, asks the
     route first (TESTLOG 2026-12-24, night, late). Both builds change.
+  - **And the look at the monitors on Linux** (the AIO's journal; the
+    maintainer's rule): `perf/linux-monitor-looks` (#52), a pull request
+    on #51. Each look ran `xrandr` through `runuser`, every 3 s: a login
+    session opened and closed each time, about 2,400 lines an hour in
+    the journal. Now small files are read every half second - the
+    kernel's connectors, GNOME's `monitors.xml` - and the monitors are
+    asked when one changes or a desktop starts, at the usual pace for
+    ten seconds after, and twice a minute otherwise (TESTLOG 2026-12-24,
+    night, late). Both builds change; Windows behaves as before.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -253,29 +262,19 @@
 
 ## Open
 
-- **On Linux, the look at the monitors starts a program every 3 s** (the
-  AIO's journal, TESTLOG 2026-12-24, morning): `xrandr` as the person,
-  through `runuser` (`desktop.py`, `node.py` `_watch_displays`) - every
-  3 s in Full, 15 s in Lite - and each `runuser` writes a session opened
-  and closed to the journal: about 2,400 lines an hour, before 1.2.0 too.
-  Ways out, after 1.2.0: hear GNOME's own monitors-changed from a helper
-  already in the session; or look at `/sys/class/drm`'s connectors first
-  and run `xrandr` only when one changes; or start it without a PAM
-  session. Each needs its own tests; the maintainer's choice.
+- **Linux with no default route has no address of its own** (#51's
+  limit): two computers on one cable, or a network with no gateway. The
+  route is asked of nothing, and Debian and Ubuntu give the name
+  127.0.1.1 - so Details shows none, and discovery has no interface to
+  send its broadcasts on or listen on beyond `0.0.0.0`. Since 0.9. To
+  fix next, in 1.2.0 (the maintainer's rule): list the interfaces
+  (`SIOCGIFADDR`, the standard library).
 - **A Linux laptop's touchpad moves nothing Nishro Link sees** (found
   reading the code, 2026-12-24): a touchpad reports positions, which the
   capture does not read, so on such a laptop the pointer crosses to another
   computer only with a mouse, and the sign shows where the mouse last left
   the pointer. In every version; the AIO has no touchpad. A fix reads the
   touchpad as libinput does (its own acceleration too): after 1.2.0, the
-  maintainer's choice.
-- **A computer's own address is not found on a usual Ubuntu** (the AIO's
-  run, TESTLOG 2026-12-24): `my_addresses()` asks for the addresses of
-  the computer's name, which Debian and Ubuntu map to 127.0.1.1 only. So
-  the Details window shows "Address: —" for this computer, `--setup` on a
-  hub prints no address, and `test_it_listens_on_loopback_only` skips
-  there - since 0.9; Windows is not affected. A fix (ask the routing
-  table, or list the interfaces) changes what is shown: after 1.2.0, the
   maintainer's choice.
 - **Memory over days:** the fixed service was level over 3 hours of light
   use (TESTLOG 2026-11-29). To read again after some days of normal use,

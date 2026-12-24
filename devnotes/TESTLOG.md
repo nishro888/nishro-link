@@ -4,6 +4,51 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (night, late) - the monitors asked when they may have changed (#52)
+
+- **#51's CI:** 15 of 15 on 9875ec2.
+- **The cost** (the AIO's journal, 2026-12-24, morning; the maintainer's
+  rule: what is raised is fixed in 1.2.0): on Linux each look at the
+  monitors runs `xrandr` as the person, through `runuser`, which opens a
+  login session and writes two lines to the journal - every 3 s in Full,
+  15 s in Lite: about 2,400 lines an hour, and a program started each
+  time. Before 1.2.0 too. The only such timer: the clipboard is read only
+  when the pointer leaves or after a copy's keys, the mouse settings only
+  when dconf's file changes.
+- **The change:** `desktop.signs` reads small files every half second,
+  beside the check for a desktop starting that was already there: each
+  connector's `status` and `enabled` in `/sys/class/drm` - a value the
+  kernel keeps; reading it has not probed the monitor since 2015
+  ("drm: Lighten sysfs connector 'status'"; `status_show` is
+  `READ_ONCE(connector->status)`) - and the time of each logged-in
+  person's `~/.config/monitors.xml` (the people from `/run/user`, the
+  login screen's left out; each home asked of the system once).
+  `Node._watch_displays` asks the monitors when one changes, never sooner
+  after the last look than the mode's pace (3 s, 15 s in Lite); at that
+  pace for ten seconds after a sign, a desktop starting or a change a
+  look found; otherwise every `displays_quiet_s`, 30 s in Full and 60 s
+  in Lite. Windows sets no signs and keeps its 3 s; the first look keeps
+  its two seconds.
+- **Found while writing it:** a sign before the first look must still
+  count - the desktop may not have the new arrangement by then - and so
+  must a desktop starting, as GNOME sets the person's own arrangement up
+  then and no file shows it. Each has its test.
+- **Tests, written first:** `test_monitor_looks.py`, 18 - the looks'
+  times on a clock of their own, for no sign, a monitor plugged in, signs
+  that keep coming, a sign before the first look, a change only a look
+  finds, a desktop starting, no signs (Windows), Lite, a failing sign,
+  signs without the session module; `desktop.signs` on a made-up `/sys`
+  and `/run/user`, and on this computer. On 9875ec2, 16 fail; the 2 that
+  pass are guards (Windows' pace; signs that keep coming ask no more often
+  than before). 21 changes to the fix, each caught.
+- 35 test files on the laptop - the node, its live links, the monitors,
+  the pointer, discovery, the service, files - leaving out those that use
+  the real keyboard, pointer, clipboard or windows: 1,473 passed, 3
+  skipped. Ruff clean.
+- **To see on the AIO, with the builds:** RELEASING.md's new check - the
+  journal over five quiet minutes, about 10 sessions opened by `runuser`,
+  not about 100.
+
 ## 2026-12-24 (night, late) - Ubuntu's own address (#51)
 
 - **#49's CI:** 15 of 15 on c9a0884. **#50's:** 15 of 15 on 16d565a.
