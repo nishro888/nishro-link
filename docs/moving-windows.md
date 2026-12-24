@@ -67,8 +67,9 @@ Words used below:
   menu would open on the home screen. A new, separate window of the same
   program (a second browser window) opens at home, as it would.
 - **R6 - Never lose a window.** A moved window comes home when: the window
-  channel or the link drops; either computer's Nishro Link stops, restarts
-  or crashes; the away computer locks or signs out; the switch goes off.
+  channel or the link drops; nothing at all comes from the other end for
+  15 seconds (4.7); either computer's Nishro Link stops, restarts or
+  crashes; the away computer locks or signs out; the switch goes off.
   Before a window is hidden, home writes down how to bring it back; at its
   next start, Nishro Link restores anything that record still lists.
 - **R7 - The program at home ends:** the frame closes, with a word in the
@@ -401,7 +402,9 @@ Worth keeping from it, because they were measured rather than reasoned:
 
 | | |
 |---|---|
-| the window channel or the link drops | away closes the frame at once; home brings the window home at once |
+| the window channel drops | away closes the frame at once; home brings the window home at once |
+| the link drops | the window channel is a connection of its own: if it drops too, as above; if it rides the drop out, nothing changes; if it is left open by a computer that has gone, as below |
+| nothing comes from the other end, and nothing is closed: that computer asleep or off the network, or a part of Nishro Link hung | after 15 s of it (`QUIET_S`), both give up: home brings the window back, away closes the frame. A live session is never that quiet - a still window's whole picture goes every ten seconds, and is acknowledged. While the frame opens nothing comes at all, and the 20 s home gives it (`READY_S`) decides instead. Only between a moved window's own process and its service: the window channel itself waits as long as it takes |
 | the program at home ends | home sends `gone`; the frame closes; the tray says so |
 | the window is minimized at home | home restores it - minimized, it would stop drawing |
 | home's Nishro Link stops or crashes | the record (4.1) brings the window back at its next start; on a clean stop, at once |
