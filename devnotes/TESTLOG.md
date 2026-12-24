@@ -4,6 +4,66 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (night) - the tests' own flakes (#60)
+
+- **#58 and #59 on CI:** 15 of 15 each (46b9a27, 5a02704).
+- **A window test with collection left on:** a new test in
+  `test_ui_pair.py` frees an object, held in a cycle, while a thread
+  named as a dialog's worker allocates. Without the fix the worker freed
+  it; with automatic collection off during window tests, it did not.
+  #57's run had shown it: 7.19 s and "main thread is not in main loop" in
+  one `test_ui_pair` test, Ubuntu 20.04's job only.
+- **A program another thread starts, during `test_helper_tokens`:** a
+  new test starts one from a second thread. On the old stand-ins it was
+  counted as the test's, handed to the list-of-windows helper, and that
+  helper raised in its thread (the AIO's warning); now it runs for real.
+- **The tests' hubs and discovery on loopback** (`Node.LISTEN_ON`,
+  `Responder.LISTEN_ON`; the program's own unchanged, and held by a
+  test). The first run of the network files on the laptop failed once:
+  a test's hub could not listen, and its peer reached a hub named
+  "laptop" at epoch 3 - an earlier test's, still running on the port
+  this test had been given. Measured on the laptop: a port held on
+  127.0.0.1 can still be bound on 0.0.0.0, the only place
+  `free_port()` asked, and one held plainly on 0.0.0.0 can still be
+  bound on 127.0.0.1; now it asks at both (`test_ports.py`).
+- **Channels left open:** a short plugin listing the live sender
+  threads after each test, over the 52 files that touch no real
+  clipboard, window or input: 2141 passed, 7 skipped, 3 senders left
+  (`test_protocol.py`'s full-queue tests - a bug in the program, the
+  next pull request). `test_paste.py` alone: 74 senders left, as many
+  as a full run had left before; 0 with its stand-in helpers closed.
+  Its pair's broker now logs into the nodes' logs, which a timeout
+  prints.
+- **Breaks:** 15 of 15 caught - the two stand-ins, collection in window
+  tests, ten of the loopback listening (the defaults, the binds, the
+  suite's setting, the group joined or not, `free_port()`'s addresses
+  and kinds), and the frame not waiting for a drag to settle (below).
+- **On the laptop:** the 19 network files, 617 passed, 3 skipped, thread
+  exceptions as errors; `test_paste.py`, 64 passed. Ruff clean.
+  `test_ui_tk`'s two 2-second waits were already 10 s by the clock
+  (c9cb3af, #32).
+- **CI, first run:** the Windows jobs passed and all five Linux jobs
+  failed, on two of the new tests alone - a stand-in socket without the
+  `type` that `runtime.exclusive` reads on Linux (all five), and a test
+  that asked for the hub's own responder, when the two nodes of a pair
+  share one port and on Linux the other's had it (two of five). Both
+  fixed in the same commit. In that run Ubuntu 20.04's job no longer had
+  "main thread is not in main loop", nor the 7.19 s `test_ui_pair` test
+  among its ten slowest; its four warnings are `dragpic_gtk`'s GTK 3
+  calls, which a later pull request in this stack replaces.
+- **CI, second run** (3c90356): 14 of 15. Windows, Python 3.8:
+  `test_window_frame.py::test_resizing_is_sent_once_it_has_settled`
+  "sent 2 sizes" (250 and 290). Its steps were sent from the test's
+  thread every 50 ms, and two came further apart than the frame waits
+  (250 ms); #61's run of the same commit passed it. Reproduced on the
+  laptop: the old test with its steps 300 ms apart sent 6 sizes. Now the
+  drag is made on Tk's own thread, each step's events handled there with
+  timers held back: it passes with Tk's thread held 300 ms between
+  steps, and fails, 6 sizes, when the frame does not wait. The test
+  counts the canvas's events - its first version, with
+  `update_idletasks()`, made none on Windows, and would have passed
+  without the wait it is there for.
+
 ## 2026-12-25 (after midnight) - 41 s of waiting for nothing (#59)
 
 - **#57's first report** (its own CI run, ecf916a): the same three at the
@@ -25,8 +85,9 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   and the test also checks that it was the one dialled. On the laptop:
   0.52 s, 0.35 s, 0.35 s and 0.04 s (3 runs of the last, each passing).
   `test_tray.py` and `test_groups_live.py`: 111 passed, thread
-  exceptions as errors. `test_paste.py` is left to CI here (it uses the
-  real clipboard).
+  exceptions as errors. `test_paste.py` was left to CI here, thought to
+  use the real clipboard; it does not (its pair's clipboards are
+  stand-ins), and #60 ran it on the laptop.
 
 ## 2026-12-25 (after midnight) - a network made on a card: a VLAN, a bond, a bridge (#58)
 

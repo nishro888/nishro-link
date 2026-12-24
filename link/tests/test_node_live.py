@@ -166,6 +166,27 @@ def test_they_find_each_other(pair):
     assert pair.aio_core.baton.holder == "laptop"
 
 
+def test_a_tests_hub_listens_on_loopback_only(pair):
+    """conftest.py: nothing in the suite listens on the real network - the
+    link, nor the answers to "who is ...?", where its peers dial them."""
+    pair.start().connected()
+    assert pair.hub._srv_sock.getsockname()[0] == "127.0.0.1"
+    # The two share one port, so one of them answers - which one, as their
+    # threads happen to start: the hub's on the laptop, the other's on CI.
+    pair.wait(lambda: pair.hub.responder or pair.aio.responder, what="a responder")
+    answering = pair.hub.responder or pair.aio.responder
+    assert answering._sock.getsockname()[0] == "127.0.0.1"
+
+
+def test_outside_the_tests_a_hub_listens_on_every_network(monkeypatch):
+    """A peer can be on any of the computer's networks. Undone, the suite's
+    changes for this test (conftest.py's) leave the program's own to read."""
+    from link import discovery
+    monkeypatch.undo()
+    assert Node.LISTEN_ON == "0.0.0.0"
+    assert discovery.Responder.LISTEN_ON == ""
+
+
 def test_the_peer_learns_who_is_driving(pair):
     pair.start().connected()
     assert pair.hub_core.holds() is True
