@@ -42,6 +42,7 @@ guess passwords offline - which is why generated passwords are long.
 from __future__ import annotations
 
 import json
+import os
 import socket
 import struct
 import sys
@@ -310,9 +311,9 @@ def _collect(s, found: dict, my_id: str, until: float) -> None:
 # ----------------------------------------------------------------- network
 def local_ipv4s() -> list:
     """This machine's IPv4 addresses, the one with the default route first:
-    the one another computer can reach, to show and to type there. Then each
-    network interface's (Linux) and the computer's name's. Every place that
-    shows this computer's addresses asks here.
+    the one another computer can reach, to show, to type there and to ask
+    on. Then each network card's (Linux) and the computer's name's. Every
+    place that shows this computer's addresses asks here.
 
     Asked of the route, not only of the computer's name: Debian and Ubuntu
     give the name 127.0.1.1 (/etc/hosts), so the name alone gives none.
@@ -321,32 +322,53 @@ def local_ipv4s() -> list:
     name only, discovery both. And of the interfaces: with no default
     route - two computers on one cable, a network with no gateway - the
     route gives none either, and a computer on two networks has an address
-    on each, as Windows lists every adapter's for its name."""
-    out = [_route_address()] + _interface_addresses() + _name_addresses()
+    on each, as Windows lists every adapter's for its name.
+
+    Only a network card's, though. Seen on the AIO (2026-12-25), with
+    libvirt and Docker installed: 192.168.122.1 and 172.17.0.1 came after
+    its address, in Details and as networks to ask on - bridges for its own
+    virtual machines and containers, which no other computer can reach. An
+    interface with no card behind it is left out, the name's address on one
+    too, unless the route uses it: a VPN's then comes after the cards', as
+    the other computer cannot reach that one either - or a bridge that the
+    card itself is joined to, the only address there is."""
+    route = _route_address()
+    cards, virtual = _interfaces()
+    if route in virtual:
+        out = cards + [route]           # a VPN's, or a bridge's with no card
+    else:
+        out = [route] + cards
+    out += [a for a in _name_addresses() if a not in virtual]
     return [a for a in dict.fromkeys(out)
             if a and not a.startswith(("127.", "169.254.", "0."))]
 
 
 SIOCGIFADDR = 0x8915                 # Linux: an interface's IPv4 address
+SYS_NET = "/sys/class/net"           # Linux: each interface, and what is behind it
 
 
-def _interface_addresses() -> list:
-    """Linux: each network interface's IPv4 address, in the system's order of
-    them; one with none (down, or IPv6 only) is left out. [] elsewhere:
-    Windows gives every adapter's for the computer's name."""
+def _interfaces() -> tuple:
+    """Linux: the network interfaces' IPv4 addresses, in the system's order,
+    as two lists - a network card's (Ethernet, Wi-Fi, USB: a device behind
+    the interface, `<SYS_NET>/<name>/device`), and the others': a bridge, a
+    VPN's tunnel, the loopback. One with none (down, or IPv6 only) is in
+    neither. ([], []) elsewhere: Windows gives every adapter's for the
+    computer's name."""
     if not sys.platform.startswith("linux"):
-        return []
+        return [], []
     try:
         names = [name for _, name in socket.if_nameindex()]
     except OSError:
-        return []
-    out = []
+        return [], []
+    cards, virtual = [], []
     for name in names:
         try:
-            out.append(_address_of(name))
+            address = _address_of(name)
         except OSError:
             continue
-    return out
+        card = os.path.exists(os.path.join(SYS_NET, name, "device"))
+        (cards if card else virtual).append(address)
+    return cards, virtual
 
 
 def _address_of(name: str, ioctl=None) -> str:
