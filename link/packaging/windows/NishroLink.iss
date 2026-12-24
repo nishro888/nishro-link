@@ -76,14 +76,52 @@ Name: "{commonstartup}\Nishro Link tray"; Filename: "{app}\NishroLink.exe"; Para
 Filename:"{app}\NishroLink.exe"; Description: "Open Nishro Link"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [Code]
+function ServiceStopped(): Boolean;
+// True once the service says it is stopped - or there is no such service (a
+// first install). The STATE line of `sc query`, as wininstall.state reads it.
+// An answer that cannot be read counts as stopped: then it is as before, the
+// hard way at once.
+var
+  Output: TExecOutput;
+  Code, I: Integer;
+begin
+  Result := True;
+  if not ExecAndCaptureOutput(ExpandConstant('{sys}\sc.exe'), 'query NishroLink', '',
+                              SW_HIDE, ewWaitUntilTerminated, Code, Output) then
+    Exit;
+  for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+    if Pos('STATE', Output.StdOut[I]) > 0 then
+    begin
+      Result := Pos('STOPPED', Output.StdOut[I]) > 0;
+      Exit;
+    end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Code: Integer;
+  Code, I: Integer;
 begin
   // The service and any open window hold NishroLink.exe: stop them so it can
-  // be replaced. (A service stuck starting is stopped the hard way.)
+  // be replaced. sc.exe only asks the service to stop, so the stop is waited
+  // for - up to 10 s, as wininstall.py waits - before anything is closed the
+  // hard way. Closed while still stopping, the service counted as crashed,
+  // and Windows' recovery started it again 2 s later, in the middle of the
+  // copy (seen on the laptop, 2026-12-24).
   Exec(ExpandConstant('{sys}\sc.exe'), 'stop NishroLink', '', SW_HIDE,
        ewWaitUntilTerminated, Code);
+  for I := 1 to 20 do
+  begin
+    if ServiceStopped() then
+      Break;
+    Sleep(500);
+  end;
+  // A service stuck starting or stopping is closed the hard way, with that
+  // recovery cleared first so that nothing starts it during the copy.
+  // --install-service, after the copy, sets the service up anew, recovery
+  // and all.
+  if not ServiceStopped() then
+    Exec(ExpandConstant('{sys}\sc.exe'), 'failure NishroLink reset= 0 actions= ""', '',
+         SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM NishroLink.exe', '', SW_HIDE,
        ewWaitUntilTerminated, Code);
   Sleep(800);

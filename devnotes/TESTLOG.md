@@ -4,6 +4,86 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (night, later) - the setup waits for the service to stop (#48)
+
+- **#47's CI:** 15 of 15 on 1d7c9e9.
+- **The builds of 5c8596a installed on the laptop**, with the maintainer's
+  yes, over those of 9b1ddc1: the setup 21:43:37-21:43:57, every step of
+  its log done; the service started 21:43:51, then the desk agent and the
+  tray, and the window from the last page; the AIO connected 21:43:53
+  (password verified both ways). Windows lists 1.2.0.
+- **What it showed - a service killed while stopping, in every install that
+  day.** The System log, 21:43:43.179, event 7031: "The Nishro Link service
+  terminated unexpectedly ... The following corrective action will be taken
+  in 2000 milliseconds: Restart the service." The setup's `PrepareToInstall`
+  ran `sc stop`, which only asks, and `taskkill /F` straight after, so the
+  service was killed still stopping. Its recovery (restart after 2, 5 and
+  10 s, set by `--install-service`) started it at 21:43:45, while the
+  program's files were being written (21:43:44.0-47.1); the setup's own
+  service step stopped it at 21:43:47 and set the service up anew (event
+  7045, 21:43:51). The same 7031 at 16:57:24.653 - the service that ran
+  for two seconds, under "evening, later" - and at 08:40:51.399. That
+  morning the service started again never got going: events 7000 and 7009
+  at 08:41:07, "failed to start", "A timeout was reached ... while waiting
+  for the Nishro Link service to connect"; the service's log has no line
+  of it. On a slower computer it could hold a file the setup must replace.
+  Since 1.0.0. The maintainer's choice: fixed in 1.2.0.
+- **The fix:** `PrepareToInstall` waits until `sc query` says STOPPED, up
+  to 10 s - as `wininstall._stop_everything` always did - and only then
+  closes what is left the hard way. A service that does not stop has its
+  recovery cleared first; `--install-service` sets it again after the
+  copy.
+- **Tests, written first:** two in `test_install_windows.py`; on 1d7c9e9
+  both fail (no wait; no `ServiceStopped`). Eight changes to the fix, in a
+  copy of the tree, each caught: no wait; a wait for ever; no pause in
+  it; the recovery not cleared; "stopped" not the default; STOP taken for
+  STOPPED; another service asked; the close before the wait. They check
+  the script's shape only - nothing here runs Inno Setup - so the check
+  that counts is the setup itself, built by the Release workflow from this
+  branch and installed on the laptop (below).
+- **#48's CI:** 15 of 15 on 3094d9d.
+- **The Release workflow by hand on this branch** (run 51619278147, on
+  3094d9d): windows and linux built, publish skipped - nothing published.
+  - `NishroLink-Setup-1.2.0.exe`: 14,282,924 bytes, sha256
+    `6f9ce8548b6231fa8dc34f65017c28b81a53a7b927c13faadf95f1e23ec4165f`,
+    version 1.2.0, not code-signed.
+  - `nishro-link_1.2.0_all.deb`: 552,786 bytes, sha256
+    `6f940b2c30435855e0009288e503c3c5deaaac3cda736bfc41717d3eeb69a8ae`.
+    Against 5c8596a's, only the changelog's build time differs, and that
+    file's line in `md5sums`.
+  - Each artifact's zip, fetched as GitHub keeps it, has the hash the run
+    logged when it uploaded it. Windows Defender (signatures 1.467.149.0):
+    no threats in either.
+- **Its setup installed on the laptop**, with the maintainer's yes, over
+  the builds of 5c8596a. The first try ended with nothing changed: its UAC
+  prompt, not answered, closed by itself after two minutes (LESSONS). The
+  second, the wizard through:
+  - the service asked to stop at 22:24:19 (its log: "stopping - asked by
+    Windows"), the copy begun at 22:24:21.6 - the stop, the wait and the
+    close took about 2.5 s;
+  - **no event 7031**: the one Service Control Manager event in the
+    install's minutes is 7045 (22:24:32.130), the setup's own service step;
+  - **no service in between**: after the old one's last line (22:24:19),
+    the next is the new service's first (22:24:32);
+  - the copy 22:24:21.7-26.9, "Installation process succeeded", no restart
+    needed; nothing in use, nothing retried. The recovery is set again
+    (reset after 60 s; restart after 2, 5 and 10 s);
+  - the service, the desk agent and the tray from 22:24:32, the window
+    from the last page at 22:24:44; the AIO connected 22:24:42 (password
+    verified both ways). Windows lists 1.2.0; NishroLink.exe has the
+    Windows job's build time (15:56:58 by the runner's clock, UTC).
+- **The AIO checked the `.deb` of 5c8596a** - which #48 does not change -
+  read-only, nothing installed. Size and sha256 as built. The control's
+  fields the same as the installed package's; against the `.deb` of
+  9b1ddc1, one line differs, Installed-Size (1598 -> 1599). The same 144
+  entries: every one root:root, no links, no special files, no set-id
+  bits, nothing world-writable. Between the two, only `link/inject.py`,
+  the changelog's date, the control and `md5sums` differ; every md5 is
+  right; the maintainer scripts are byte for byte the installed ones; its
+  66 Python files are byte for byte a copy there of #46's code (a30e608,
+  whose `link/` is main's). Not checked there: that it installs and works.
+  The install waits for the maintainer at the AIO.
+
 ## 2026-12-24 (night) - #45 and #46 merged; 1.2.0's builds made a third time
 
 - **#46's CI:** 15 of 15 on 3a6b122.
