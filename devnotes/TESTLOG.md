@@ -4,6 +4,35 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - a network made on a card: a VLAN, a bond, a bridge (#58)
+
+- **The AIO's check of #56**, from a source copy of 88c8e17 (the commit
+  read from the tar's header, LF): `_interfaces()` gave its Wi-Fi's
+  address alone as a card's, and the loopback's, virbr0's and docker0's
+  as the others'; `local_ipv4s()` the Wi-Fi's alone; the search's
+  targets no longer 192.168.122.255 or 172.17.0.255. Its sysfs agreed:
+  `device` behind the Wi-Fi and the Ethernet card (which had no address),
+  none behind lo, virbr0 and docker0 (`/sys/devices/virtual/net/...`).
+  The three changed files: 180 passed; the live discovery tests (groups,
+  names, reconnect): 62 passed.
+- **Its note:** a VLAN (`eth0.100`), a bond and a macvlan have no
+  `device` link of their own either, so a second network on one would be
+  left out.
+- **The fix:** `discovery._on_a_card` - a device behind the interface, or
+  behind what it is made from, which sysfs links as `lower_<name>`,
+  followed down (a VLAN on a bond on two cards), with an end to a loop.
+  A bridge with a card among its members counts; Docker's (veths) and
+  libvirt's (taps) do not, being made from nothing.
+- **Tests:** six new. A VLAN beside the Wi-Fi, a bond, a VLAN on a bond
+  and a bridge holding a card with no route each fail without the fix
+  (left out); an interface gone from sysfs asks the new function itself;
+  a loop of two passes either way. The bridge-on-a-card test of #56 now
+  has its link to the card, as sysfs has it. The three files: 185 passed,
+  1 skipped. Eight changes to the fix, each
+  caught (what it is made from not asked, all instead of any, one step
+  down only, the upper links instead, the link's own name, no end to a
+  loop, an unreadable folder failing it all, the device not asked first).
+
 ## 2026-12-25 (after midnight) - CI names its slowest tests (#57)
 
 - `--durations=10` on CI's three test runs (Windows, Linux, the old
