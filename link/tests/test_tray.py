@@ -851,7 +851,15 @@ def test_it_says_the_window_arrived_only_once_it_has():
     assert any("is now on aio" in text for _title, text in ui.said), ui.said
 
 
-def test_a_window_that_never_turns_up_is_not_announced_as_arrived():
+@pytest.fixture
+def short_window_wait(monkeypatch):
+    """A window that never arrives is waited for WINDOW_WAIT_S, 12 s: each
+    test below waited all of it (CI's slowest after #57's report)."""
+    monkeypatch.setattr(tray, "WINDOW_WAIT_S", 0.3)
+    monkeypatch.setattr(tray, "WINDOW_POLL_S", 0.05)
+
+
+def test_a_window_that_never_turns_up_is_not_announced_as_arrived(short_window_wait):
     """The bug the maintainer reported: "moving a window in laptop shows
     notification that window in aio, but actually not". /api/window/move
     answers as soon as the request is on its way - on a hub it has only
@@ -866,7 +874,7 @@ def test_a_window_that_never_turns_up_is_not_announced_as_arrived():
     assert any("could not" in text for _title, text in ui.said), ui.said
 
 
-def test_the_other_computers_reason_is_passed_on_if_it_gave_one():
+def test_the_other_computers_reason_is_passed_on_if_it_gave_one(short_window_wait):
     t, ui = make(None)
     t.api = MovingAPI(arrives=False,
                       trouble={"device": "aio",

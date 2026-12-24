@@ -383,7 +383,10 @@ def test_a_copy_the_other_side_never_sends_fails_the_paste(pair, src, monkeypatc
     pair.wait(lambda: "failed" in helper.kinds(), what="the paste to fail", timeout=10)
 
 
-def test_a_helper_without_the_token_is_not_listened_to(tmp_path):
+def test_a_helper_without_the_token_is_not_listened_to(tmp_path, monkeypatch):
+    """Given up after HELLO_S - shortened here: at its real 15 s this was
+    the slowest test in every CI run (#57's report)."""
+    monkeypatch.setattr(paste, "HELLO_S", 0.5)
     broker = paste.PasteBroker(None, lambda port, token: FakeHelper(port, token, hello=False),
                                lambda: str(tmp_path), log=lambda m: None)
     try:
