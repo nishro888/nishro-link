@@ -140,6 +140,9 @@
     address is listed after the route's (`SIOCGIFADDR`); a computer on two
     networks shows both, as on Windows (TESTLOG 2026-12-25, after
     midnight). Both builds change; Windows behaves as before.
+  - **And a test 75 s faster:** `test/window-token-wait` (#54), a pull
+    request on #53 - a test whose helpers never come waited 25 s for
+    each (TESTLOG 2026-12-25, after midnight). Tests only.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
