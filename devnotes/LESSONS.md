@@ -146,6 +146,20 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   further down `__init__`, and the new one was silently overwritten
   (2026-12-24); a test asserting what the attribute holds caught it.
   **Works:** `grep -n "self\.<name>\b" link/node.py` before naming one.
+- **A state shared by threads ends in one step with its last look.** The
+  first draft of #42's find let go of the lock to leave its wait, then took
+  it again in `finally` to end the showing: in between, a find asked for
+  could act on the old state - press Ctrl into GNOME's setting already put
+  back off - and the `finally` could clear a newer showing (2026-12-24,
+  seen reading it, before it ran). **Works:** the last look, the clean-up
+  and the state's end under one hold of the lock, by the one that began
+  it; and a test that holds another thread at that moment.
+- **A test's thread outlives its failing check.** On the old code, a check
+  failed before `first.join()`, the first find kept GNOME's setting on in
+  its thread, and the next tests' finds were dropped by it: one failure
+  counted as several, a guard among them (2026-12-24). **Works:** start
+  such a thread in a context manager that releases what it waits on and
+  joins it in `finally` (`alongside` in `test_find.py`).
 
 - **A test that fails now and then, in a way the code says cannot happen,
   is a report about the code.** `BinChannel` said "one thread sends, one
@@ -635,6 +649,10 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   (2026-12-24); the AIO's assistant found it by feeding five fake frames
   through it. **Works:** before sending, feed the probe a few fake events
   through the same code path, and check that it prints numbers.
+- **In one Bash line, `&` takes the whole `&&` list before it.**
+  `SP=... && cd "$SP" && (watch ...) & disown; cat "$SP/out"` set `SP` only
+  in the background part: the `cat` read `/out` (2026-12-24). **Works:** set
+  variables in their own statement first, or give the paths in full.
 
 - **A shallow clone is the newest code, not the version installed.**
   `git clone --depth 1` of libinput gave its main, 1.33.1; the AIO runs
