@@ -620,6 +620,14 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Linux at run time
 
+- **On Debian and Ubuntu the computer's name is 127.0.1.1** (`/etc/hosts`),
+  so `getaddrinfo(gethostname())` gives no network address there - on
+  Windows it gives every adapter's. The window's Details and `--setup`
+  asked only that, and showed none on the AIO, while the search for
+  devices had asked the route all along. **Works:** ask the route first -
+  `connect()` a UDP socket to an address never routed (192.0.2.1) and read
+  `getsockname()`, which sends nothing - and keep one function for it
+  (`discovery.local_ipv4s`), used everywhere.
 - **A new virtual device's first move to 0,0 moves nothing.** Its axes start
   at 0, and the kernel drops an absolute value that an axis already has.
   The live check of the new axes saw no motion at its first spot, 0,0,
