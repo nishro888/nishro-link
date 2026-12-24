@@ -34,8 +34,8 @@ import sys
 import threading
 import time
 
-from . import (access, config, control_api, desk, desktop, features, pairing,
-               start, userdirs)
+from . import (access, config, control_api, desk, desktop, discovery, features,
+               pairing, start, userdirs)
 from .inject import make_injector
 from .node import Node, NodeCore
 from .runtime import RunLog, SingleInstance, log_path
@@ -272,7 +272,7 @@ def setup(cfg: dict, path_hint) -> dict:
     print("From now on, just run:  nishro-link")
     print()
     if cfg["hub"]:
-        addrs = _my_addresses()
+        addrs = discovery.local_ipv4s()     # the default route's first
         print("On the OTHER machine, run setup and answer:")
         print("  listen?  n")
         print(f"  IP       {addrs[0] if addrs else 'this machine%s IP' % chr(39)}"
@@ -286,19 +286,6 @@ def setup(cfg: dict, path_hint) -> dict:
         print("same PIN. It decides which side this screen is on.")
     print()
     return cfg
-
-
-def _my_addresses():
-    """Our LAN addresses, best-effort, so setup can print the one to type."""
-    found = []
-    try:
-        for fam, _, _, _, sa in socket.getaddrinfo(socket.gethostname(), None):
-            ip = sa[0]
-            if fam == socket.AF_INET and not ip.startswith("127.") and ip not in found:
-                found.append(ip)
-    except OSError:
-        pass
-    return found
 
 
 def settings(argv=None):

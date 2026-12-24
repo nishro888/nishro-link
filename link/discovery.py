@@ -308,27 +308,45 @@ def _collect(s, found: dict, my_id: str, until: float) -> None:
 
 # ----------------------------------------------------------------- network
 def local_ipv4s() -> list:
-    """This machine's IPv4 addresses, the one with the default route first."""
-    out = []
+    """This machine's IPv4 addresses, the one with the default route first:
+    the one another computer can reach, to show and to type there. Every
+    place that shows this computer's addresses asks here.
+
+    Asked of the route, not only of the computer's name: Debian and Ubuntu
+    give the name 127.0.1.1 (/etc/hosts), so the name alone gives none.
+    Seen on the AIO (2026-12-24): Details said "Address: —", and `--setup`
+    on a hub printed no address to type - the window and setup asked the
+    name only, discovery both."""
+    out = [_route_address()] + _name_addresses()
+    return [a for a in dict.fromkeys(out)
+            if a and not a.startswith(("127.", "169.254.", "0."))]
+
+
+def _route_address(make=socket.socket):
+    """The address this computer sends from to the rest of the network - the
+    default route's, which other devices share - or None, with no route.
+    connect() on UDP sends nothing: it only asks the OS which interface it
+    would use. (`make`: the socket, for a test.)"""
     try:
-        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe = make(socket.AF_INET, socket.SOCK_DGRAM)
         try:
-            # connect() on UDP sends nothing; it only asks the OS which
-            # interface it would use, which is the one other devices share.
-            probe.connect(("192.0.2.1", 9))
-            out.append(probe.getsockname()[0])
+            probe.connect(("192.0.2.1", 9))      # TEST-NET-1: never routed
+            return probe.getsockname()[0]
         finally:
             probe.close()
     except OSError:
-        pass
+        return None
+
+
+def _name_addresses() -> list:
+    """The IPv4 addresses of this computer's name: on Windows every
+    adapter's; on Debian and Ubuntu 127.0.1.1 only."""
     try:
-        for fam, _, _, _, sa in socket.getaddrinfo(socket.gethostname(), None):
-            if fam == socket.AF_INET:
-                out.append(sa[0])
+        return [sa[0] for fam, _, _, _, sa in
+                socket.getaddrinfo(socket.gethostname(), None)
+                if fam == socket.AF_INET]
     except OSError:
-        pass
-    return [a for a in dict.fromkeys(out)
-            if not a.startswith(("127.", "169.254.", "0."))]
+        return []
 
 
 def _broadcast24(addr: str) -> str:
