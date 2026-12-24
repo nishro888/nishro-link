@@ -181,16 +181,33 @@ def test_setup_on_a_hub_prints_the_address_to_type(monkeypatch, tmp_path, capsys
     (/etc/hosts), and setup asked the name only - so on a hub it printed
     "this machine's IP" where the address to type on the other computer
     belongs. It asks as discovery does, the default route's first."""
+    assert "  IP       192.168.1.20\n" in hub_setup(
+        monkeypatch, tmp_path, capsys, route="192.168.1.20", name=["127.0.1.1"])
+
+
+def test_setup_with_no_default_route_prints_the_cables_address(monkeypatch, tmp_path,
+                                                               capsys):
+    """Two computers on one cable: no route to ask - each interface's own
+    address is the one to type."""
+    assert "  IP       10.0.0.1\n" in hub_setup(
+        monkeypatch, tmp_path, capsys, route=None,
+        interfaces=["127.0.0.1", "10.0.0.1"], name=["127.0.1.1"])
+
+
+def hub_setup(monkeypatch, tmp_path, capsys, route, interfaces=(), name=()) -> str:
+    """What setup prints on a computer that listens, with its addresses as
+    the route, the interfaces and the name give them."""
     from link import discovery, nishro_link
-    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
-    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    monkeypatch.setattr(discovery, "_route_address", lambda: route)
+    monkeypatch.setattr(discovery, "_interface_addresses", lambda: list(interfaces),
+                        raising=False)
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
     monkeypatch.setattr(nishro_link, "detect_screen", lambda: (1920, 1080))
     answers = iter(["y", "left", "2468"])          # listen; the other's side; a PIN
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     nishro_link.setup(config.merge(config.DEFAULTS, {"node": "aio"}),
                       tmp_path / "config.json")
-    out = capsys.readouterr().out
-    assert "  IP       192.168.1.20\n" in out
+    return capsys.readouterr().out
 
 
 def test_setup_on_the_command_line_runs(monkeypatch, tmp_path):
