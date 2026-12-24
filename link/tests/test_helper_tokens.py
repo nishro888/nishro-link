@@ -179,6 +179,14 @@ def test_a_moved_windows_part_is_given_its_token_on_standard_input(on_linux, pop
     nothing_secret_in(popen[0])
 
 
+def test_a_token_given_twice_is_given_once(on_linux, popen):
+    """The second time there is no standard input left to give it on: it is
+    passed over, not an AttributeError from inside the start of a helper."""
+    proc = paste.launcher(log=lambda m: None)(51234, TOKEN)
+    window_service.give_secret(proc, "another")
+    nothing_secret_in(proc)                 # the first alone, and closed
+
+
 def test_as_root_the_token_stays_off_runusers_command_line_too(on_linux, popen,
                                                                monkeypatch):
     monkeypatch.setattr(session, "running_as_root", lambda: True)
