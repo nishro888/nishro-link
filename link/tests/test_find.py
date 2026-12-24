@@ -7,8 +7,11 @@ packet in ten back 65 ms or more after a quiet moment (keep-awake, below), and
 a thousand mouse reports a second were written to the network one by one
 (batching, collapse).
 """
+import contextlib
 import socket
+import subprocess
 import sys
+import threading
 import time
 import os
 
@@ -221,6 +224,231 @@ def test_without_gnome_nothing_is_pressed():
     run, _ = fake_gsettings(code=1)
     keys = Keys()
     assert not locate_gnome(keys, settle=0, restore_after=0, run=run)
+    assert keys.pressed == []
+
+
+class Logged(Keys):
+    """Keys with the service's log, as the node gives it (`on_log`)."""
+
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+        self.on_log = self.lines.append
+
+
+class Watched(Logged):
+    """Keys that tell when a Ctrl has come back up, and at what time."""
+
+    def __init__(self):
+        super().__init__()
+        self.up = threading.Event()
+        self.ups = []
+
+    def key(self, code, down):
+        super().key(code, down)
+        if not down:
+            self.ups.append(time.perf_counter())
+            self.up.set()
+
+
+def timed_gsettings(value="false", before_set_true=lambda: None,
+                    before_set_false=lambda: None):
+    """gsettings as it was asked: (verb, value set or None, when)."""
+    calls = []
+
+    def run(args, **kw):
+        if args[1] == "set":
+            (before_set_true if args[-1] == "true" else before_set_false)()
+        calls.append((args[1], args[-1] if args[1] == "set" else None,
+                      time.perf_counter()))
+        out = value if args[1] == "get" else ""
+        return type("R", (), {"returncode": 0, "stdout": out + "\n"})
+    return run, calls
+
+
+@contextlib.contextmanager
+def alongside(keys, release=None, **kw):
+    """A find in a thread of its own, joined at the end even when a check
+    fails - one left showing would hold the next test's finds - and what it
+    waits on (`release`) let go first."""
+    t = threading.Thread(target=locate_gnome, args=(keys,), kwargs=kw)
+    t.start()
+    try:
+        yield t
+    finally:
+        if release is not None:
+            release.set()
+        t.join(10)
+
+
+def test_a_second_find_while_one_shows_is_shown_too():
+    """Seen on the AIO (2026-12-24): a second shake 1.5 s after the first -
+    as soon as the shake's cooldown lets it - showed nothing while the first
+    kept GNOME's setting on, and the log blamed GNOME. Now it is a Ctrl
+    again, and the setting stays on until that ripple is done too: turned
+    on once, and off once, a whole ripple's time after the second."""
+    run, calls = timed_gsettings("false")
+    keys = Watched()
+    with alongside(keys, settle=0, restore_after=1.0, run=run):
+        assert keys.up.wait(5)
+        time.sleep(0.2)
+        assert locate_gnome(keys, settle=0, restore_after=1.0, run=run)    # not dropped
+    assert keys.pressed == [(29, True), (29, False)] * 2
+    sets = [(value, at) for verb, value, at in calls if verb == "set"]
+    assert [value for value, _ in sets] == ["true", "false"]
+    assert sets[1][1] - keys.ups[1] >= 0.9       # not the first's 1.0 s, about 0.8 after
+    assert keys.lines == []                      # and nothing blamed on GNOME
+
+
+def test_a_second_find_that_fails_is_told_and_the_first_goes_on():
+    """Its own thread: raised there, a failure would be a traceback, not a
+    line in the log."""
+    run, calls = timed_gsettings("false")
+    keys = Watched()
+
+    class Gone(Logged):
+        def key(self, code, down):
+            raise OSError(19, "No such device")
+
+    gone = Gone()
+    with alongside(keys, settle=0, restore_after=0.5, run=run):
+        assert keys.up.wait(5)
+        assert not locate_gnome(gone, settle=0, restore_after=0.5, run=run)
+    assert gone.lines == ["find the pointer: GNOME's Locate Pointer could not be "
+                          "used here ([Errno 19] No such device)"]
+    assert [value for verb, value, _ in calls if verb == "set"] == ["true", "false"]
+
+
+def test_one_asked_for_as_the_setting_goes_on_is_the_first_ones_ripple():
+    """Before the first's Ctrl the setting may not be on yet, and a Ctrl then
+    could show nothing: the ripple about to come shows it."""
+    inside, go = threading.Event(), threading.Event()
+
+    def held():
+        inside.set()
+        go.wait(5)
+
+    run, calls = timed_gsettings("false", before_set_true=held)
+    keys = Watched()
+    with alongside(keys, release=go, settle=0, restore_after=0.1, run=run):
+        assert inside.wait(5)
+        assert locate_gnome(keys, settle=0, restore_after=0.1, run=run)
+    assert keys.pressed == [(29, True), (29, False)]                   # one ripple
+    assert [value for verb, value, _ in calls if verb == "set"] == ["true", "false"]
+
+
+def test_one_asked_for_as_the_setting_goes_back_off_starts_afresh():
+    """The setting put back and the showing over are one step: one asked for
+    meanwhile waits, then turns the setting on again for its own ripple. A
+    Ctrl into the setting already off would show nothing."""
+    inside, go = threading.Event(), threading.Event()
+
+    def held():
+        if not inside.is_set():
+            inside.set()
+            go.wait(5)
+
+    run, calls = timed_gsettings("false", before_set_false=held)
+    keys = Watched()
+    kw = dict(settle=0, restore_after=0.1, run=run)
+    with alongside(keys, release=go, **kw):
+        assert inside.wait(5)                      # the first puts it back off
+        with alongside(keys, release=go, **kw):    # the second, waiting
+            time.sleep(0.1)
+    sets = [(value, at) for verb, value, at in calls if verb == "set"]
+    assert [value for value, _ in sets] == ["true", "false", "true", "false"]
+    assert keys.ups[1] > sets[2][1]                # its Ctrl after its own "on"
+
+
+def test_after_the_setting_is_back_off_the_next_find_starts_afresh():
+    run, calls = fake_gsettings("false")
+    keys = Keys()
+    assert locate_gnome(keys, settle=0, restore_after=0, run=run)
+    assert locate_gnome(keys, settle=0, restore_after=0, run=run)
+    assert [c[0] for c in calls] == ["get", "set", "set"] * 2
+    assert len(keys.pressed) == 4
+
+
+def test_the_persons_setting_stands_when_the_key_fails():
+    """The virtual keyboard gone mid-way (the service stopping): GNOME's
+    setting is put back off all the same, and the next find is not held."""
+    run, calls = fake_gsettings("false")
+
+    class Gone:
+        def key(self, code, down):
+            raise OSError("the virtual keyboard is gone")
+
+    assert not locate_gnome(Gone(), settle=0, restore_after=0, run=run)
+    assert calls[-1] == ["set", "org.gnome.desktop.interface", "locate-pointer", "false"]
+    assert locate_gnome(Keys(), settle=0, restore_after=0, run=run)
+
+
+def test_the_linux_spotlight_asks_gnome_off_the_callers_thread(monkeypatch):
+    """gsettings takes a moment, and the caller can be the input's path (P1)."""
+    from link import inject
+    seen, done = [], threading.Event()
+
+    def fake(injector):
+        seen.append((injector, threading.current_thread() is threading.main_thread()))
+        done.set()
+
+    monkeypatch.setattr(inject, "locate_gnome", fake)
+    inj = inject.LinuxInjector.__new__(inject.LinuxInjector)
+    inj.spotlight(10, 20)
+    assert done.wait(5)
+    assert seen == [(inj, False)]
+
+
+def test_the_log_tells_why_nothing_was_shown():
+    """Seen on the AIO: a find dropped while another showed was logged as
+    "not GNOME, or no one logged in". Each reason is told as it is - and a
+    timed-out command not whole: its line holds the session's environment."""
+    def failing(e=None, code=0, err=""):
+        def run(args, **kw):
+            if e is not None:
+                raise e
+            return type("R", (), {"returncode": code, "stdout": "", "stderr": err})
+        return run
+
+    timed_out = subprocess.TimeoutExpired(
+        ["runuser", "-u", "someone", "--", "env", "XDG_RUNTIME_DIR=/run/user/1000",
+         "gsettings", "get", "org.gnome.desktop.interface", "locate-pointer"], 3)
+    for run, why in (
+            (failing(code=1, err="No such key \u201clocate-pointer\u201d\n"),
+             "No such key \u201clocate-pointer\u201d"),
+            (failing(code=127), "gsettings ended with 127"),
+            (failing(LookupError("nobody is logged in")), "nobody is logged in"),
+            (failing(timed_out), "gsettings gave no answer in 3 s")):
+        keys = Logged()
+        assert not locate_gnome(keys, settle=0, restore_after=0, run=run)
+        assert keys.lines == ["find the pointer: GNOME's Locate Pointer could not be "
+                              f"used here ({why})"]
+        assert keys.pressed == []
+
+    class Gone(Logged):
+        def key(self, code, down):
+            raise OSError(19, "No such device")
+
+    keys = Gone()
+    run, _ = fake_gsettings("false")
+    assert not locate_gnome(keys, settle=0, restore_after=0, run=run)
+    assert keys.lines == ["find the pointer: GNOME's Locate Pointer could not be "
+                          "used here ([Errno 19] No such device)"]
+
+
+def test_a_setting_that_fails_to_go_on_is_put_back_all_the_same():
+    """gsettings can run out of time: the setting may have gone on even so."""
+    calls = []
+
+    def run(args, **kw):
+        calls.append(args[1:])
+        if args[1] == "set" and args[-1] == "true":
+            raise TimeoutError("gsettings took too long")
+        return type("R", (), {"returncode": 0, "stdout": "false\n"})
+
+    keys = Keys()
+    assert not locate_gnome(keys, settle=0, restore_after=0, run=run)
+    assert [c[-1] for c in calls if c[0] == "set"] == ["true", "false"]
     assert keys.pressed == []
 
 

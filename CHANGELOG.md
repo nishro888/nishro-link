@@ -230,6 +230,12 @@ version, below.
   the bottom right of the main screen, where Ubuntu puts it at a login -
   two seconds after it starts and each time someone logs in. After an
   update the pointer jumps there once; at a login nothing visibly moves.
+- **Ubuntu: a second *find the pointer* soon after the first showed
+  nothing**, and the log said GNOME's Locate Pointer could not be used: the
+  first was still keeping GNOME's setting on for its ripple. A second shake
+  now shows a second ripple; a find that fails half-way puts GNOME's
+  setting back all the same; and when nothing can be shown, the log says
+  why.
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
   seven times a second while it connected, and the list blinked for as long
   as that lasted; now only the marks that move change. And a box with grey

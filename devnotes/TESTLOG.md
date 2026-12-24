@@ -4,6 +4,69 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (afternoon) - a second *find the pointer* shown too (#42)
+
+- **The cause, in the AIO's journal** (late morning, and again in the live
+  run at midday): a second shake 1.5 s after the first - as soon as the
+  shake lets the next one come - found `locate_gnome` still holding its
+  lock, since GNOME's Locate Pointer setting, turned on for the first
+  ripple, is put back 1.6 s after it. The second was dropped, and logged
+  as "not GNOME, or no one logged in", which it was not.
+- **The fix:** one asked for while another shows is a Ctrl again once the
+  setting is on - before that, the first's ripple, about to come, shows
+  it - and the setting stays on until the last ripple asked for has had
+  its 1.6 s. Putting the setting back and ending the showing are one step
+  under the lock, so one asked for after that starts afresh; and the
+  setting is put back also when a step fails half-way (the virtual
+  keyboard gone, gsettings out of time). When nothing could be shown, the
+  log gives the reason as it is: gsettings' own words, "nobody is logged
+  in", the device's error, or a timeout - not the timed-out command's
+  line, which holds the session's environment. A second whose Ctrl fails
+  is told too, not raised in its thread.
+- **Tests, written first:** `test_find.py`, 9 new; on c65fc18 (#41,
+  without this) 7 fail - the other two check that a find after the
+  setting is back off starts afresh, and that the spotlight asks GNOME
+  off its caller's thread. `test_find.py` whole, 15 runs over: none
+  failed. Each guard taken out once, in a copy of the tree, 16 in all,
+  every one caught: a second dropped; no Ctrl for the second; the
+  deadline not extended; a Ctrl before the setting is on; a second's
+  failure raised; not put back after a failure; marked turned on only
+  once it is; the showing never over; the end not one step; the person's
+  own setting turned off; no wait for the ripple; gsettings' own reason
+  lost; a failure not told; a timed-out command told whole; not the
+  service's log; the spotlight on its caller's thread.
+- **Caught on the way:** the first draft let go of the lock between
+  putting the setting back and ending the showing, so a find in between
+  could press Ctrl into a setting already off and show nothing, and the
+  end could clear a newer showing's state. Seen reading it, before it
+  was applied: the end is one step now, and a test holds a find that
+  waits on it (LESSONS). The loop scan (`test_features`) found the wait
+  for the last ripple: listed as one that runs briefly, ending by itself.
+  And on the old code one failing check left its first find running, which
+  held the next tests' finds and failed them too: each threaded test now
+  joins its finds at the end, failing or not (`alongside`).
+- **#41's CI:** 15 of 15 on c65fc18.
+- **#41 on the AIO** (its assistant, read-only, 12:13-12:27, from a source
+  copy of c65fc18): the order at this boot's login, from the journal and
+  logind - the session listed; 1.747 s later "Running GNOME Shell", just
+  before the backend places the pointer; at 2.510 s `wayland-0` (XWayland's
+  X socket 0.6 ms before it); "GNOME Shell started" at 6.814 s. So the
+  half-second watch finds the socket 2.5-3.0 s after the session and
+  3.8-4.3 s before the shell is ready. The session is the active one by
+  then: GDM 50 starts a Wayland user session in its NEW_VT mode, switching
+  to the session's VT (`VT_ACTIVATE`, then `VT_WAITACTIVE`) before it starts
+  the session's programs, and logind's active session follows the VT
+  (v259, `seat_read_active_vt`). xrandr: one monitor, marked "+*". The new
+  functions on its real data: the main monitor found; with one monitor,
+  the first display, (1728, 972); the session's id; one socket. Tests on
+  its Python 3.14.4: the new file, 26 passed; the whole suite, headless
+  2,425 passed, 344 skipped, and with xvfb-run 2,676 passed, 99 skipped, no
+  failure - 26 more than c6fba32's runs, the skips unchanged.
+- **The laptop:** ruff clean; `test_find.py` 44 passed. The full suite:
+  2,853 passed, 7 skipped, in 14 minutes.
+- **Not yet on the AIO:** two shakes within 2 s, two ripples - with the
+  next builds, a check by hand.
+
 ## 2026-12-24 (midday) - the pointer put in step at a start and a login (#41); #40 live on the AIO
 
 - **#40 live on the AIO** (its assistant, with the maintainer's yes and
