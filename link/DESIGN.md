@@ -579,8 +579,9 @@ Questions go out on UDP to the broadcast address, each local /24's broadcast
 address (this computer's addresses, `discovery.local_ipv4s`: the default
 route's, each network card's on Linux, then its name's - with no
 default route, 255.255.255.255 has nowhere to go on Linux, and those
-do; an interface with no device behind it, such as a bridge for virtual
-machines or containers, is left out unless the route uses it) and the
+do; an interface with no device behind it, nor behind what it is made
+from - a VLAN's card, a bond's, a bridge's member - such as a bridge for
+virtual machines or containers, is left out unless the route uses it) and the
 site-local group `239.255.87.70`, three times in about a second;
 answers come back unicast. UDP port = the link's TCP port, so one firewall rule
 covers both. ARP and ping were rejected because they answer the wrong question:
