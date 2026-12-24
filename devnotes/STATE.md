@@ -48,7 +48,11 @@
     Ctrl again, the setting kept on until that ripple is done too, and the
     log's reason the true one when nothing is shown (TESTLOG 2026-12-24,
     afternoon).
-    **So the builds are made again once #39-#42 are merged**, and
+  - **And the manual's header**, which said "Version 1.1" (the maintainer's
+    choice: in 1.2.0): `docs/manual-version` (#43), a pull request on #42,
+    with a test holding it to the version (TESTLOG 2026-12-24, afternoon,
+    later).
+    **So the builds are made again once #39-#43 are merged**, and
     installed on both for the checks by hand.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
