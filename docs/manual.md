@@ -1,6 +1,6 @@
 # Nishro Link user manual
 
-**Version 1.1** · for Windows 10/11 and Linux (Ubuntu, Debian and others)
+**Version 1.2** · for Windows 10/11 and Linux (Ubuntu, Debian and others)
 
 Nishro Link lets one mouse and keyboard work several computers. Push the pointer
 off the edge of one screen and it appears on the next computer's; type, and the
