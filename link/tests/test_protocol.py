@@ -1,5 +1,6 @@
 """Wire protocol v2: framing, versioning, epochs. See DESIGN.md section 6."""
 import json
+import queue
 import socket
 import threading
 import time
@@ -271,11 +272,13 @@ class StuckSocket:
 
     def __init__(self):
         self.go = threading.Event()
+        self.sent = []
 
     def setsockopt(self, *a):
         pass
 
     def sendall(self, data):
+        self.sent.append(data)
         self.go.wait(10)
 
     def recv(self, n):
@@ -315,6 +318,65 @@ def test_a_full_queue_sheds_positions_never_a_key_or_a_button():
     finally:
         s.go.set()
         ca.close()
+
+
+@pytest.mark.parametrize("flush", [0.0, 0.2])
+def test_a_channel_closed_with_its_queue_full_still_stops_sending(flush):
+    """A link closed after a stall: its queue full, close() could not queue
+    the word to stop, and the sender - let go once the socket closed - went
+    back to waiting on its queue, for as long as the program ran. One
+    thread, and every frame it held, for each link closed so. Found by
+    counting the threads the tests leave (2026-12-25): three, here."""
+    s = StuckSocket()
+    ca = p.LineChannel(s, queue_size=4)
+    ca.send(p.pos("aio", 0.0, 0.5, epoch=1))       # taken; the sender then sticks
+    end = time.monotonic() + 5
+    while not ca._q.empty() and time.monotonic() < end:
+        time.sleep(0.01)
+    for i in range(8):
+        ca.send(p.key(30, i % 2 == 0, epoch=1))     # keys: never shed for positions
+    assert ca._q.full()
+    ca.close(flush=flush)
+    ca._sender.join(5)
+    assert not ca._sender.is_alive(), "the sender is still waiting"
+    assert len(s.sent) == 1, "nothing is sent once it is closed"
+
+
+def test_the_word_to_stop_wakes_a_sender_that_emptied_the_queue_meanwhile():
+    """Full when close() looks; emptied by the sender, now waiting on it,
+    before the word goes in: the word must wake it."""
+    s = StuckSocket()
+    ca = p.LineChannel(s, queue_size=4)
+    ca.send(p.pos("aio", 0.0, 0.5, epoch=1))       # taken; the sender then sticks
+    end = time.monotonic() + 5
+    while not ca._q.empty() and time.monotonic() < end:
+        time.sleep(0.01)
+    for i in range(4):
+        ca.send(p.key(30, i % 2 == 0, epoch=1))
+    assert ca._q.full()
+
+    def full_then_emptied(item):
+        s.go.set()                                  # the stall ends: the sender
+        end = time.monotonic() + 5                  # empties the queue, then waits
+        while not (ca._q.empty() and ca._q.not_empty._waiters) \
+                and time.monotonic() < end:         # on it (CPython's Condition)
+            time.sleep(0.01)
+        raise queue.Full                            # as it was when close() looked
+    ca._q.put_nowait = full_then_emptied
+    ca.close()
+    ca._sender.join(5)
+    assert not ca._sender.is_alive(), "the sender is still waiting"
+
+
+def test_closing_twice_is_harmless():
+    """Closed twice - by the link's end and by whoever ends it - with the
+    second word to stop finding the queue as the first left it."""
+    s = StuckSocket()
+    ca = p.LineChannel(s, queue_size=2)
+    ca.close()
+    ca.close()
+    ca._sender.join(5)
+    assert not ca._sender.is_alive()
 
 
 def test_queue_depth_bounds_staleness_not_lag():
