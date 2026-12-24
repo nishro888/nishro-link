@@ -4,6 +4,33 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (night) - small tidies (#62)
+
+- **`give_secret` twice:** a new test gives a started helper a second
+  token. Before the fix, an `AttributeError` from inside the start of a
+  helper (its standard input already gone); now passed over, the first
+  token alone given.
+- **GTK 3's deprecated calls:** the pad's size from the monitors' areas
+  (`dragpic_gtk.desktop`), the sign's opacity through `Gtk.Widget`.
+  `test_dragpad.py`, with stand-in monitors: one, two side by side at
+  different heights, one away from the corner, none - 16 passed.
+  `test_dragpic_gtk.py` (Linux CI) now fails on any "is deprecated"
+  warning; the filter checked on the laptop: a GTK-style warning, or a
+  subclass of one, fails a test, another warning does not.
+- **`build-windows.ps1`'s `Test-Import`, in Windows PowerShell 5.1** (the
+  laptop): under "Stop", a missing module False, a present one True, a
+  dotted one True, and the script's own preference still "Stop" after;
+  the old check, missing, stopped the script (a `RemoteException`).
+  `test_release_build.py`: the script asks Python for a module only
+  through `Test-Import`, and `Test-Import` run in 5.1 answers as above -
+  12 passed.
+- **Breaks:** 10 of 10 caught (`give_secret` unguarded; the pad over
+  the first monitor only, at 0, 0 always, its width or height counted
+  from 0, no monitor not handled; `Test-Import` under the script's
+  "Stop", its answer turned round, a bare check again; the script as it
+  was).
+- Ruff clean.
+
 ## 2026-12-25 (night) - a link dropped after a stall, ended whole (#61)
 
 - **Found by #60's count of threads:** 3 senders left after

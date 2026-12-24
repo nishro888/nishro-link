@@ -215,7 +215,12 @@ def give_secret(proc, secret: str) -> None:
     the truth from here on: before Python 3.14, communicate() on a process
     whose input pipe was closed raises "flush of closed file". Seen on CI on
     every Linux Python older than that, from a test that finished its helper
-    that way; nothing here does, but nothing should be able to trip on it."""
+    that way; nothing here does, but nothing should be able to trip on it.
+
+    Given once only: called again, there is no standard input left to give
+    it on, and nothing happens."""
+    if proc.stdin is None:
+        return
     try:
         proc.stdin.write((secret + "\n").encode("ascii"))
         proc.stdin.flush()
