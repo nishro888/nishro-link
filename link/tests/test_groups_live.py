@@ -9,6 +9,7 @@ not - and never in silence or an endless retry.
 Every device here listens on its own port on loopback, as each would on its own
 machine; discovery is bypassed by giving the address.
 """
+import socket
 import threading
 import time
 
@@ -271,14 +272,39 @@ def test_naming_a_member_finds_its_hub():
     n = device("aio2", AIO_PW)
     asked = []
 
+    # The hub as found: a socket here that hangs up at once. It was
+    # 10.0.0.5:8770, dialled for real - a packet onto whatever network the
+    # test ran on, and 3 s waiting for no answer (CI's report, #57). Nothing
+    # listening is no quicker on Windows, which tries a refused port on
+    # loopback again for 2 s.
+    hub = socket.create_server(("127.0.0.1", 0))
+    hub.settimeout(5)
+    where = hub.getsockname()
+    dialled = []
+
+    def hang_up():
+        try:
+            conn, _ = hub.accept()
+        except OSError:
+            return
+        dialled.append(conn.getsockname())
+        conn.close()
+    answering = threading.Thread(target=hang_up, daemon=True)
+    answering.start()
+
     def find(q):
         asked.append(q)
-        return {"aio1": [Found("aio1", "a1", "10.0.0.7", 8770, False, "laptop")],
-                "laptop": [Found("laptop", "l1", "10.0.0.5", 8770, True, "laptop")]
+        return {"aio1": [Found("aio1", "a1", "127.0.0.1", free_port(), False, "laptop")],
+                "laptop": [Found("laptop", "l1", *where, True, "laptop")]
                 }.get(q, [])
     n.find = find
-    n.probe("aio1", LAPTOP_PW, port=free_port())     # nothing listens: unreachable
+    try:
+        n.probe("aio1", LAPTOP_PW)
+    finally:
+        answering.join(5)
+        hub.close()
     assert asked == ["aio1", "laptop"]
+    assert dialled == [where], "laptop, as found, is the one dialled"
     assert n.adding["target"] == "laptop" and n.adding["detail"]
 
 
