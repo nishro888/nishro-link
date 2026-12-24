@@ -4,6 +4,15 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (afternoon, later) - the manual's version (#43); #42's CI
+
+- **#42's CI:** 15 of 15 on 7d521fb.
+- **The manual's header said "Version 1.1"** while 1.2.0 was being built;
+  nothing checked it (found reading the docs for #41). The test first
+  (`test_build_deb.py`, beside the App Center's release check): fails on
+  7d521fb, `'1.1' == '1.2'`; passes with the header at 1.2. RELEASING.md
+  section 1 names the line too.
+
 ## 2026-12-24 (afternoon) - a second *find the pointer* shown too (#42)
 
 - **The cause, in the AIO's journal** (late morning, and again in the live
