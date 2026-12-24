@@ -848,7 +848,12 @@ Then nothing for 1.5 s, so one shake is one spotlight.
 
 The spotlight shows on **whichever computer the pointer is on**: the computer
 that saw the shake asks that one to show it. Windows draws a layered window;
-GNOME's own *Locate Pointer* ripple is used on Linux.
+GNOME's own *Locate Pointer* ripple is used on Linux. There a ripple keeps
+GNOME's setting on for 1.6 s after it, if the person has it off - longer than
+the 1.5 s a shake waits for the next - and a second shake in that time was
+dropped, logged as "not GNOME" (seen on the AIO, 2026-12-24). It is now a Ctrl
+again, with the setting kept on until its ripple is done as well; and when
+nothing can be shown, the log gives the reason as it is.
 
 **In one sentence:** a shake is long travel, repeated sharp reversals and
 little net displacement, which is testable and not fooled by fast drags or
