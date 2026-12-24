@@ -15,7 +15,8 @@ Every 1.x must work with every other 1.x
 - [ ] `link/packaging/deb/io.github.nishro888.nishro-link.metainfo.xml`: a
       `<release>` entry (the App Center shows it).
 - [ ] The file names in `README.md`, `docs/manual.md`,
-      `docs/install-windows.md` and `docs/install-linux.md`.
+      `docs/install-windows.md` and `docs/install-linux.md`; and the
+      manual's **Version** line (a test holds it to `__version__`).
 - [ ] If the look changed, the pictures: `python link/packaging/make-icons.py`
       for the icons, and the manual's and README's screenshots.
 - [ ] `python -m ruff check .` and `python -m pytest`: clean.
