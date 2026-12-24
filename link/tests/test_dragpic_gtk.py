@@ -26,6 +26,9 @@ if not Gtk.init_check(sys.argv)[0]:
 from link import dragpic_gtk                                    # noqa: E402
 
 HALF = dragpic_gtk.ICON_PX // 2
+# A call GTK marks deprecated fails here, not as a line among the warnings:
+# four of them sat in CI's warnings, run after run, until 1.2.0.
+pytestmark = pytest.mark.filterwarnings("error:.* is deprecated:DeprecationWarning")
 
 
 def settle(seconds=0.5):
@@ -93,9 +96,12 @@ def test_the_pad_lies_over_the_screen_says_it_is_up_and_goes():
     w = pad.window
     assert w is not None and w.get_visible()
     assert w.get_window_type() == Gtk.WindowType.POPUP and not w.get_accept_focus()
-    screen = w.get_screen()
+    # The monitors as GTK has them; on X11 they lie from 0, 0.
+    display = Gdk.Display.get_default()
+    areas = [display.get_monitor(i).get_geometry() for i in range(display.get_n_monitors())]
     assert w.get_position() == (0, 0)
-    assert tuple(w.get_size()) == (screen.get_width(), screen.get_height() - 1)
+    assert tuple(w.get_size()) == (max(a.x + a.width for a in areas),
+                                   max(a.y + a.height for a in areas) - 1)
     assert told and told[0] == {"t": "pad_up", "gen": 3}, "said once it is there"
     pad.handle({"t": "pad", "on": False, "linger": False})
     settle(0.2)
@@ -134,7 +140,7 @@ def test_the_sign_stands_at_the_arrows_tail_comes_in_and_goes():
     assert sign.label.get_text() == "Copied"
     now[0] += signs.IN_S + 0.1
     settle(0.1)
-    assert abs(w.get_opacity() - signs.OPACITY / 255) < 0.01
+    assert abs(Gtk.Widget.get_opacity(w) - signs.OPACITY / 255) < 0.01
     now[0] += signs.HOLD_S + signs.OUT_S
     settle(0.1)
     assert not w.get_visible() and sign._timer is None, "gone, and its timer with it"

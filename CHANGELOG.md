@@ -452,6 +452,11 @@ manual's section 20). 1.0.1's setup did the same.
   installed as a snap, for one), Nishro Link could fail at once with a
   `symbol lookup error`: the snap's library and module paths leaked into it,
   and GTK loaded the snap's copies. The launcher now clears them first.
+- **Building on Windows from source stopped before it could install
+  PyInstaller** or `cryptography`, under Windows PowerShell 5.1 - the one
+  Windows comes with. The script asked Python whether each was there, and
+  the answer for a missing one, an error message, stopped the script.
+  `build-windows.ps1` now installs what is missing, as it meant to.
 
 ### Security
 - **On Windows, only the account signed in at the screen can use Nishro

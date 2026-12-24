@@ -237,7 +237,7 @@ class Sign:
         self.window.move(*signs.place((px, py), (w, h), work))
         showing = self.t0 is not None
         self.t0 = self.clock() - (signs.IN_S if showing else 0.0)
-        self.window.set_opacity(0.0 if not showing else signs.OPACITY / 255)
+        self._opacity(0.0 if not showing else signs.OPACITY / 255)
         self.window.show_all()
         if self._timer is None:
             self._timer = self.GLib.timeout_add(SIGN_FRAME_MS, self._tick)
@@ -248,8 +248,13 @@ class Sign:
             self._timer = None
             self.hide()
             return False                # GLib lets the timer go
-        self.window.set_opacity(a / 255)
+        self._opacity(a / 255)
         return True
+
+    def _opacity(self, value: float) -> None:
+        # The widget's: Gtk.Window's own set_opacity, the same for a window,
+        # is deprecated since GTK 3.8 - and Python finds it first.
+        self.Gtk.Widget.set_opacity(self.window, value)
 
     def hide(self) -> None:
         self.t0 = None
@@ -274,6 +279,22 @@ def local_paths(uris) -> list:
         if p.scheme == "file" and p.netloc in ("", "localhost"):
             out.append(urllib.parse.unquote(p.path))
     return out
+
+
+def desktop(display) -> tuple:
+    """The whole desktop, every monitor's area together, in GTK's units:
+    (x, y, width, height). The screen's size said the same here - X11, where
+    the monitors lie within the screen from 0, 0 - but GTK 3.22 marks it
+    deprecated, and CI's tests warned of it. With no monitor there is
+    nothing to cover."""
+    areas = [display.get_monitor(i).get_geometry()
+             for i in range(display.get_n_monitors())]
+    if not areas:
+        return 0, 0, 1, 2
+    left = min(a.x for a in areas)
+    top = min(a.y for a in areas)
+    return (left, top, max(a.x + a.width for a in areas) - left,
+            max(a.y + a.height for a in areas) - top)
 
 
 class Pad:
@@ -321,10 +342,9 @@ class Pad:
         if gen != self.gen or not self.showing:
             self.asked = self.dropping = self.finished = False
         self.gen = gen
-        screen = self.window.get_screen()
-        self.window.move(0, 0)
-        self.window.set_size_request(max(1, screen.get_width()),
-                                     max(1, screen.get_height() - 1))
+        x, y, w, h = desktop(self.window.get_display())
+        self.window.move(x, y)
+        self.window.set_size_request(max(1, w), max(1, h - 1))
         self._stop("_most")
         self._most = self.GLib.timeout_add(PAD_MOST_MS, self._too_long)
         if self.showing:
