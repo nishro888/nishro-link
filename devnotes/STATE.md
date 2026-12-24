@@ -196,10 +196,16 @@
     sleeps (a CI flake). `test_ui_tk`'s 2-second waits were already 10 s
     by the clock (c9cb3af, in `main`). The program behaves as before
     (TESTLOG 2026-12-25).
+  - **And a link dropped after a stall, ended whole** (found by #60's
+    count of threads): `fix/channel-closed-when-full` (#61), a pull
+    request on #60. `LineChannel.close()` put its word to stop on the
+    queue without waiting, and a stalled link's queue is full: the
+    sender then waited on it for as long as the program ran, with every
+    frame it held - one more per link dropped after a stall. Now room is
+    made for the word (TESTLOG 2026-12-25). Both builds change.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
-    the one before: a channel closed while its queue is full left its
-    sender waiting for good (found by #60's count of threads); small
+    the one before: small
     tidies (`give_secret` safe twice, two GTK 3
     calls marked deprecated in `dragpic_gtk`, `find_spec` in
     `build-windows.ps1`); the moved window's loopback timeout and the
