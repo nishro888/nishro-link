@@ -149,6 +149,17 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **The tests switch discovery's network off** (`conftest.py`:
+  `discovery.NETWORK = False`), so `discovery._targets` lists no
+  broadcast address at all there. A test of those targets failed on the
+  old code and the new alike, for that reason rather than the bug
+  (2026-12-25). **Works:** a test that only lists targets, sending
+  nothing, sets `NETWORK` back to True itself.
+- **A constant checked against itself checks nothing.** A test that the
+  ioctl asked was `discovery.SIOCGIFADDR` passed with the constant
+  changed to 0x8916, which is SIOCSIFADDR - the request that *sets* an
+  interface's address (2026-12-25). **Works:** pin the value from its
+  header (`linux/sockios.h`) in the test.
 - **`os.path.join` in code for Linux makes backslashes when its tests run
   on Windows.** A dconf path built with it was never among a test's fake
   files, so a change to that file went unseen (2026-12-24) - caught by the
@@ -627,7 +638,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   devices had asked the route all along. **Works:** ask the route first -
   `connect()` a UDP socket to an address never routed (192.0.2.1) and read
   `getsockname()`, which sends nothing - and keep one function for it
-  (`discovery.local_ipv4s`), used everywhere.
+  (`discovery.local_ipv4s`), used everywhere. With no default route (two
+  computers on one cable) the route gives none either, and a broadcast to
+  255.255.255.255 has nowhere to go; then each interface's own address
+  is what there is: `SIOCGIFADDR` for each name `socket.if_nameindex()`
+  lists, the standard library only.
 - **A new virtual device's first move to 0,0 moves nothing.** Its axes start
   at 0, and the kernel drops an absolute value that an axis already has.
   The live check of the new axes saw no motion at its first spot, 0,0,

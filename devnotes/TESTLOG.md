@@ -4,6 +4,36 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - Linux with no default route (#53)
+
+- **#52's CI:** 15 of 15 on 98d8039.
+- **The bug** (#51's limit, found reading it; the maintainer's rule):
+  with no default route - two computers on one cable, a network with no
+  gateway - the route gives no address, and Debian and Ubuntu give the
+  name 127.0.1.1, so `local_ipv4s()` was empty: Details showed none,
+  setup printed none to type, and discovery sent only to
+  255.255.255.255, which has no route there on Linux, and the group.
+  Since 0.9. Windows lists every adapter's address for its name.
+- **The fix:** `discovery._interface_addresses` - on Linux, each name
+  `socket.if_nameindex()` lists, asked for its address with
+  `SIOCGIFADDR` (0x8915; an interface with none is left out) - between
+  the route's and the name's. On a computer with a default route it adds
+  the addresses of its other networks, a cable's too, as Windows does.
+- **Tests, written first:** 8 new in `test_discovery.py` (no route; two
+  networks, the route's first; discovery's targets on the cable; Linux
+  only; an interface with no address; no list; the ioctl's answer read at
+  byte 20, the request pinned to 0x8915; and on Linux the kernel's own
+  answer for `lo`), 1 in `test_control_api.py`, 1 in `test_cli.py`; the
+  tests that stub the route and the name now stub the interfaces too, so
+  a Linux runner's own interfaces stay out of them. On 98d8039, 9 of the
+  10 fail (the tenth is Linux-only) and the other 163 pass. Eight changes
+  to the fix, each caught - one, the request changed to 0x8916
+  (SIOCSIFADDR, which sets an address), only once the test pinned the
+  value (LESSONS, Testing).
+- `test_discovery.py`, `test_control_api.py`, `test_cli.py`,
+  `test_start.py` and `test_service.py` on the laptop: 231 passed, 1
+  skipped (the kernel's, Linux only). Ruff clean.
+
 ## 2026-12-24 (night, late) - the monitors asked when they may have changed (#52)
 
 - **#51's CI:** 15 of 15 on 9875ec2.
