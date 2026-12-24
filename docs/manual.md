@@ -385,9 +385,8 @@ meets a large monitor along its whole edge.
 
 ### Monitors plugged in or out
 
-Noticed within seconds; the arrangement updates on every computer. On Linux,
-restart Nishro Link on that computer for the pointer to use the new size
-(`sudo systemctl restart nishro-link`).
+Noticed within seconds; the arrangement updates on every computer, and the
+pointer uses the new size at once.
 
 ---
 

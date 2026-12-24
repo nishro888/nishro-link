@@ -4,6 +4,64 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (late afternoon) - two or more monitors on Linux (#44); #43's CI
+
+- **#43's CI:** 15 of 15 on 90192fd.
+- **The cause** (found reading the code for #41): the service starts at
+  boot, before anyone logs in, and the monitors are asked inside the
+  person's session (xrandr). At boot there is nobody to ask, and the
+  kernel's first monitor came back as a desktop like any other: the
+  capture and the virtual pointer were made on its size and kept it until
+  the program restarted. With two monitors the pointer stopped in the
+  middle of the desktop, was placed too far when driven (the device's
+  axes were 0..width-1, and the desktop spreads them over its whole
+  width), and crossed in the wrong place. And a peer kept its own new size
+  only when the hub answered, so a change made while the hub was away was
+  lost. One monitor, like the AIO's, is the same size either way.
+- **The fix:** the capture and the virtual pointer take each new size
+  (`set_screen`); the virtual pointer's axes are 0..65535 whatever the
+  size, each pixel sent as the smallest value that lands in it under
+  libinput's scaling (`absinfo_scale_axis`, value x width / 65536, as
+  Mutter 50.1 asks for it), so the device is made once. The kernel's guess
+  says it is one, and how many monitors it lists (`Desktop.guessed`). At a
+  login the monitors are looked at first and the pointer put in step on
+  them; with more than one listed and not seen, they are asked every
+  second for up to ten seconds, and never seen, the pointer is left alone
+  and the log says why. A guess does not replace monitors seen while the
+  kernel lists as many (xrandr failing once; the login screen). A peer
+  keeps its own new size at once and tells the hub; the handshake then
+  carries it.
+- **Tests, written first:** `test_monitors_linux.py`, 29 (13 of them every
+  pixel of a size, 1 to 65,536 across). On 90192fd with only the new
+  field added, 27 fail - the other two check that one monitor is still
+  put in step at once, and that xrandr's answer is no guess. One #41 test
+  changed: a desktop started during a look is now seen by the step right
+  after that look, so it checks the same thing with logind's cached answer
+  still the login screen's. Each part taken out once, in a copy of the
+  tree, 22 in all, every one caught: the capture's new size not kept; the
+  count not taken inside a smaller desktop; a frame on the old size; the
+  value floored; the value rounded; off the desktop not its edge; the
+  axes one value short; moves on the old size; the size not told to the
+  capture and the pointer; a peer waiting for the hub; the pointer before
+  the monitors; no quicker asking while waited for; no wait; a wait for
+  one monitor too; a wait without end; the pointer put in step on the
+  guess after the wait; given up on at every look; one wait for every
+  session; every guess taken; no guess ever taken; the guess not counted;
+  the guess not marked.
+- **On the laptop:** the whole suite 2,883 passed, 7 skipped, in 15
+  minutes; ruff clean; scan 0; 13 files, LF.
+- **On the AIO** (read-only, from a source copy of 4ed7592, Python
+  3.14.4): the six touched test files 216 passed, 5 skipped (Windows
+  only); the whole suite headless 2,464 passed, 344 skipped, and with
+  xvfb-run 2,715 passed, 99 skipped - none failed, 39 more than for
+  c65fc18 in both. The kernel lists one monitor there (eDP-1 1920x1080;
+  DP-1 and HDMI-A-1 empty), so its guess is 1 and equals xrandr's
+  desktop: at a login nothing waits, as before. A live check of the new
+  axes on its desktop (a fullscreen window reading where the pointer
+  lands, 15 spots) waits for the maintainer's yes on the AIO.
+- **Not checked:** two monitors on a real machine (none here - the AIO has
+  an empty HDMI and DP out); Xorg.
+
 ## 2026-12-24 (afternoon, later) - the manual's version (#43); #42's CI
 
 - **#42's CI:** 15 of 15 on 7d521fb.
