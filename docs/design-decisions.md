@@ -484,8 +484,11 @@ and it would jump back. After an update made while someone works, the
 pointer jumps there once (the maintainer's choice, 2026-12-24). Not while
 the cursor is on another computer, which puts it in place as it comes
 back, or another computer drives this one; during a drag, at the next
-look. An X11 session has no such sign: there it is put in step at the
-first look.
+look. With another computer connected, the first is the usual case: it
+took the cursor back while this one restarted, and has it at the
+two-second mark (seen on the AIO, 2026-12-24) - so the pointer is put in
+place at the next handover instead, and not at the start later. An X11
+session has no such sign: there it is put in step at the first look.
 
 **The pointer follows the desktop's size, and is put in step on the
 monitors seen.** The monitors are asked inside the person's session
@@ -1095,7 +1098,8 @@ bug".
   moving the pointer, the speed set on a desktop other than GNOME - leaves
   it out of step until the pointer is next pushed against a screen's edge or
   put in place from another computer. And after an update made while
-  someone works, the pointer jumps once to where the count starts
+  someone works, the pointer jumps once: to where the count starts, or,
+  when another computer has it then, to where it comes back from there
   ([§12](#12-capturing-and-playing-input-on-each-system)).
 - The tray, the dock menu and the command-line controls find the background
   service, so a from-source install, which has no service, has only the

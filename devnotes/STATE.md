@@ -86,8 +86,8 @@
     with Rebase and merge, the tree tested. **The builds made a third
     time** from it: the Release workflow by hand, published nowhere;
     both scanned clean (TESTLOG 2026-12-24, night). The checks by hand
-    are made with those of #49's branch instead ("Next", item 1), which
-    hold #48 and #49 (below). The AIO has checked
+    are made with those of the stack's top instead ("Next", item 1),
+    which hold the pull requests below. The AIO has checked
     their `.deb`, read-only: as built (TESTLOG 2026-12-24, night, later);
     then installed it, with the maintainer's yes (night, late).
   - **And the setup waits for the service to stop** (seen in each of
@@ -109,6 +109,13 @@
     the node puts such a repeat only if its own mice have moved the
     pointer since, or a second has gone by (TESTLOG 2026-12-24, night,
     late). Both builds change.
+  - **And the docs on the pointer's start** (seen in the AIO's install):
+    `docs/pointer-start-with-a-peer` (#50), a pull request on #49. After
+    an update the pointer jumps to its start only if no other computer
+    has the cursor at the two-second mark; with one connected - the usual
+    case - it is put in place as it comes back. The CHANGELOG and the
+    check by hand said it always jumps. A test holds it; no code changes
+    (TESTLOG 2026-12-24, night, late).
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -138,9 +145,9 @@
 
 ## Next - to publish 1.2.0
 
-1. **The checks by hand, with builds that hold #47-#49: the Release
-   workflow by hand on #49's branch (its tree is what `main` will have),
-   published nowhere, installed on both**
+1. **The checks by hand, with builds of the stack's top (#47 and the
+   pull requests on it): the Release workflow by hand on its branch (its
+   tree is what `main` will have), published nowhere, installed on both**
    (the
    AIO's with `--reinstall`: the same version as installed; RELEASING.md
    section 3 now has the checks for #40-#44): the
