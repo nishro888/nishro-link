@@ -422,14 +422,17 @@ exactly this.
 ## 9. Everyday use
 
 **Moving across.** Push the pointer off the edge of a screen across a bright
-line, and it appears on the next computer.
+line, and it appears on the next computer. On a Linux laptop this takes a
+mouse: Nishro Link does not read a touchpad there yet, so the touchpad moves
+the laptop's own pointer only ([requirements](requirements.md#linux)).
 
 **Buttons.** The left, right and middle buttons, the wheel, and a mouse's
 back and forward side buttons all act on the computer the pointer is on.
 
 **Taking control.** Just move the other computer's mouse. With **Settings →
 What takes control → A click** it takes a click instead; useful if a mouse gets
-bumped ([§15](#15-settings)).
+bumped ([§15](#15-settings)). On a Linux laptop, moving on the touchpad does
+not take control; its mouse does, or pressing the touchpad down to click.
 
 **Typing.** Keys go to the computer whose screen the pointer is on. Letters
 follow that computer's keyboard layout, as if the keyboard were plugged into it.
@@ -931,6 +934,11 @@ setup on Windows, install the new `.deb` on Linux. Your devices and arrangement
 are kept. Every 1.x version works with every other 1.x, so the computers don't
 all have to be updated at once.
 
+On Windows the setup puts back its own firewall rule, which is for private
+networks. If you had let Nishro Link through on a public network in
+Windows' own *allow access* question, that goes: on such a network the
+window then shows the public network banner ([§20](#20-when-something-is-wrong)).
+
 **Uninstalling on Windows.** **Settings → Apps → Nishro Link → Uninstall.** It
 asks whether to remove your settings and pairing too: **No** keeps them for a
 later reinstall.
@@ -959,7 +967,9 @@ the network this computer is on Public, and its firewall then keeps every
 other device out. Nishro Link is allowed on private networks only: a café's
 Wi-Fi is exactly where a computer should not answer strangers. It happens
 when a laptop joins a network it has never seen before - even the same
-router's other band (2.4 GHz rather than 5 GHz).
+router's other band (2.4 GHz rather than 5 GHz) - and after an update on a
+network where Windows' own question had let Nishro Link through
+([§19](#19-updating-and-uninstalling)).
 
 ![The public network banner](manual/network-banner.png)
 
