@@ -155,7 +155,16 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   `FakeHelper(speak=False)`, or anything else that never comes, set the
   timeout short in the test, as its neighbours do. The next one shows in
   CI's log: every test run there ends with its ten slowest
-  (`--durations=10`, held by `test_ci.py`).
+  (`--durations=10`, held by `test_ci.py`). Its first report named three
+  more, the same in all eight jobs: `paste.HELLO_S` (15 s) and
+  `tray.WINDOW_WAIT_S` (12 s, twice) - 39 s a run (2026-12-25).
+- **A made-up address in a test is dialled for real.** A stand-in
+  search found the hub at 10.0.0.5:8770, and the join dialled it: a
+  packet onto whatever network the test ran on, and 3 s waiting for no
+  answer. **Works:** a socket on loopback that answers as the test needs
+  (here one that hangs up at once), which also lets the test check what
+  was dialled. Nothing listening is no quicker on Windows: it tries a
+  refused port on loopback again, for about 2 s.
 - **The tests switch discovery's network off** (`conftest.py`:
   `discovery.NETWORK = False`), so `discovery._targets` lists no
   broadcast address at all there. A test of those targets failed on the
