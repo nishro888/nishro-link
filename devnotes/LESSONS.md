@@ -132,7 +132,19 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   happening dies on it - and from the far end that looks exactly like the
   other computer letting go, which sent the search in the wrong direction
   for an hour. Clear it (`settimeout(None)`) or set one that suits the
-  channel, as files.py does.
+  channel, as files.py does. **And look before clearing one:** a moved
+  window's own channel kept its 15 s, and that was the only thing that
+  brought a window home from a computer gone to sleep - nothing else is
+  closed then. It also cut the frame's 20 s to open down to 15 (found
+  reading, 2026-12-25). Now a limit of its own, set by the session per
+  phase (`winmove.QUIET_S`, `PlainChannel.patience`).
+- **A test that runs code where the program never does can hide what it
+  tests.** The window-link tests run the sessions straight on the window
+  channel between two computers; a session setting its own read limit
+  there reset the very timeout their quiet-spell test looks for - and it
+  passed with that bug put back. **Works:** the limit only exists on the
+  channel where the program sets it (`PlainChannel`), and a test that a
+  channel between computers is left alone.
 - **When two ends both report "the other end closed it", neither is the
   cause.** Say which direction stopped FIRST and why, rather than swallowing
   the error; that one log line found it.

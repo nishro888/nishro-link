@@ -336,11 +336,15 @@ def test_a_window_moving_does_not_stop_the_pointer_crossing(moving):
                      what="the pointer to cross while a window is away")
 
 
-def test_a_moved_window_is_not_given_up_on_while_nothing_happens(moving):
+def test_a_moved_window_is_not_given_up_on_while_nothing_happens(moving,
+                                                                  monkeypatch):
     """A window nobody is touching sends nothing for a long time. The five
     seconds passed to create_connection are for CONNECTING; left on the
     socket they became a read timeout, and every window came home after
-    exactly five seconds as though the other computer had let go."""
+    exactly five seconds as though the other computer had let go. Made half
+    a second here, so a quiet spell three times as long is soon over."""
+    from link.node import Node
+    monkeypatch.setattr(Node, "WINDOW_DIAL_S", 0.5)
     win = moving.windows.setdefault("quiet", FakeWindow())
     moving.start()
     wait(lambda: moving.aio.window_peers.get("laptop"), "the capability")
@@ -349,7 +353,7 @@ def test_a_moved_window_is_not_given_up_on_while_nothing_happens(moving):
     frame = moving.frames[("aio", "quiet")]
     wait(lambda: frame.drawn, "the first picture")
     # Nothing at all for longer than that timeout, then check it is still away
-    time.sleep(7)
+    time.sleep(1.5)
     assert frame.closed is None, \
         f"the window came home by itself after a quiet spell ({frame.closed})"
     assert moving.hub.windows_away, "the hub no longer thinks it is away"
