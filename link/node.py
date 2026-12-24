@@ -1075,6 +1075,10 @@ class Node:
     # moving after a rest - the DRIVING machine's radio dozed while its mouse
     # was still, and its first movements waited for it to wake.
     KEEP_AWAKE_S = 0.04
+    # Where a hub listens: on every network, since a peer can be on any of
+    # them. The test suite sets loopback (conftest.py), where its own peers
+    # dial: its hubs ran on every network of the computer the tests ran on.
+    LISTEN_ON = "0.0.0.0"
 
     def __init__(self, core: NodeCore, capture, injector, port: int = 8770,
                  pin: str = "", peer_addr: str = None, on_log=None,
@@ -3691,9 +3695,9 @@ class Node:
         # Not a bare SO_REUSEADDR: on Windows that lets another program bind
         # 8770 alongside us and take some of the connections meant for the link.
         runtime.exclusive(srv)
-        srv.bind(("0.0.0.0", self.port))
+        srv.bind((self.LISTEN_ON, self.port))
         srv.listen(8)
-        self._log(f"hub '{self.core.node}' listening on 0.0.0.0:{self.port}")
+        self._log(f"hub '{self.core.node}' listening on {self.LISTEN_ON}:{self.port}")
         # Blocked inbound traffic is indistinguishable from a peer that is
         # switched off, so say the quiet part after a while rather than sitting
         # there looking healthy. Cost: one timer.

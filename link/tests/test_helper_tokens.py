@@ -23,6 +23,7 @@ from link import paste, session, start, window_host, window_service
 
 LINUX = sys.platform.startswith("linux")
 TOKEN = "f00dfeedcafe5eed0123456789abcdef"
+REAL_POPEN = subprocess.Popen
 
 
 class FakeProc:
@@ -60,13 +61,56 @@ class FakeProc:
 
 @pytest.fixture
 def popen(monkeypatch):
+    """subprocess.Popen stood in for - for this test's own thread. It is the
+    whole process's, and another thread starting a program meanwhile, one an
+    earlier test left running, got the stand-in too: seen once on the AIO,
+    in a run with a display, when the list-of-windows helper below was
+    handed such a program and raised in its thread. Another thread's
+    program runs as it would without this test."""
     made = []
+    mine = threading.current_thread()
 
     def fake(args, **kw):
+        if threading.current_thread() is not mine:
+            return REAL_POPEN(args, **kw)
         made.append(FakeProc(args, **kw))
         return made[-1]
     monkeypatch.setattr(subprocess, "Popen", fake)
     return made
+
+
+@pytest.fixture
+def list_helper(popen, monkeypatch):
+    """The helper that lists the windows, stood in for by a thread that does
+    what the real one does with what it was given - the port from its
+    command line, the token from its standard input. Its threads, joined
+    before the test ends, so what they raise is the test's."""
+    monkeypatch.setattr(window_host, "movable", lambda: [("7", "Letter - Writer")])
+    recording = subprocess.Popen                  # popen's
+    mine = threading.current_thread()
+    started = []
+
+    def helper_too(args, **kw):
+        proc = recording(args, **kw)
+        if threading.current_thread() is not mine:
+            return proc                           # another thread's: no helper
+
+        def run():
+            # As start.py and window_host.send_list do, once it has been given
+            # the token: the port is on its command line, the token is not.
+            for _ in range(200):
+                if proc.closed:
+                    break
+                threading.Event().wait(0.01)
+            port = int(args[args.index("--list-windows") + 1])
+            window_host.send_list(port, proc.given.getvalue().decode().strip())
+        started.append(threading.Thread(target=run, daemon=True))
+        started[-1].start()
+        return proc
+    monkeypatch.setattr(subprocess, "Popen", helper_too)
+    yield started
+    for t in started:
+        t.join(10)
 
 
 @pytest.fixture
@@ -147,34 +191,31 @@ def test_as_root_the_token_stays_off_runusers_command_line_too(on_linux, popen,
 
 def test_the_list_of_windows_is_asked_with_the_token_on_standard_input(on_linux,
                                                                        popen,
-                                                                       monkeypatch):
-    """The whole exchange: the helper stood in for by a thread that does what
-    the real one does with what it was given - the port from its command
-    line, the token from its standard input."""
-    monkeypatch.setattr(window_host, "movable", lambda: [("7", "Letter - Writer")])
-    real_fake = subprocess.Popen
-
-    def helper_too(args, **kw):
-        proc = real_fake(args, **kw)
-
-        def run():
-            # As start.py and window_host.send_list do, once it has been given
-            # the token: the port is on its command line, the token is not.
-            for _ in range(200):
-                if proc.closed:
-                    break
-                threading.Event().wait(0.01)
-            port = int(args[args.index("--list-windows") + 1])
-            window_host.send_list(port, proc.given.getvalue().decode().strip())
-        threading.Thread(target=run, daemon=True).start()
-        return proc
-    monkeypatch.setattr(subprocess, "Popen", helper_too)
+                                                                       list_helper):
+    """The whole exchange, with the helper stood in for (list_helper)."""
     got = window_service._ask_session_for_windows(log=lambda m: None)
     assert got == [("7", "Letter - Writer")]
     assert popen[0].args[-1] == "-"
     given = popen[0].given.getvalue().decode().strip()
     assert len(given) == 32                 # its own, made for this one asking
     nothing_secret_in(popen[0], given)
+
+
+def test_another_threads_program_is_not_stood_in_for(popen, list_helper, monkeypatch):
+    """Only the test's own: a program another thread starts meanwhile runs
+    for real, is not counted as the test's, and no stand-in helper takes
+    it for the list of windows."""
+    raised = []
+    monkeypatch.setattr(threading, "excepthook", lambda a: raised.append(a.exc_value))
+    got = []
+    other = threading.Thread(
+        target=lambda: got.append(subprocess.Popen([sys.executable, "-c", "pass"])))
+    other.start()
+    other.join(30)
+    for t in list_helper:
+        t.join(10)
+    assert isinstance(got[0], REAL_POPEN) and got[0].wait(timeout=30) == 0
+    assert popen == [] and list_helper == [] and raised == []
 
 
 def test_windows_keeps_the_token_on_the_command_line(monkeypatch, popen):

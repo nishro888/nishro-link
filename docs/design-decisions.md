@@ -1035,7 +1035,10 @@ five systems.
 - **Filmed checks** during development: popups recorded frame by frame and
   measured, to find flicker (the Details window went from 60% of its area
   redrawn to none); the behaviour behind each fix is then pinned by a test.
-- **The test never touches the real network or real input.**
+- **The tests never touch the real network or real input.** They send it
+  nothing, and listen on loopback alone (`conftest.py`): the program's hub
+  and discovery listen on every network, and the tests' did too, until the
+  AIO noticed its home network had a test hub on it while its tests ran.
 
 Running on old systems and several Python versions paid for itself at once:
 it found a Python 3.9-only line that broke reconnection on 3.8, and three

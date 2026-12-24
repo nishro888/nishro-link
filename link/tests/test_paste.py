@@ -30,13 +30,17 @@ PASSWORD = "tiger-lemon-coral-radio"
 
 class FakeHelper:
     """The helper's side of the channel: says hello with the token, writes
-    down what the service tells it, pastes when the test says so."""
+    down what the service tells it, pastes when the test says so. Closed as
+    its test ends (helpers_closed)."""
+
+    made = []
 
     def __init__(self, port, token, hello=True):
         self.got = []
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.sock.settimeout(None)
         self.ch = protocol.LineChannel(self.sock)
+        FakeHelper.made.append(self)
         self.ch.send({"t": "hello", "token": token if hello else "wrong"})
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -66,20 +70,32 @@ class FakeHelper:
         self.ch.send({"t": "gone", "seq": seq})
 
 
+@pytest.fixture(autouse=True)
+def helpers_closed():
+    """Every stand-in helper's channel closed as its test ends. The broker's
+    end going stops its reading, but a channel's sender waits for close():
+    never closed, 74 senders were left waiting after this file's tests."""
+    yield
+    while FakeHelper.made:
+        FakeHelper.made.pop().ch.close()
+
+
 @pytest.fixture
 def pair(tmp_path):
     p = Pair(pin=PASSWORD)
     p.hub.files_dest = lambda: str(tmp_path / "laptop" / files.FOLDER)
     p.aio.files_dest = lambda: str(tmp_path / "aio" / files.FOLDER)
     p.helpers = {}
-    for node, name in ((p.hub, "laptop"), (p.aio, "aio")):
+    for node, name, who in ((p.hub, "laptop", "hub"), (p.aio, "aio", "aio")):
         staging = tmp_path / name / "staging"
 
         def launch(port, token, name=name):
             p.helpers[name] = FakeHelper(port, token)
             return p.helpers[name]
+        # Its log in the node's, so a test that times out shows the broker's
+        # part too (Pair.wait). One timed out on CI with nothing to show.
         node.paste = paste.PasteBroker(node, launch, lambda s=staging: str(s),
-                                       log=lambda m: None)
+                                       log=lambda m, who=who: p.logs[who].append("paste: " + m))
     p.start().connected()
     try:
         yield p

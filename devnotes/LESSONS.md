@@ -149,6 +149,59 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **A test that paces its steps by sleeping measures the runner.** The
+  frame's resize test sent a step every 50 ms from its own thread; on
+  CI two came further apart than the frame's 250 ms wait, and it rightly
+  sent a size in between (Windows, Python 3.8, 2026-12-25). **Works:**
+  where a timer in the code decides, make the steps on the code's own
+  thread with timers held back - Tk's
+  `dooneevent(WINDOW_EVENTS | IDLE_EVENTS | DONT_WAIT)` until it returns
+  0 - so no pause can come between them.
+- **Count the events a test means to make.** With `update_idletasks()`
+  after each step, Windows' Tk resized the frame's window but gave its
+  canvas no `<Configure>` until the job was over, and then one: the test
+  would have passed without the wait it is there for. **Works:** a
+  binding of the test's own (`add="+"`) counting them, and an assertion
+  on the count.
+- **On Windows a port held at one address looks free from another.**
+  Held on 127.0.0.1, even with `SO_EXCLUSIVEADDRUSE`, a port can still be
+  bound on 0.0.0.0; held on 0.0.0.0 by a socket that asked for nothing,
+  it can still be bound on 127.0.0.1. `free_port()` asked on 0.0.0.0
+  only: once the tests' hubs listened on loopback, it gave out a port an
+  earlier test's hub still held, and the next test's peer reached that
+  hub (2026-12-25). **Works:** ask at both (`ports._free`, held by
+  `test_ports.py`).
+- **A stand-in for something the whole process shares catches every
+  thread's calls.** `monkeypatch.setattr(subprocess, "Popen", ...)` stood
+  in for a program another thread started, one an earlier test had left
+  running, and the list-of-windows stand-in, handed it, raised in its
+  thread (seen on the AIO, put down to `test_multi_live`). **Works:** the
+  stand-in acts for the test's own thread and hands any other thread's
+  call to the real one (`test_helper_tokens.popen`).
+- **A channel's sender ends at `close()`, and only there.** The far end
+  going ends the reading, not the sending thread. `test_paste.py`'s
+  stand-in helper never closed its channel: 74 senders were left
+  waiting after its 64 tests. **Works:** close every channel a test makes
+  (`helpers_closed`). To find what leaves threads, list the live ones
+  after each test by what they run: a short pytest plugin, loaded with
+  `-p`.
+- **A `Pair`'s two nodes share one port, so only one of them answers
+  "who is ...?"** - the hub's on the laptop, the other's on CI's Linux, as
+  their threads happen to start. A test that asked for the hub's own
+  responder passed on Windows and timed out in two of CI's five Linux
+  jobs (2026-12-25). **Works:** ask for whichever one is listening.
+- **A stand-in socket needs what Linux asks of it:** `runtime.exclusive`
+  reads `sock.type` there, and not on Windows. Passed on the laptop,
+  `AttributeError` in all five Linux jobs. **Works:** give the stand-in
+  the attributes the code asks for on every system (`type`), or run its
+  test with `sys.platform` set to each.
+- **The collector runs on whichever thread allocates.** Between window
+  tests it is run on the main thread (`tk_garbage_collected_here`); during
+  one, a dialog's worker thread set it off, and it freed Tk variables
+  earlier tests had left: 7 s and "main thread is not in main loop", in
+  `test_ui_pair` on CI's Ubuntu 20.04 (2026-12-25). **Works:** no
+  automatic collection while a test that uses the interpreter runs
+  (`tk_garbage_left_to_the_main_thread`); `gc.collect()` still works.
 - **A stand-in that never answers makes the code wait its real timeout.**
   `test_each_window_gets_a_token_of_its_own` waited `ACCEPT_TIMEOUT`, 25 s,
   three times: 75 s, a fifth of the suite (2026-12-25). **Works:** with
@@ -166,7 +219,8 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   was dialled. Nothing listening is no quicker on Windows: it tries a
   refused port on loopback again, for about 2 s.
 - **The tests switch discovery's network off** (`conftest.py`:
-  `discovery.NETWORK = False`), so `discovery._targets` lists no
+  `discovery.NETWORK = False`, and a hub's and a responder's
+  `LISTEN_ON` set to loopback), so `discovery._targets` lists no
   broadcast address at all there. A test of those targets failed on the
   old code and the new alike, for that reason rather than the bug
   (2026-12-25). **Works:** a test that only lists targets, sending
