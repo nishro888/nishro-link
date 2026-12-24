@@ -4,6 +4,30 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - 41 s of waiting for nothing (#59)
+
+- **#57's first report** (its own CI run, ecf916a): the same three at the
+  top of all eight test jobs - `test_paste.py::test_a_helper_without_the_token_is_not_listened_to`
+  15.0 s, and in `test_tray.py`
+  `test_a_window_that_never_turns_up_is_not_announced_as_arrived` and
+  `test_the_other_computers_reason_is_passed_on_if_it_gave_one` 12.0 s
+  each; then `test_window_link.py::test_a_moved_window_is_not_given_up_on_while_nothing_happens`
+  7.1 s (a quiet spell on purpose, longer than the old 5 s timeout: for
+  the moved window's timeouts, STATE), and at 3.0 s
+  `test_groups_live.py::test_naming_a_member_finds_its_hub` among
+  waits meant as such (a prompt answered after a while, an idle link).
+- **Why:** a helper that never says hello is given `paste.HELLO_S`, 15 s;
+  a window that never arrives `tray.WINDOW_WAIT_S`, 12 s; and the join's
+  stand-in search found the hub at 10.0.0.5:8770, dialled for real - no
+  answer for 3 s, and a packet onto the network the test ran on.
+- **Now:** the three timeouts short in their tests (0.5 s; 0.3 s with a
+  0.05 s poll); the join's hub a socket on loopback that hangs up at once,
+  and the test also checks that it was the one dialled. On the laptop:
+  0.52 s, 0.35 s, 0.35 s and 0.04 s (3 runs of the last, each passing).
+  `test_tray.py` and `test_groups_live.py`: 111 passed, thread
+  exceptions as errors. `test_paste.py` is left to CI here (it uses the
+  real clipboard).
+
 ## 2026-12-25 (after midnight) - a network made on a card: a VLAN, a bond, a bridge (#58)
 
 - **The AIO's check of #56**, from a source copy of 88c8e17 (the commit
