@@ -232,6 +232,19 @@ def test_a_release_is_named_in_the_app_center_and_the_changelog_alike():
     assert dated.group(1) == newest.group(2)
 
 
+def test_the_manual_is_for_this_version():
+    """RELEASING.md, section 1: the manual's header names its version - it
+    said 1.1 while 1.2.0 was being built, and nothing checked it. A build
+    that is not a release is not held to it."""
+    import link
+    if link.__stage__:
+        pytest.skip(f"not a release: {link.__stage__}")
+    manual = (HERE.parent.parent / "docs" / "manual.md").read_text(encoding="utf-8")
+    said = re.search(r"^\*\*Version (\d+\.\d+)\*\*", manual, re.M)
+    assert said, "docs/manual.md has no **Version** line"
+    assert said.group(1) == ".".join(link.__version__.split(".")[:2])
+
+
 def test_the_description_says_the_link_is_encrypted():
     assert "not encrypted" not in bd.DESCRIPTION
     assert "encrypted" in bd.DESCRIPTION
