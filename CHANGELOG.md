@@ -409,6 +409,12 @@ manual's section 20). 1.0.1's setup did the same.
   noticed only when its system gave up on the connection - 16 minutes after
   the laptop woke, when it was seen. A link that carries nothing for 8
   seconds is now dropped and dialled again.
+- **A link dropped after a stall left part of itself behind.** While a
+  link stalls with the mouse moving - Wi-Fi gone, the other computer
+  asleep - what waits to be sent fills its queue. The link dropped after
+  that kept its sending thread, and everything queued, for as long as
+  Nishro Link ran: one more each time. Dropping a link now ends it
+  whole. Found by counting the threads the tests leave behind.
 - **Windows: a console window flashed up on every Ctrl+C** (and on every paste
   that arrived). The clipboard was read by running PowerShell, from the
   background service's helper, which has no console of its own - so Windows
