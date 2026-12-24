@@ -277,6 +277,13 @@ version, below.
   name 127.0.1.1. They now ask as the search for devices always did: the
   address this computer sends from to the rest of the network first, then
   the name's. On Windows that one now comes first too. Since 0.9.
+- **Linux with no default route: no address of its own, and devices not
+  found by name.** Two computers on one cable, or a network with no
+  gateway: there was no route to ask, and the name gave 127.0.1.1 - so
+  Details showed none, setup printed none, and the search for devices had
+  no network of its own to ask on. Each network interface's address is
+  now listed too, after the route's; a computer on two networks shows
+  both, as Windows always did. Since 0.9.
 - **Windows: an update could have the service started again in the middle
   of the copy.** The setup asked the service to stop, then closed every
   NishroLink.exe straight away - the service too, still stopping.
