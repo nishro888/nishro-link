@@ -66,6 +66,50 @@ def test_stopping_the_others_spares_this_process_and_its_launcher(monkeypatch):
     assert spared == {f"PID ne {os.getpid()}", f"PID ne {os.getppid()}"}
 
 
+
+def _iss_function(name: str) -> str:
+    """One function of the setup script's [Code], up to its own `end;` - the
+    first one at the start of a line (the script indents the inner ones)."""
+    iss = (ROOT / "link" / "packaging" / "windows" / "NishroLink.iss").read_text(
+        encoding="utf-8")
+    start = iss.index(f"function {name}")
+    return iss[start:iss.index("\nend;", start)]
+
+
+def test_the_setup_waits_for_the_service_to_stop_before_the_hard_way():
+    """sc.exe only asks a service to stop. The setup then closed every
+    NishroLink.exe at once - the service too, still stopping - and Windows,
+    taking that for a crash, started the service again 2 s later, as its
+    recovery says, in the middle of the copy. Seen on the laptop, 2026-12-24:
+    "The Nishro Link service terminated unexpectedly", then a service that
+    ran for 2 s while the program's files were written. The stop is waited
+    for first, as `wininstall._stop_everything` waits."""
+    body = _iss_function("PrepareToInstall")
+    stop = body.index("'stop NishroLink'")
+    kill = body.index("taskkill.exe")
+    wait = body.find("ServiceStopped()", stop)
+    assert stop < wait < kill, "the stop is waited for before anything is closed"
+    loop = body[stop:wait]
+    assert "for " in loop and " to " in loop and "Sleep(" in body[wait:kill], \
+        "for a while, not for ever"
+    # One that will not stop is still closed the hard way - with Windows'
+    # recovery cleared first, or it is started again during the copy.
+    # --install-service sets the service up anew afterwards.
+    clear = body.find("'failure NishroLink reset= 0 actions= \"\"'")
+    assert wait < clear < kill, "no restart by Windows' recovery during the copy"
+
+
+def test_the_setup_reads_the_service_as_the_program_does():
+    """The STATE line of `sc query`, as `wininstall.state` reads it. No such
+    service - a first install - counts as stopped, and so does an answer that
+    cannot be read: then it is as before, the hard way at once."""
+    body = _iss_function("ServiceStopped")
+    assert "'query NishroLink'" in body
+    assert "'STATE'" in body and "'STOPPED'" in body
+    first = body.index("Result := True")
+    assert first < body.index("ExecAndCaptureOutput"), "stopped unless it says otherwise"
+
+
 def test_the_ico_has_every_size_windows_asks_for():
     """16 for a title bar, 20-40 for the taskbar and shortcuts as the display
     scale goes from 100% to 250%, 48 for Explorer, 256 for large icons. A

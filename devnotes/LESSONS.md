@@ -47,6 +47,19 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   there was killed when `--install-service` stopped every other NishroLink.exe.
   **Works:** start it at the end of `CurStepChanged(ssPostInstall)` with
   `ExecAsOriginalUser`.
+- **`sc stop` only asks.** The setup's `PrepareToInstall` ran `sc stop`,
+  then `taskkill /F` at once: the service, still stopping, was killed,
+  Windows counted a crash (System log, 7031: "terminated unexpectedly ...
+  Restart the service") and started it again 2 s later, during the copy
+  (2026-12-24: each of the day's three installs on the laptop. Twice the
+  service's log showed it as a service that ran for 2 s; once the one
+  started again never got going - events 7000 and 7009 - and the log
+  showed nothing). **Works:** wait until `sc query` says
+  STOPPED (bounded, as `wininstall._stop_everything` does); before
+  killing one that will not stop, clear its recovery
+  (`sc failure NishroLink reset= 0 actions= ""`) - `--install-service`
+  sets it again after the copy. To see such a thing, read the System
+  log's Service Control Manager events for the install's minute.
 - **A development install leaves the person without the tray.** Installing
   the program folder by script stops every NishroLink.exe, the tray
   included, and the script runs elevated, so it must not start the tray
@@ -61,6 +74,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   not have. **Works:** the DACL only (Windows' defaults, plus RP/WP for IU).
 - **`powershell Start-Process -Wait` on a setup that starts the tray hangs**: it
   waits for the whole process tree. **Works:** start it, poll `HasExited`.
+- **A UAC prompt no one answers closes by itself after about two minutes,**
+  and the setup ends with nothing changed - the second time, with no log
+  written either. Seen twice on the laptop (2026-12-24): both closed 2:01
+  after they opened; the ones answered took 3 s. The service's log shows
+  the prompt: "the Winlogon desktop is showing" when it opens, "the
+  Default desktop is showing" when it closes. **Works:** start a setup only
+  once the maintainer has said they are at the screen.
 - **PyInstaller does find imports inside functions** (`from . import clip_win`
   was bundled). It was suspected once; it was not the cause.
 - **PyInstaller's source archive carries the prebuilt bootloaders too.**

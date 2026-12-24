@@ -85,7 +85,19 @@
     with Rebase and merge, the tree tested. **The builds made a third
     time** from it: the Release workflow by hand, published nowhere;
     both scanned clean (TESTLOG 2026-12-24, night). These are the ones
-    the checks by hand are made with ("Next", item 1).
+    the checks by hand are made with ("Next", item 1) - on Windows, the
+    setup from #48's branch in their place (below). The AIO has checked
+    their `.deb`, read-only: as built (TESTLOG 2026-12-24, night, later).
+  - **And the setup waits for the service to stop** (seen in each of
+    the laptop's three installs that day; the maintainer's choice: in
+    1.2.0): `fix/setup-waits-for-service` (#48), a pull request on #47.
+    The setup killed the service while it was still stopping, and
+    Windows' recovery started it again in the middle of the copy; now
+    the stop is waited for, up to 10 s, and a service that will not stop
+    has its recovery cleared before it is closed. Its setup, built by the
+    Release workflow from the branch and installed on the laptop: no
+    service killed, none started during the copy (TESTLOG 2026-12-24,
+    night, later). The `.deb` does not change.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -97,10 +109,11 @@
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
 - Both run 1.2.0, the Release workflow's builds, installed on 2026-12-24
-  as a user would: the laptop those of `9b1ddc1` (with #40-#44; in the
-  evening, over those of `3afa871`), the AIO still those of `3afa871`.
-  The builds of `5c8596a` (with #46) are made and checked, not yet
-  installed; the AIO's install of `9b1ddc1`'s was withdrawn for them.
+  as a user would. The laptop: the setup from #48's branch (`3094d9d`,
+  the code of `5c8596a`), installed at night over those of `5c8596a`,
+  which went over those of `9b1ddc1` an hour earlier. The AIO: still
+  those of `3afa871`; its `.deb` of `5c8596a` is checked there, not yet
+  installed (the install of `9b1ddc1`'s was withdrawn for it).
   In the morning: the laptop's setup over the 1.0.1 setup's
   install (which held a development build of `fe891c7`), the AIO's `.deb`
   over its development build of `b6a5689`. The AIO ran the whole suite from a source copy
@@ -115,7 +128,8 @@
 ## Next - to publish 1.2.0
 
 1. **The checks by hand, with the builds of the Release workflow, run by
-   hand on `main` (`5c8596a`, published nowhere), installed on both**
+   hand on `main` (`5c8596a`, published nowhere) - on Windows, the setup
+   from #48's branch (`3094d9d`) - installed on both**
    (the
    AIO's with `--reinstall`: the same version as installed; RELEASING.md
    section 3 now has the checks for #40-#44): the
