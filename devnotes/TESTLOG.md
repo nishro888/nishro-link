@@ -4,6 +4,61 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (evening, later) - every move of the Linux pointer counts (#46)
+
+- **#45's CI:** 15 of 15 on 7b086e8.
+- **The builds of 9b1ddc1 installed on the laptop**, with the
+  maintainer's yes, as a user would: the setup over the 1.2.0 of 3afa871
+  (his UAC; the first prompt closed without a yes, the second was taken),
+  the wizard through, ended 16:57:45. Windows lists 1.2.0; the program is
+  the Release run's (written 09:54:28 UTC, its runner's clock).
+  The service started again 16:57:34, then the desk agent, the tray and the
+  window; the install log's steps all 0; the AIO connected 3 s after the
+  start (password verified both ways). Seen, not a failure: three seconds
+  after the old service stopped, the service ran again for two seconds
+  (16:57:27-29), before the setup's own service step stopped, made and
+  started it as always. Not seen in the morning's install; not looked into
+  further.
+- **The cause** (the first spot of the AIO's live check of #44; then the
+  code read): the kernel drops an absolute value an axis already has, so a
+  move to the values the virtual pointer last sent is no movement. A new
+  device's first move, to 0,0, did nothing. And the pointer coming onto
+  the computer at the pixel it was last put on, after the computer's own
+  mouse had moved it, stayed where that mouse had left it: until the next
+  move when another computer drove it, until an edge when the computer's
+  own mouse took over again. In every version. The places that had to
+  count already sent a pixel off first (the start, the drop pad); the
+  crossings, a grant, a lost link and coming home did not. The
+  maintainer's choice: fixed in 1.2.0.
+- **The fix:** `LinuxInjector.move_abs` keeps what it last sent (0,0 for a
+  new device), and a move to the same values changes one axis by one value
+  first, then goes where it was asked. One value is under 0.03 px on any
+  real desktop, in the same pixel. With one axis changed, nothing more is
+  sent.
+- **Tests, written first:** `test_linux_moves_count.py`, 11, with a fake
+  of the kernel that drops unchanged values and a desktop the computer's
+  own mouse moves. On 7b086e8, 10 fail (left where the own mouse had put
+  it; 0,0 never reached); the other checks that a stream of moves sends
+  nothing more. Each part taken out or bent once, in a copy of the tree,
+  9 in all, every one caught: no step; a step before every move; only x
+  compared; only y compared; what was sent not kept; a new device's axes
+  not taken as 0; one up past the axis at its end; a pixel off, not one
+  value; the step sent where the move is. One equivalent change lived, as
+  it should: the step in the same frame as the move (two changes, and the
+  desktop is given the last).
+- **The laptop's whole suite, with the fix** (16:52-17:08; ruff clean):
+  2,859 passed, 7 skipped, **35 failed - every one in `test_inject_win.py`**,
+  which the change does not touch (only `LinuxInjector` changed). Nothing
+  those tests played was seen, and the pointer stayed where it was. By the
+  times of the temporary folders of the tests either side, they ran
+  16:54:13-16:55:58, while the setup's wizard - running as administrator,
+  through UAC - was open (16:43:38-16:57:45). Windows drops input played
+  into a window at a higher integrity level, and nothing says so (UIPI): a
+  lesson now. They passed in the afternoon's whole run.
+  `test_inject_win.py` again on its own, with no elevated window open:
+  all 41 passed, in 27 s (18:50-18:51, the maintainer's hands off): the
+  35 were the elevated window, not the code.
+
 ## 2026-12-24 (evening) - #39-#44 merged; 1.2.0's builds made again
 
 - **#44's CI:** 15 of 15 on 2c1e630.

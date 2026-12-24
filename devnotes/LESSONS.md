@@ -399,6 +399,18 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   (2026-11-01). **Works:** the test's injector puts a mark of its own in
   Windows' extra information (`WindowsInjector.MARK`, nought for the
   program); the tests count and swallow only that.
+- **The tests that play real input fail all at once while a program running
+  as administrator is in front.** In the laptop's whole run of 2026-12-24,
+  35 of `test_inject_win.py` failed: nothing they played was seen, and the
+  pointer stayed where it was. They ran while the setup's wizard - started
+  through UAC, so running as administrator - was open; the same tests had
+  passed in the afternoon's run, pass in CI, and all passed again when
+  run on their own after the wizard had closed. That is what Windows does:
+  input a program plays into a window at a higher integrity level is
+  dropped, and nothing says so (UIPI). **Works:** run the suite with no
+  elevated window open - not alongside a setup, an elevated terminal or
+  Task Manager; when that one file fails all at once, run it again on its
+  own before looking at the code.
 - **A test must never start a real drag on the desktop.** `DoDragDrop`
   waits for the mouse buttons to change and holds the mouse while it
   waits: a test of the drop pad that started one hung, with the person's
@@ -592,10 +604,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   at 0, and the kernel drops an absolute value that an axis already has.
   The live check of the new axes saw no motion at its first spot, 0,0,
   while 0 landed right on each axis later in the list (the AIO,
-  2026-12-24). The service already moves a pixel off first where one move
-  must count: the pointer put in step, the drop pad. **Works:** a check's
-  first spot is never where a new device's axes start, and a move that
-  must count goes a pixel off first.
+  2026-12-24). The same drop left the pointer where the computer's own
+  mouse had put it when it came back onto the computer at the pixel it was
+  last put on. **Works:** `LinuxInjector.move_abs` keeps what it last
+  sent, and sends a move to the same values as a change - one value off
+  first, a fraction of a pixel - so every move counts, 0,0 on a new device
+  too. A fake of the kernel in a test must drop unchanged values as well,
+  or it hides this (`test_linux_moves_count.py`).
 - **`close()` on a socket does not wake a thread blocked in `recv()` on
   Linux** (on Windows it does). A link closed because the far side went
   silent stayed blocked; `shutdown(SHUT_RDWR)` first wakes it. The link tests
