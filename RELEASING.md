@@ -55,7 +55,8 @@ Install over the previous version, as a user would.
 **Linux** (the `.deb`, on the desktop session, not over SSH)
 
 - [ ] `sudo apt install ./nishro-link_<v>_all.deb` completes; the service is
-      running (`systemctl status nishro-link`).
+      running (`systemctl status nishro-link`). Over a build of the same
+      version (a second build before the tag), add `--reinstall`.
 - [ ] A tray that was running before the upgrade is running again after it
       (a new process, as the same person).
 - [ ] **Open from the app menu**: the window opens, and its icon shows in the
@@ -68,6 +69,17 @@ Install over the previous version, as a user would.
 - [ ] Open it again from a terminal inside VS Code (a snap): it still starts.
 - [ ] **Quit** from the tray, then open it from the app menu: the service stops
       and starts again (no password on 24.04+), and the tray comes back.
+- [ ] **The pointer's start:** about two seconds after the service starts,
+      the pointer jumps once, to where GNOME starts it (nine tenths of the
+      way across and down the main monitor). Then, without crossing first,
+      a copy's sign is at the pointer. Log out and in: nothing visibly
+      moves, and a copy's sign is at the pointer at once.
+- [ ] **Two monitors**, if a second can be plugged in: restart the computer
+      and log in. The pointer reaches the second monitor's far edge,
+      crosses there if the arrangement puts the other computer on that
+      side, and a copy's sign is at the pointer, all without restarting
+      Nishro Link. Unplug it: the pointer keeps to the monitor left, and
+      the other computer's arrangement shows the change.
 
 **Together**
 
@@ -84,6 +96,8 @@ Install over the previous version, as a user would.
       on (a browser's history).
 - [ ] Copy text on each, paste on the other.
 - [ ] Shake the mouse: the pointer is found, on whichever computer it is.
+      Twice within two seconds: it is found twice. On Linux, GNOME's
+      *Locate Pointer* setting is afterwards as it was before.
 - [ ] Both Ctrl keys give each computer back its own input.
 - [ ] Unplug the network or stop one side: input returns at once; plug back
       in: it reconnects, and the other computer's tray says so.
@@ -99,7 +113,10 @@ Install over the previous version, as a user would.
       Ctrl+X, *Pasted from <name>* at a paste of what came from the other
       computer - text, an image, files - on the screen the pointer is on,
       from either keyboard; none after Ctrl+C in a terminal with nothing
-      selected; none on Linux in Lite.
+      selected; none on Linux in Lite. On Linux the sign is at the pointer's
+      tail after its own mouse moved fast and slow all over the screen,
+      after a trip to the other computer and back, and after the other
+      computer's mouse drove it.
 - [ ] **Moving windows** (switched on at both): a window from Windows to
       Linux and back with *Send back*; one from GNOME to Windows through
       GNOME's dialog; *Bring windows home*.
