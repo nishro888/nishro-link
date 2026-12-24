@@ -4,6 +4,33 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (night) - #45 and #46 merged; 1.2.0's builds made a third time
+
+- **#46's CI:** 15 of 15 on 3a6b122.
+- **The merges**, with the maintainer's yes (GitHub still showed both
+  open): #46 into #45's branch with Rebase and merge, checked against its
+  exact commit - the branch's new head, 34fd832, has the tree that was
+  tested; #45's CI 15 of 15 on it; #45 into `main` with Rebase and merge,
+  checked the same way: `5c8596a`, the same tree, two commits. Both
+  branches deleted, a lease each. Main's CI: 15 of 15.
+- **The Release workflow by hand** on 5c8596a (run 51595781371): windows
+  and linux built, publish skipped - no tag, nothing published.
+  - `NishroLink-Setup-1.2.0.exe`: 14,282,828 bytes, sha256
+    `ccff98ea5d693a2f38b7ab253bba8b5ba63af18b700749d95a48c3712b052910`,
+    version 1.2.0, not code-signed.
+  - `nishro-link_1.2.0_all.deb`: 552,790 bytes, sha256
+    `5c7984adc2553701b93e07e65f697d4301aa755102f1b67ec60dcde6459ec8a0`.
+  - Windows Defender (signatures 1.467.149.0): no threats in either.
+  - The `.deb`, read on the laptop: its 66 Python files under `link/` are
+    byte for byte main's. Against the builds of 9b1ddc1 only
+    `link/inject.py` changed, with the changelog's build time and the
+    control's Installed-Size (1598 -> 1599); every entry root:root, no
+    links.
+- **The AIO:** the `.deb` offered to it to check, not to install, and its
+  run of #46's tests from a source copy asked before - neither reported
+  yet: its assistant waits for the maintainer. Its install of the builds
+  of 9b1ddc1 was withdrawn for these.
+
 ## 2026-12-24 (evening, later) - every move of the Linux pointer counts (#46)
 
 - **#45's CI:** 15 of 15 on 7b086e8.
