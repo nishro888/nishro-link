@@ -44,6 +44,7 @@ from __future__ import annotations
 import json
 import socket
 import struct
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -309,17 +310,58 @@ def _collect(s, found: dict, my_id: str, until: float) -> None:
 # ----------------------------------------------------------------- network
 def local_ipv4s() -> list:
     """This machine's IPv4 addresses, the one with the default route first:
-    the one another computer can reach, to show and to type there. Every
-    place that shows this computer's addresses asks here.
+    the one another computer can reach, to show and to type there. Then each
+    network interface's (Linux) and the computer's name's. Every place that
+    shows this computer's addresses asks here.
 
     Asked of the route, not only of the computer's name: Debian and Ubuntu
     give the name 127.0.1.1 (/etc/hosts), so the name alone gives none.
     Seen on the AIO (2026-12-24): Details said "Address: —", and `--setup`
     on a hub printed no address to type - the window and setup asked the
-    name only, discovery both."""
-    out = [_route_address()] + _name_addresses()
+    name only, discovery both. And of the interfaces: with no default
+    route - two computers on one cable, a network with no gateway - the
+    route gives none either, and a computer on two networks has an address
+    on each, as Windows lists every adapter's for its name."""
+    out = [_route_address()] + _interface_addresses() + _name_addresses()
     return [a for a in dict.fromkeys(out)
             if a and not a.startswith(("127.", "169.254.", "0."))]
+
+
+SIOCGIFADDR = 0x8915                 # Linux: an interface's IPv4 address
+
+
+def _interface_addresses() -> list:
+    """Linux: each network interface's IPv4 address, in the system's order of
+    them; one with none (down, or IPv6 only) is left out. [] elsewhere:
+    Windows gives every adapter's for the computer's name."""
+    if not sys.platform.startswith("linux"):
+        return []
+    try:
+        names = [name for _, name in socket.if_nameindex()]
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        try:
+            out.append(_address_of(name))
+        except OSError:
+            continue
+    return out
+
+
+def _address_of(name: str, ioctl=None) -> str:
+    """An interface's IPv4 address as the kernel has it: a struct ifreq in,
+    its sockaddr_in back from byte 16, the address at 20. OSError for none.
+    (`ioctl`: the kernel's, for a test.)"""
+    if ioctl is None:
+        import fcntl
+        ioctl = fcntl.ioctl
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        ifreq = struct.pack("256s", name.encode()[:15])
+        return socket.inet_ntoa(ioctl(s.fileno(), SIOCGIFADDR, ifreq)[20:24])
+    finally:
+        s.close()
 
 
 def _route_address(make=socket.socket):

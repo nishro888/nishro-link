@@ -5,6 +5,7 @@ network - the laptop and the AIO are on it, and a stray answer from a real
 device would make these tests depend on what else is switched on.
 """
 import socket
+import sys
 import time
 
 import pytest
@@ -155,28 +156,117 @@ def test_local_addresses_exclude_loopback_and_link_local():
 
 
 # ------------------------------------------------- this computer's addresses
+def addresses(monkeypatch, route=None, interfaces=(), name=()):
+    """This computer's addresses as each place they are asked of gives them:
+    the default route, the network interfaces (Linux), the computer's name."""
+    monkeypatch.setattr(discovery, "_route_address", lambda: route)
+    monkeypatch.setattr(discovery, "_interface_addresses", lambda: list(interfaces),
+                        raising=False)
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
+
+
 def test_the_address_others_reach_comes_first_and_the_names_after(monkeypatch):
     """The address this computer sends from to the rest of the network - the
     default route's - is the one another computer can reach: first, then
     any other its name has (on Windows, a virtual adapter's too)."""
-    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
-    monkeypatch.setattr(discovery, "_name_addresses",
-                        lambda: ["192.168.56.1", "192.168.1.20", "127.0.0.1"])
+    addresses(monkeypatch, route="192.168.1.20",
+              name=["192.168.56.1", "192.168.1.20", "127.0.0.1"])
     assert discovery.local_ipv4s() == ["192.168.1.20", "192.168.56.1"]
 
 
 def test_a_name_on_127_0_1_1_still_gives_the_address_others_reach(monkeypatch):
     """Debian and Ubuntu give the computer's name 127.0.1.1 (/etc/hosts), so
     the name's addresses are that one only."""
-    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
-    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    addresses(monkeypatch, route="192.168.1.20", name=["127.0.1.1"])
     assert discovery.local_ipv4s() == ["192.168.1.20"]
 
 
 def test_no_route_and_nothing_for_the_name_is_no_address(monkeypatch):
-    monkeypatch.setattr(discovery, "_route_address", lambda: None)
-    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    addresses(monkeypatch, route=None, name=["127.0.1.1"])
     assert discovery.local_ipv4s() == []
+
+
+def test_with_no_default_route_the_interfaces_give_the_address(monkeypatch):
+    """Two computers on one cable, or a network with no gateway: there is no
+    default route to ask, and on Debian and Ubuntu the name is 127.0.1.1 -
+    so Details showed no address, and discovery had no network of its own
+    to ask on. Each interface's own address is that."""
+    addresses(monkeypatch, route=None, interfaces=["127.0.0.1", "10.0.0.1"],
+              name=["127.0.1.1"])
+    assert discovery.local_ipv4s() == ["10.0.0.1"]
+
+
+def test_every_network_this_computer_is_on_is_listed_the_routes_first(monkeypatch):
+    """A cable to the other computer beside the home network: the route's
+    address first, then the cable's - as Windows lists every adapter's."""
+    addresses(monkeypatch, route="192.168.1.20",             # the cable's listed first
+              interfaces=["127.0.0.1", "10.0.0.1", "192.168.1.20"], name=["127.0.1.1"])
+    assert discovery.local_ipv4s() == ["192.168.1.20", "10.0.0.1"]
+
+
+def test_discovery_asks_on_the_cable_with_no_route_too(monkeypatch):
+    """With no default route, a broadcast to 255.255.255.255 has nowhere to
+    go on Linux; the network's own broadcast address does."""
+    addresses(monkeypatch, route=None, interfaces=["127.0.0.1", "10.0.0.1"])
+    monkeypatch.setattr(discovery, "NETWORK", True)    # only listed: nothing is sent
+    assert ("10.0.0.255", 8770) in discovery._targets(8770, [], True)
+
+
+def test_the_interfaces_are_asked_on_linux_only(monkeypatch):
+    """Windows gives every adapter's address for the computer's name."""
+    def listed():
+        raise AssertionError("asked")
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(socket, "if_nameindex", listed, raising=False)
+    assert discovery._interface_addresses() == []
+
+
+def test_each_interface_is_asked_for_its_address(monkeypatch):
+    """In the system's order; one with no IPv4 address (down, or IPv6 only)
+    is left out."""
+    have = {"lo": "127.0.0.1", "eth0": "10.0.0.1", "wlan0": "192.168.1.20"}
+
+    def address_of(name):
+        if name not in have:
+            raise OSError(99, "Cannot assign requested address")
+        return have[name]
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(socket, "if_nameindex", raising=False,
+                        value=lambda: [(1, "lo"), (2, "eth0"), (3, "tun0"), (4, "wlan0")])
+    monkeypatch.setattr(discovery, "_address_of", address_of)
+    assert discovery._interface_addresses() == ["127.0.0.1", "10.0.0.1", "192.168.1.20"]
+
+
+def test_no_list_of_interfaces_is_no_address(monkeypatch):
+    def listed():
+        raise OSError("no interfaces")
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(socket, "if_nameindex", listed, raising=False)
+    assert discovery._interface_addresses() == []
+
+
+def test_an_interfaces_address_is_read_where_the_kernel_puts_it():
+    """struct ifreq: the name in 16 bytes, then a sockaddr_in - its family,
+    its port, then the address, at byte 20."""
+    asked = []
+
+    def ioctl(fd, request, ifreq):
+        asked.append((request, ifreq[:16]))
+        return (ifreq[:16] + b"\x02\x00" + b"\x00\x00" + socket.inet_aton("10.0.0.1")
+                + bytes(len(ifreq) - 24))
+
+    assert discovery._address_of("eth0", ioctl=ioctl) == "10.0.0.1"
+    # SIOCGIFADDR, from linux/sockios.h: one more, 0x8916, SETS the address.
+    assert asked == [(0x8915, b"eth0" + bytes(12))]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the Linux kernel's")
+def test_an_interfaces_address_is_read_from_the_kernel_here():
+    assert discovery._address_of("lo") == "127.0.0.1"
+    assert "127.0.0.1" in discovery._interface_addresses()
 
 
 class Probe:

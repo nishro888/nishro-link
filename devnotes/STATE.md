@@ -131,6 +131,15 @@
     asked when one changes or a desktop starts, at the usual pace for
     ten seconds after, and twice a minute otherwise (TESTLOG 2026-12-24,
     night, late). Both builds change; Windows behaves as before.
+  - **And Linux with no default route** (#51's limit, found reading it;
+    the maintainer's rule): `fix/linux-address-without-route` (#53), a
+    pull request on #52. Two computers on one cable, or a network with no
+    gateway: no route to ask, and the name 127.0.1.1 - so Details and
+    setup showed no address, and discovery had no network of its own to
+    ask on (255.255.255.255 has no route there). Now each interface's
+    address is listed after the route's (`SIOCGIFADDR`); a computer on two
+    networks shows both, as on Windows (TESTLOG 2026-12-25, after
+    midnight). Both builds change; Windows behaves as before.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -262,13 +271,6 @@
 
 ## Open
 
-- **Linux with no default route has no address of its own** (#51's
-  limit): two computers on one cable, or a network with no gateway. The
-  route is asked of nothing, and Debian and Ubuntu give the name
-  127.0.1.1 - so Details shows none, and discovery has no interface to
-  send its broadcasts on or listen on beyond `0.0.0.0`. Since 0.9. To
-  fix next, in 1.2.0 (the maintainer's rule): list the interfaces
-  (`SIOCGIFADDR`, the standard library).
 - **A Linux laptop's touchpad moves nothing Nishro Link sees** (found
   reading the code, 2026-12-24): a touchpad reports positions, which the
   capture does not read, so on such a laptop the pointer crosses to another

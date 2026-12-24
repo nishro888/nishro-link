@@ -121,10 +121,22 @@ def test_details_show_the_address_others_reach_on_ubuntu_too(api, monkeypatch):
     and the status asked the name only: seen on the AIO, Details said
     "Address: —". It asks as discovery does, the default route's first."""
     monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
+    monkeypatch.setattr(discovery, "_interface_addresses", lambda: [], raising=False)
     monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
     code, body = get(api, "/api/status")
     assert code == 200
     assert json.loads(body)["addresses"] == ["192.168.1.20"]
+
+
+def test_details_show_an_address_with_no_default_route(api, monkeypatch):
+    """Two computers on one cable: no route to ask, and on Ubuntu the name
+    is 127.0.1.1 - Details showed "Address: —" there."""
+    monkeypatch.setattr(discovery, "_route_address", lambda: None)
+    monkeypatch.setattr(discovery, "_interface_addresses", raising=False,
+                        value=lambda: ["127.0.0.1", "10.0.0.1"])
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    code, body = get(api, "/api/status")
+    assert json.loads(body)["addresses"] == ["10.0.0.1"]
 
 
 def test_status_says_what_is_actually_happening(api):
