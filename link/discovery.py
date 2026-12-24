@@ -328,14 +328,13 @@ def local_ipv4s() -> list:
     libvirt and Docker installed: 192.168.122.1 and 172.17.0.1 came after
     its address, in Details and as networks to ask on - bridges for its own
     virtual machines and containers, which no other computer can reach. An
-    interface with no card behind it is left out, the name's address on one
-    too, unless the route uses it: a VPN's then comes after the cards', as
-    the other computer cannot reach that one either - or a bridge that the
-    card itself is joined to, the only address there is."""
+    interface with no card behind it (_on_a_card) is left out, the name's
+    address on one too, unless the route uses it: a VPN's, which then comes
+    after the cards' - the other computer cannot reach that one either."""
     route = _route_address()
     cards, virtual = _interfaces()
     if route in virtual:
-        out = cards + [route]           # a VPN's, or a bridge's with no card
+        out = cards + [route]           # a VPN's: after the network's own
     else:
         out = [route] + cards
     out += [a for a in _name_addresses() if a not in virtual]
@@ -349,11 +348,10 @@ SYS_NET = "/sys/class/net"           # Linux: each interface, and what is behind
 
 def _interfaces() -> tuple:
     """Linux: the network interfaces' IPv4 addresses, in the system's order,
-    as two lists - a network card's (Ethernet, Wi-Fi, USB: a device behind
-    the interface, `<SYS_NET>/<name>/device`), and the others': a bridge, a
-    VPN's tunnel, the loopback. One with none (down, or IPv6 only) is in
-    neither. ([], []) elsewhere: Windows gives every adapter's for the
-    computer's name."""
+    as two lists - a network card's (_on_a_card), and the others': a bridge
+    for virtual machines or containers, a VPN's tunnel, the loopback. One
+    with none (down, or IPv6 only) is in neither. ([], []) elsewhere:
+    Windows gives every adapter's for the computer's name."""
     if not sys.platform.startswith("linux"):
         return [], []
     try:
@@ -366,9 +364,30 @@ def _interfaces() -> tuple:
             address = _address_of(name)
         except OSError:
             continue
-        card = os.path.exists(os.path.join(SYS_NET, name, "device"))
-        (cards if card else virtual).append(address)
+        (cards if _on_a_card(name) else virtual).append(address)
     return cards, virtual
+
+
+def _on_a_card(name: str, seen=None) -> bool:
+    """Is a network card behind this interface? Ethernet, Wi-Fi, USB: a
+    device, `<SYS_NET>/<name>/device`. Or behind what it is made from - a
+    VLAN's or a macvlan's card, a bond's, a bridge's member - which sysfs
+    links as `lower_<name>`. Noted in the AIO's check of the cards' rule
+    (2026-12-25): a VLAN, a bond and a macvlan have no device of their own.
+    A bridge for containers is made from their veths, one for virtual
+    machines from their taps, and those from nothing."""
+    seen = set() if seen is None else seen
+    if name in seen:
+        return False
+    seen.add(name)
+    here = os.path.join(SYS_NET, name)
+    if os.path.exists(os.path.join(here, "device")):
+        return True
+    try:
+        made_of = [e[len("lower_"):] for e in os.listdir(here) if e.startswith("lower_")]
+    except OSError:
+        return False
+    return any(_on_a_card(n, seen) for n in made_of)
 
 
 def _address_of(name: str, ioctl=None) -> str:

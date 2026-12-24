@@ -289,11 +289,13 @@ manual's section 20). 1.0.1's setup did the same.
   gateway: there was no route to ask, and the name gave 127.0.1.1 - so
   Details showed none, setup printed none, and the search for devices had
   no network of its own to ask on. Each network card's address is now
-  listed too, after the route's; a computer on two networks shows both, as
-  Windows always did. A bridge for this computer's own virtual machines or
-  containers (libvirt's, Docker's) is not listed or searched on: no other
-  computer can reach it. Through a VPN, the network card's address comes
-  before the tunnel's - the one setup prints to type. Since 0.9.
+  listed too, after the route's, and so is a network made on a card (a
+  VLAN, a bond, a bridge the card is joined to); a computer on two
+  networks shows both, as Windows always did. A bridge for this computer's
+  own virtual machines or containers (libvirt's, Docker's) is not listed
+  or searched on: no other computer can reach it. Through a VPN, the
+  network card's address comes before the tunnel's - the one setup prints
+  to type. Since 0.9.
 - **Windows: an update could have the service started again in the middle
   of the copy.** The setup asked the service to stop, then closed every
   NishroLink.exe straight away - the service too, still stopping.
