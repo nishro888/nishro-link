@@ -236,6 +236,15 @@ version, below.
   now shows a second ripple; a find that fails half-way puts GNOME's
   setting back all the same; and when nothing can be shown, the log says
   why.
+- **Linux with two or more monitors: after every boot the pointer was
+  worked out on one monitor's size**, until Nishro Link was restarted.
+  Started before anyone logged in, it could not ask for the monitors, took
+  the first one and kept its size: the pointer stopped in the middle of the
+  desktop, was placed too far when driven from another computer, and
+  crossed in the wrong place. It now follows the desktop's size at a login
+  and whenever a monitor is plugged in or out - a restart is no longer
+  needed for a new monitor - and a computer whose monitors changed while
+  its hub was away says so when it connects.
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
   seven times a second while it connected, and the list blinked for as long
   as that lasted; now only the marks that move change. And a box with grey

@@ -487,6 +487,34 @@ back, or another computer drives this one; during a drag, at the next
 look. An X11 session has no such sign: there it is put in step at the
 first look.
 
+**The pointer follows the desktop's size, and is put in step on the
+monitors seen.** The monitors are asked inside the person's session
+(xrandr), and the service starts at boot, before anyone logs in: it took the
+kernel's first monitor, and the capture and the virtual pointer kept that
+size until the program restarted. On two monitors the pointer was then
+worked out on one monitor's size after every boot - stopped in the middle
+of the desktop, placed too far when driven, crossing in the wrong place
+(found 2026-12-24; the maintainer's choice: fixed in 1.2.0). Now both take
+each new size as it comes (`set_screen`), a login's as a monitor plugged
+in. The virtual pointer's absolute axes are 0..65535 whatever the size, and
+the desktop spreads them over the whole of it (Mutter 50.1 asks libinput
+for the position on the stage's width, and libinput scales the value by
+width / 65536): each pixel is sent as the smallest value that lands in it,
+a fraction of a pixel in, for any desktop up to 65,536 pixels across. So
+there is no new device, which would be a moment the desktop does not have
+it, and a key held through the old one let go. At a login the monitors are
+looked at first, then the pointer put in step on them. The kernel's guess
+says how many monitors it lists (`Desktop.guessed`): one, and its size is
+the desktop's; more, and the session's are asked every second for up to
+ten seconds - never seen, the pointer is left as it is, and the log says
+why. A guess does not replace monitors seen while the kernel lists as many
+as were seen, so xrandr failing once, or the login screen, does not shrink
+the desktop and tell the group twice. And a peer keeps its new size at
+once, not when the hub answers: the pointer is worked out and crosses on
+the same size, and a change made while the hub was away reaches it at the
+next handshake, which tells the hub this computer's size from the
+arrangement.
+
 **In one sentence:** low-level hooks and SendInput on Windows; evdev with a
 grab and uinput on Linux, because that is the one mechanism that works the
 same on Wayland, X11 and the login screen, at the price of the `input` group.
@@ -1016,7 +1044,9 @@ bug".
 - Files cross the clipboard to and from the hub only: in a group of three or
   more, two members' copies would have to be passed on by the hub → member to
   member, with a topology of its own.
-- On Linux, a monitor change needs a restart for the pointer's new size.
+- On Linux, before the first login after a boot, the monitors cannot be
+  asked: with two or more, the login screen's pointer is worked out on the
+  first one's size.
 - On Linux, where the pointer is, is worked out, not read: from the mouse,
   with the desktop's acceleration (pointer_accel.py). Movement it does not
   follow - a touchpad's, a pen's, a trackpoint's own curve, another program
@@ -1031,10 +1061,9 @@ bug".
 - The Windows installer is not code-signed; the code is not independently
   audited.
 
-**Next, roughly in order:** monitor changes on Linux without a restart;
-capturing a moved window the way GNOME does (Windows.Graphics.Capture,
-docs/moving-windows.md section 10); *Find the pointer* on KDE; a PAKE; a signed
-installer.
+**Next, roughly in order:** capturing a moved window the way GNOME does
+(Windows.Graphics.Capture, docs/moving-windows.md section 10); *Find the
+pointer* on KDE; a PAKE; a signed installer.
 
 ---
 

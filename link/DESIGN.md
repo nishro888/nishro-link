@@ -652,7 +652,7 @@ controls including the password).
   and every session alike. The monitor layout and the clipboard do need one,
   so they run inside logind's active session on seat0, as its user
   (`session.py`); at the login screen there is none, and the kernel's mode list
-  gives the screen size.
+  gives a guess: its first monitor, and how many it lists (`Desktop.guessed`).
 - **Windows** (the `NishroLink` service, SYSTEM). Session 0 has no screen, and
   the lock and sign-in screens live on the Winlogon desktop, which ordinary
   programs cannot reach. The service keeps the link; a desk agent
@@ -829,8 +829,14 @@ an *additional* backend, never the only one.
   `/dev/input/*` (the `input` group), and injecting means write access to
   `/dev/uinput`. That is the price of working the same on Wayland, X11 and the
   login screen, without a desktop portal - and why there is no Flatpak or Snap.
-- **Linux monitor changes** reach the arrangement at once, but the injector
-  keeps the screen size it started with until the program restarts.
+- **Linux monitors are asked in the person's session** (xrandr), so before
+  the first login after a boot there is only the kernel's guess, its first
+  monitor. The capture and the virtual pointer follow each new size as it
+  comes, a login's as a monitor plugged in: the pointer's absolute axes are
+  0..65535 whatever the size, spread by the desktop over the whole of it
+  (`inject.ABS_STEPS`), so no new device is made. With more than one
+  monitor listed, the pointer is put in step only once the session's are
+  seen (`Node._pointer_in_step`).
 - **Where the Linux pointer is, is worked out, not read.** Wayland gives no
   program the pointer's position, so `capture_linux.py` keeps it from the
   mouse's counts, a frame at a time, accelerated as libinput accelerates
@@ -879,5 +885,4 @@ machine that changed it and never reaches the other one*:
   nobody had touched
 
 Next, roughly in order: images and files over the clipboard (the file channel,
-resumable by transfer id and offset); monitor changes on Linux without a
-restart; *Find the pointer* beyond GNOME.
+resumable by transfer id and offset); *Find the pointer* beyond GNOME.

@@ -52,7 +52,17 @@
     choice: in 1.2.0): `docs/manual-version` (#43), a pull request on #42,
     with a test holding it to the version (TESTLOG 2026-12-24, afternoon,
     later).
-    **So the builds are made again once #39-#43 are merged**, and
+  - **And two or more monitors on Linux** (found checking #41; the
+    maintainer's choice: in 1.2.0): `fix/linux-monitors-at-login` (#44), a
+    pull request on #43. Started at boot, before anyone logs in, the
+    service took the kernel's first monitor and kept its size until it
+    restarted. Now the capture and the virtual pointer follow each new size
+    (its axes 0..65535, made once), the pointer is put in step at a login
+    once the session's monitors are seen, and a peer keeps its own size at
+    once - so a monitor plugged in needs no restart either (TESTLOG
+    2026-12-24, late afternoon). Checked with one monitor only: none with
+    two here.
+    **So the builds are made again once #39-#44 are merged**, and
     installed on both for the checks by hand.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
@@ -150,8 +160,8 @@
      stays on both screens) - the maintainer's choice, after 1.2.0.
    - **Ctrl+Alt+Del from another keyboard** - Windows takes it from no
      program; needs the SendSAS policy. After 1.2.0.
-   - Then: sending a window on to a third device, monitor changes on Linux
-     without a restart, *Find the pointer* on KDE, a PAKE.
+   - Then: sending a window on to a third device, *Find the pointer* on
+     KDE, a PAKE.
 
 ## Test notes
 

@@ -32,6 +32,12 @@ class Desktop:
     # Where GNOME starts its pointer (NodeCore.pointer_to_start). Not compared:
     # another main monitor changes no size, and the group need not hear of it.
     primary: tuple = field(default=(), compare=False)
+    # Linux: a guess, made when the monitors could not be asked - nobody is
+    # logged in yet, or xrandr failed: the first monitor the kernel lists,
+    # and how many it lists (_linux). More than one, and the guess is short
+    # of the desktop. 0: the monitors as the desktop has them. Not compared:
+    # a guess the same size is the same desktop.
+    guessed: int = field(default=0, compare=False)
 
     @property
     def size(self) -> tuple:
@@ -133,8 +139,8 @@ def xrandr_primary(text: str):
 def _linux() -> Desktop:
     # xrandr lists every monitor with its position, under X11 and under GNOME's
     # Wayland session (through XWayland), which is as much of the compositor's
-    # arrangement as an ordinary program can see. Failing that, one monitor
-    # from the kernel's mode list.
+    # arrangement as an ordinary program can see. Failing that, a guess: one
+    # monitor from the kernel's mode list (Desktop.guessed).
     # As the system service there is no display of our own: ask inside the
     # logged-in session (session.py), and at the login screen fall through.
     try:
@@ -147,12 +153,28 @@ def _linux() -> Desktop:
             return from_monitors(rects, xrandr_primary(r.stdout))
     except (OSError, subprocess.SubprocessError, LookupError):
         pass
-    for f in sorted(glob.glob("/sys/class/drm/*/modes")):
+    found = _kernel_monitors()
+    if found:
+        w, h = found[0]
+        return Desktop(0, 0, w, h, guessed=len(found))
+    return Desktop(0, 0, 1920, 1080, guessed=1)
+
+
+DRM_MODES = "/sys/class/drm/*/modes"   # a connector's modes, the preferred first
+
+
+def _kernel_monitors() -> list:
+    """The monitors plugged in, as the kernel lists them: each one's first
+    mode (w, h), in the order of their connectors. Their arrangement is the
+    desktop's to say. A connector with nothing in it has no modes."""
+    out = []
+    for f in sorted(glob.glob(DRM_MODES)):
         try:
-            line = open(f).readline().strip().lower()
+            with open(f) as modes:
+                line = modes.readline().strip().lower()
             if "x" in line:
                 w, h = line.split("x")[:2]
-                return Desktop(0, 0, int(w), int(h.split()[0]))
+                out.append((int(w), int(h.split()[0])))
         except Exception:
             continue
-    return Desktop(0, 0, 1920, 1080)
+    return out
