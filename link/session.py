@@ -73,7 +73,8 @@ def describe(props: dict, uid_home=None, runtime="/run/user", xsockets="/tmp/.X1
 
 
 def active():
-    """The person's graphical session on seat0, or None. Cached for a moment."""
+    """The person's graphical session on seat0, as describe() gives it with
+    logind's "id" added, or None. Cached for a moment."""
     now = time.monotonic()
     if now - _CACHE["at"] < TTL:
         return _CACHE["value"]
@@ -86,10 +87,53 @@ def active():
                 "show-session", sid, "--property=Name", "--property=User",
                 "--property=Type", "--property=Class", "--property=Display"))
             value = describe(props)
+            if value is not None:
+                # logind's id: the same person logging out and in again is
+                # another session, with a desktop and a pointer of its own.
+                value["id"] = sid
     except (OSError, subprocess.SubprocessError):
         value = None
     _CACHE.update(at=now, value=value)
     return value
+
+
+def forget() -> None:
+    """The next active() asks logind, not the cache: a desktop has just
+    started (desktops), and its session should be seen now, not in three
+    seconds."""
+    _CACHE["at"] = float("-inf")
+
+
+def desktop_up(s) -> bool:
+    """Has this session's desktop started? On Wayland, once its socket is there.
+
+    GNOME puts its pointer at its start as it sets itself up, and makes the
+    socket after that (Mutter 50.1: init_pointer_position as the backend is
+    made, in meta_context_setup; the socket in meta_context_start). logind
+    lists the session earlier, before the desktop has begun. An X11
+    session's display was there before the session, so it gives no such sign.
+    """
+    if s.get("type") != "wayland":
+        return True
+    rt = (s.get("env") or {}).get("XDG_RUNTIME_DIR")
+    return bool(rt) and os.path.exists(f"{rt}/wayland-0")
+
+
+def desktops(runtime="/run/user") -> frozenset:
+    """The people's Wayland desktops running now, each as its socket's path and
+    inode: a new one is a desktop that has just started (desktop_up) - a new
+    inode too, for a socket made again where a stopped desktop left one.
+    Cheap, a directory read, so it can be asked often (Node._desktop_started).
+    The login screen's (a system user's) are not counted."""
+    out = set()
+    for path in glob.glob(f"{runtime}/*/wayland-0"):
+        try:
+            if int(os.path.basename(os.path.dirname(path))) < 1000:
+                continue
+            out.add((path, os.stat(path).st_ino))
+        except (OSError, ValueError):
+            continue
+    return frozenset(out)
 
 
 def running_as_root() -> bool:

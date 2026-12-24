@@ -107,7 +107,10 @@ LOOPS = {                   # module.function: one that pauses and looks again
     "node.Node._keep_awake": ALWAYS,
     "node.Node._clipboard": ALWAYS,
     "node.Node._log_worker": ALWAYS,
-    "node.Node._watch_displays": ALWAYS,        # on Linux, less often in Lite
+    # On Linux less often in Lite; and between its looks, a person's desktop
+    # starting, for the pointer's start (the edges, the copy sign) - a
+    # directory read every half second, logind only when one has started.
+    "node.Node._watch_displays": ALWAYS,
     "service.follow_person": ALWAYS,
     "tray.Tray.loop": ALWAYS,
     "node.Node._picture_sender": "drag_files",

@@ -223,6 +223,13 @@ version, below.
   and acceleration settings and the mouse's resolution), so the sign comes
   by the pointer, and the pointer crosses to the next computer as it
   reaches the edge, at the height it really is. Reported.
+- **Ubuntu: after an update or a login, the sign could still show away from
+  the pointer**, and the pointer cross to the next computer early or late,
+  until it first went over or met an edge: Nishro Link had nowhere to read
+  where the pointer started. It now puts the pointer at its start - near
+  the bottom right of the main screen, where Ubuntu puts it at a login -
+  two seconds after it starts and each time someone logs in. After an
+  update the pointer jumps there once; at a login nothing visibly moves.
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
   seven times a second while it connected, and the list blinked for as long
   as that lasted; now only the marks that move change. And a box with grey
