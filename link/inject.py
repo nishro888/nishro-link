@@ -23,6 +23,26 @@ VIRTUAL_DEVICE_NAME = "Nishro Link Virtual Input"
 
 REPEAT = 2      # evdev's auto-repeat value, as it arrives on the wire
 
+# The Linux virtual pointer's absolute axes: 0..65535 whatever the desktop's
+# size, which the desktop spreads over the whole of it. Made to the desktop's
+# size, the device kept the size the program started with - at boot, one
+# monitor, before anyone logs in - and a desktop that grew was reached at
+# that many times the distance. A device made again would be a moment the
+# desktop does not have it, and any key held through the old one let go.
+ABS_STEPS = 65536
+
+
+def _abs_value(v, size: int) -> int:
+    """The axis value that lands in pixel `v` of a desktop `size` pixels
+    across: the smallest at or past v * ABS_STEPS / size. Mutter 50.1 asks
+    libinput for the position on the stage's width (meta-seat-impl.c), which
+    libinput works out as value * width / (max - min + 1) (absinfo_scale_axis):
+    from this value, a fraction of a pixel into `v`, never in the one before,
+    for any size up to ABS_STEPS. Off the desktop: its edge, as the desktop
+    would stop it."""
+    p = min(max(int(v), 0), size - 1)
+    return (p * ABS_STEPS + size - 1) // size
+
 # Keys that must never be bounced to synthesise a repeat - see
 # LinuxInjector._repeat. Held modifiers do get repeat events from the OS, and
 # releasing one mid-chord would break every combination using it.
@@ -420,11 +440,11 @@ class LinuxInjector(Injector):
         keys = keymap.linux_keys() + [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE,
                                       e.BTN_SIDE, e.BTN_EXTRA]
         if self.abs:
-            w, h = screen
+            self.set_screen(*screen)
             cap = {
                 e.EV_KEY: keys,
-                e.EV_ABS: [(e.ABS_X, AbsInfo(0, 0, w - 1, 0, 0, 0)),
-                           (e.ABS_Y, AbsInfo(0, 0, h - 1, 0, 0, 0))],
+                e.EV_ABS: [(e.ABS_X, AbsInfo(0, 0, ABS_STEPS - 1, 0, 0, 0)),
+                           (e.ABS_Y, AbsInfo(0, 0, ABS_STEPS - 1, 0, 0, 0))],
                 e.EV_REL: [e.REL_WHEEL, e.REL_HWHEEL],
             }
         else:
@@ -446,12 +466,20 @@ class LinuxInjector(Injector):
             self.ui.write(e.EV_REL, e.REL_Y, int(dy))
         self.ui.syn()
 
+    def set_screen(self, w, h) -> None:
+        """The desktop's size, the whole of it, that the moves are worked out
+        on (ABS_STEPS): a monitor plugged in or out, or a login showing more
+        than the kernel's first (Node._displays_changed). One pair, read once
+        a move."""
+        self._size = (max(1, int(w)), max(1, int(h)))
+
     def move_abs(self, x, y):
         if not self.abs:
             return
         e = self.e
-        self.ui.write(e.EV_ABS, e.ABS_X, int(x))
-        self.ui.write(e.EV_ABS, e.ABS_Y, int(y))
+        w, h = self._size
+        self.ui.write(e.EV_ABS, e.ABS_X, _abs_value(x, w))
+        self.ui.write(e.EV_ABS, e.ABS_Y, _abs_value(y, h))
         self.ui.syn()
 
     def button(self, name, down):
