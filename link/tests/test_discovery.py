@@ -156,12 +156,36 @@ def test_local_addresses_exclude_loopback_and_link_local():
 
 
 # ------------------------------------------------- this computer's addresses
-def addresses(monkeypatch, route=None, interfaces=(), name=()):
+def addresses(monkeypatch, route=None, interfaces=(), name=(), virtual=()):
     """This computer's addresses as each place they are asked of gives them:
-    the default route, the network interfaces (Linux), the computer's name."""
+    the default route, the network interfaces (Linux: a network card's, and
+    the others' - `virtual`), the computer's name."""
     monkeypatch.setattr(discovery, "_route_address", lambda: route)
-    monkeypatch.setattr(discovery, "_interface_addresses", lambda: list(interfaces),
-                        raising=False)
+    monkeypatch.setattr(discovery, "_interfaces", raising=False,
+                        value=lambda: (list(interfaces), list(virtual)))
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
+
+
+def interfaces_here(monkeypatch, tmp_path, have, cards, route=None, name=("127.0.1.1",)):
+    """A Linux computer as the kernel describes it: `have`, each interface in
+    the system's order with its IPv4 address (None: none); `cards`, those with
+    a device behind them in sysfs; the route's address and the name's."""
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(socket, "if_nameindex", raising=False,
+                        value=lambda: list(enumerate(have, 1)))
+
+    def address_of(interface):
+        if have[interface] is None:
+            raise OSError(99, "Cannot assign requested address")
+        return have[interface]
+
+    monkeypatch.setattr(discovery, "_address_of", address_of)
+    for interface in have:
+        (tmp_path / interface).mkdir()
+        if interface in cards:
+            (tmp_path / interface / "device").mkdir()   # sysfs: a link to it
+    monkeypatch.setattr(discovery, "SYS_NET", str(tmp_path), raising=False)
+    monkeypatch.setattr(discovery, "_route_address", lambda: route)
     monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
 
 
@@ -191,7 +215,7 @@ def test_with_no_default_route_the_interfaces_give_the_address(monkeypatch):
     default route to ask, and on Debian and Ubuntu the name is 127.0.1.1 -
     so Details showed no address, and discovery had no network of its own
     to ask on. Each interface's own address is that."""
-    addresses(monkeypatch, route=None, interfaces=["127.0.0.1", "10.0.0.1"],
+    addresses(monkeypatch, route=None, interfaces=["10.0.0.1"], virtual=["127.0.0.1"],
               name=["127.0.1.1"])
     assert discovery.local_ipv4s() == ["10.0.0.1"]
 
@@ -200,16 +224,90 @@ def test_every_network_this_computer_is_on_is_listed_the_routes_first(monkeypatc
     """A cable to the other computer beside the home network: the route's
     address first, then the cable's - as Windows lists every adapter's."""
     addresses(monkeypatch, route="192.168.1.20",             # the cable's listed first
-              interfaces=["127.0.0.1", "10.0.0.1", "192.168.1.20"], name=["127.0.1.1"])
+              interfaces=["10.0.0.1", "192.168.1.20"], virtual=["127.0.0.1"],
+              name=["127.0.1.1"])
     assert discovery.local_ipv4s() == ["192.168.1.20", "10.0.0.1"]
 
 
 def test_discovery_asks_on_the_cable_with_no_route_too(monkeypatch):
     """With no default route, a broadcast to 255.255.255.255 has nowhere to
     go on Linux; the network's own broadcast address does."""
-    addresses(monkeypatch, route=None, interfaces=["127.0.0.1", "10.0.0.1"])
+    addresses(monkeypatch, route=None, interfaces=["10.0.0.1"], virtual=["127.0.0.1"])
     monkeypatch.setattr(discovery, "NETWORK", True)    # only listed: nothing is sent
     assert ("10.0.0.255", 8770) in discovery._targets(8770, [], True)
+
+
+def test_a_bridge_for_containers_or_virtual_machines_is_not_an_address(monkeypatch,
+                                                                       tmp_path):
+    """Seen on the AIO (2026-12-25), with libvirt and Docker installed: after
+    its own address came 192.168.122.1 (virbr0) and 172.17.0.1 (docker0) -
+    in Details, and as networks to ask on. No other computer can reach
+    either: each is a bridge for this computer's own virtual machines or
+    containers, with no network card behind it."""
+    interfaces_here(monkeypatch, tmp_path, cards=["wlo1"], route="192.168.1.20",
+                    have={"lo": "127.0.0.1", "wlo1": "192.168.1.20",
+                          "virbr0": "192.168.122.1", "docker0": "172.17.0.1"})
+    assert discovery.local_ipv4s() == ["192.168.1.20"]
+
+
+def test_with_no_route_each_network_card_is_listed_and_no_bridge(monkeypatch, tmp_path):
+    """One cable to the other computer, Wi-Fi beside it, Docker installed:
+    the cable's and the Wi-Fi's, in the system's order."""
+    interfaces_here(monkeypatch, tmp_path, cards=["enp3s0", "wlo1"],
+                    have={"lo": "127.0.0.1", "enp3s0": "10.0.0.1",
+                          "wlo1": "192.168.1.20", "docker0": "172.17.0.1",
+                          "veth1a2b3c": None})
+    assert discovery.local_ipv4s() == ["10.0.0.1", "192.168.1.20"]
+
+
+def test_a_names_address_on_a_bridge_is_left_out_too(monkeypatch, tmp_path):
+    """Where the computer's name gives every interface's address (systemd's
+    nss-myhostname, as on Fedora and Arch), a bridge's comes with it."""
+    interfaces_here(monkeypatch, tmp_path, cards=["wlo1"], route="192.168.1.20",
+                    have={"lo": "127.0.0.1", "wlo1": "192.168.1.20",
+                          "virbr0": "192.168.122.1"},
+                    name=["192.168.1.20", "192.168.122.1"])
+    assert discovery.local_ipv4s() == ["192.168.1.20"]
+
+
+def test_a_vpns_address_comes_after_the_networks_own(monkeypatch, tmp_path):
+    """Everything sent through a VPN: the route's address is the tunnel's,
+    which no computer beside this one can reach. The network card's comes
+    first - setup prints it to type on the other computer - then the
+    tunnel's."""
+    interfaces_here(monkeypatch, tmp_path, cards=["wlo1"], route="10.8.0.2",
+                    have={"lo": "127.0.0.1", "wlo1": "192.168.1.20", "tun0": "10.8.0.2"})
+    assert discovery.local_ipv4s() == ["192.168.1.20", "10.8.0.2"]
+
+
+def test_a_network_on_a_bridge_keeps_its_address(monkeypatch, tmp_path):
+    """A network card joined to a bridge (br0) for virtual machines: the
+    computer's address, and its route, are the bridge's."""
+    interfaces_here(monkeypatch, tmp_path, cards=["enp3s0"], route="192.168.1.20",
+                    have={"lo": "127.0.0.1", "enp3s0": None, "br0": "192.168.1.20"})
+    assert discovery.local_ipv4s() == ["192.168.1.20"]
+
+
+def test_discovery_asks_on_no_bridge(monkeypatch, tmp_path):
+    """Neither its broadcast nor its multicast: the question went to
+    192.168.122.255 and 172.17.0.255 too."""
+    interfaces_here(monkeypatch, tmp_path, cards=["wlo1"], route="192.168.1.20",
+                    have={"lo": "127.0.0.1", "wlo1": "192.168.1.20",
+                          "virbr0": "192.168.122.1", "docker0": "172.17.0.1"})
+    monkeypatch.setattr(discovery, "NETWORK", True)    # only listed: nothing is sent
+    asked = [a for a, _ in discovery._targets(8770, [], True)]
+    assert "192.168.1.255" in asked
+    assert "192.168.122.255" not in asked and "172.17.0.255" not in asked
+
+    class Joins:
+        """A socket that keeps the interfaces it is asked to join the group on."""
+        on = []
+
+        def setsockopt(self, level, option, value):
+            self.on.append(socket.inet_ntoa(value[4:8]))
+
+    discovery._join_group(Joins())
+    assert Joins.on == ["0.0.0.0", "192.168.1.20"]
 
 
 def test_the_interfaces_are_asked_on_linux_only(monkeypatch):
@@ -219,24 +317,16 @@ def test_the_interfaces_are_asked_on_linux_only(monkeypatch):
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(socket, "if_nameindex", listed, raising=False)
-    assert discovery._interface_addresses() == []
+    assert discovery._interfaces() == ([], [])
 
 
-def test_each_interface_is_asked_for_its_address(monkeypatch):
-    """In the system's order; one with no IPv4 address (down, or IPv6 only)
-    is left out."""
-    have = {"lo": "127.0.0.1", "eth0": "10.0.0.1", "wlan0": "192.168.1.20"}
-
-    def address_of(name):
-        if name not in have:
-            raise OSError(99, "Cannot assign requested address")
-        return have[name]
-
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(socket, "if_nameindex", raising=False,
-                        value=lambda: [(1, "lo"), (2, "eth0"), (3, "tun0"), (4, "wlan0")])
-    monkeypatch.setattr(discovery, "_address_of", address_of)
-    assert discovery._interface_addresses() == ["127.0.0.1", "10.0.0.1", "192.168.1.20"]
+def test_each_interface_is_asked_for_its_address(monkeypatch, tmp_path):
+    """In the system's order, a network card's apart from the others'; one
+    with no IPv4 address (down, or IPv6 only) is left out."""
+    interfaces_here(monkeypatch, tmp_path, cards=["eth0", "wlan0"],
+                    have={"lo": "127.0.0.1", "eth0": "10.0.0.1", "tun0": None,
+                          "wlan0": "192.168.1.20"})
+    assert discovery._interfaces() == (["10.0.0.1", "192.168.1.20"], ["127.0.0.1"])
 
 
 def test_no_list_of_interfaces_is_no_address(monkeypatch):
@@ -245,7 +335,7 @@ def test_no_list_of_interfaces_is_no_address(monkeypatch):
 
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(socket, "if_nameindex", listed, raising=False)
-    assert discovery._interface_addresses() == []
+    assert discovery._interfaces() == ([], [])
 
 
 def test_an_interfaces_address_is_read_where_the_kernel_puts_it():
@@ -265,8 +355,10 @@ def test_an_interfaces_address_is_read_where_the_kernel_puts_it():
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the Linux kernel's")
 def test_an_interfaces_address_is_read_from_the_kernel_here():
+    """And the loopback is no network card: nothing behind it in sysfs."""
     assert discovery._address_of("lo") == "127.0.0.1"
-    assert "127.0.0.1" in discovery._interface_addresses()
+    cards, others = discovery._interfaces()
+    assert "127.0.0.1" in others and "127.0.0.1" not in cards
 
 
 class Probe:
