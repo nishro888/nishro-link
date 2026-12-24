@@ -748,9 +748,17 @@ class LineChannel:
                 self._q.put(None, timeout=flush)
                 self._sender.join(flush)
             else:
-                self._q.put_nowait(None)   # best-effort: wake the sender to exit
+                self._q.put_nowait(None)   # wake the sender to exit
         except queue.Full:
-            pass
+            # Full: the link has stalled, and what is queued will not go now -
+            # the socket closes below. The word to stop must go in all the
+            # same. Without it the sender, let go once the socket closed,
+            # waited on its queue for as long as the program ran: one thread,
+            # and every frame it held, for each link closed after a stall.
+            with self._q.mutex:
+                self._q.queue.clear()
+                self._q.queue.append(None)
+                self._q.not_empty.notify()
         try:
             # A reader blocked in recv() on another thread: on Windows close()
             # wakes it, on Linux only shutdown() does - without it, a link

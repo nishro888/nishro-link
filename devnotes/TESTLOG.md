@@ -4,6 +4,25 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (night) - a link dropped after a stall, ended whole (#61)
+
+- **Found by #60's count of threads:** 3 senders left after
+  `test_protocol.py`, all in its full-queue tests, each closed in a
+  `finally`. `LineChannel.close()` put its word to stop with
+  `put_nowait`, and into a full queue that raised `queue.Full`, which
+  was passed over.
+- **New tests, failing on the old code:** a channel whose socket is
+  stuck (a stalled link), its queue full of keys, closed with and
+  without a flush - the sender still alive 5 s later, both times. With
+  the fix it ends, and nothing more is sent. A third test holds the
+  race: full when `close()` looks, emptied by the sender, now waiting,
+  before the word goes in - the word wakes it.
+- **Breaks:** 4 of 4 caught (nothing done when full, the queued frames
+  kept, no word, no wake).
+- **On the laptop:** `test_protocol.py` 54 passed, three runs, thread
+  exceptions as errors; its count of senders left, 3 before and 0
+  after. Ruff clean.
+
 ## 2026-12-25 (night) - the tests' own flakes (#60)
 
 - **#58 and #59 on CI:** 15 of 15 each (46b9a27, 5a02704).
