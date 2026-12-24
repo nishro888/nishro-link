@@ -1120,6 +1120,15 @@ class Node:
         self.detect_desktop = None
         self.desktop_now = None
         self.DISPLAYS_EVERY_S = 3.0
+        # Linux: () -> a value that changes when the monitors may have
+        # (desktop.signs: files only, no program). Set, the monitors are asked
+        # when it changes, at the usual pace for SETTLE_S after, and otherwise
+        # only every displays_quiet_s (features.Limits). None: every look at
+        # the usual pace, as on Windows, where a look costs nothing.
+        self.monitor_signs = None
+        self.SETTLE_S = 10.0
+        self._signs_seen = None         # monitor_signs() at the last check
+        self._settle_until = 0.0
         # On Linux, the session module (active, desktop_up, desktops, forget):
         # the pointer is put in step at a start and in each new desktop
         # (_pointer_in_step). None elsewhere. The first look is STEP_AFTER_S
@@ -3019,21 +3028,55 @@ class Node:
                 pass
 
     def _displays_every(self) -> float:
-        """How long between looks at the monitors. On Linux each one runs a
-        program, so it is the mode's to say; on Windows it costs nothing."""
+        """How long between looks at the monitors while they may be changing.
+        On Linux each one runs a program, so it is the mode's to say; on
+        Windows it costs nothing."""
         if sys.platform == "win32":
             return self.DISPLAYS_EVERY_S
         return max(self.DISPLAYS_EVERY_S, self.limits.displays_s)
+
+    def _displays_next(self, now: float) -> float:
+        """The wait to the next look: the usual one (_displays_every) with no
+        signs to go by - Windows - or while a change may still be settling;
+        otherwise the mode's quiet one, for whatever no sign shows."""
+        if self.monitor_signs is None or now < self._settle_until:
+            return self._displays_every()
+        return self.limits.displays_quiet_s
+
+    def _monitors_signed(self) -> bool:
+        """Linux: a sign since the last check that the monitors may have
+        changed (monitor_signs: the kernel's connectors, a change kept in the
+        desktop's Settings). The first check is no sign; nor is one that
+        fails."""
+        signs = self.monitor_signs
+        if signs is None:
+            return False
+        try:
+            now = signs()
+        except Exception:
+            return False
+        seen, self._signs_seen = self._signs_seen, now
+        return seen is not None and now != seen
 
     def _watch_displays(self) -> None:
         """Notice a monitor plugged in or unplugged, and tell the group - and on
         Linux a new session, to put the pointer in step (_pointer_in_step).
 
-        Every few seconds: enumerating monitors is a millisecond on Windows and
-        one small xrandr call on Linux, and nobody minds the arrangement taking
-        three seconds to catch up with a cable. The first look comes sooner
-        (STEP_AFTER_S): after an update, the pointer is put in step then, not
-        after Lite's fifteen seconds. On Linux the wait is cut short when a
+        On Windows every few seconds: enumerating monitors is a millisecond,
+        and nobody minds the arrangement taking three seconds to catch up
+        with a cable. On Linux a look runs a program as the person (xrandr,
+        through runuser), and each runuser wrote a session opened and closed
+        to the journal - every three seconds, about 2,400 lines an hour (seen
+        on the AIO, 2026-12-24). So there the monitors are asked when there
+        is a sign of a change (_monitors_signed, small files read every
+        DESKTOPS_EVERY_S): at once, though never sooner than the usual pace
+        after the last look. At that pace for SETTLE_S after a sign - and
+        after a desktop starts, or a look finds a change - as the desktop
+        sets the new arrangement up; otherwise every displays_quiet_s, for
+        whatever no sign shows (a command, another desktop's settings).
+
+        The first look comes soon (STEP_AFTER_S): after an update, the
+        pointer is put in step then. On Linux the wait is cut short when a
         person's desktop starts (_desktop_started, every DESKTOPS_EVERY_S).
 
         The monitors first, then the pointer on them: at boot nobody is
@@ -3043,19 +3086,33 @@ class Node:
         (_pointer_in_step), they are asked every MONITORS_RETRY_S.
         """
         due = time.monotonic() + self.STEP_AFTER_S
-        between = self.DESKTOPS_EVERY_S if self.at_screen is not None else float("inf")
+        checks = self.at_screen is not None or self.monitor_signs is not None
+        between = self.DESKTOPS_EVERY_S if checks else float("inf")
+        last = None                             # when they were last asked
         while not self._stop:
             time.sleep(max(0.0, min(due - time.monotonic(), between)))
             started = self._desktop_started()
-            if not started and time.monotonic() < due:
+            now = time.monotonic()
+            signed = self._monitors_signed()    # every check: against the newest
+            if signed or started:
+                # More may follow: a desktop starting sets its person's own
+                # arrangement up, which no sign shows.
+                self._settle_until = now + self.SETTLE_S
+            if signed and last is not None:     # the first look keeps its time
+                due = min(due, max(now, last + self._displays_every()))
+            if not started and now < due:
                 continue
-            due = time.monotonic() + self._displays_every()
+            last = now
             d = self._look_at_displays()
             if d is not None:
                 changed = d != self.desktop_now
                 self.desktop_now = d        # the newest: its main display too
                 if changed:
+                    # A change seen is a sign too: more may follow, as the
+                    # desktop sets the new arrangement up.
+                    self._settle_until = now + self.SETTLE_S
                     self._displays_changed(d)
+            due = now + self._displays_next(now)
             if self._pointer_in_step():
                 due = min(due, time.monotonic() + self.MONITORS_RETRY_S)
 

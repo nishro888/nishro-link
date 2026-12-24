@@ -196,6 +196,17 @@ version, below.
   shows. Left open with nothing happening, it used 9-24% of one processor
   core on a Windows laptop; now under 1%, because only what changed is set.
   Nothing on screen looks different.
+- **On Linux, the monitors are asked only when they may have changed.** To
+  notice one plugged in or out, Nishro Link asked the desktop for its
+  monitors every 3 seconds (15 in Lite): a program started as the person
+  each time, and two lines in the system's journal - about 2,400 lines an
+  hour. Now it reads a few small files twice a second instead, what the
+  kernel says of each monitor's connector and the settings GNOME keeps, and
+  asks when one of them changes or a desktop starts: every 3 seconds (15
+  in Lite) while the new arrangement is set up, and otherwise twice a
+  minute (once in Lite), for a change no file shows. A monitor plugged in
+  is noticed as soon as before, or sooner. Windows, where asking costs
+  nothing, still asks every 3 seconds.
 - **Buttons, boxes and scrollbars draw in a fraction of the time.** The theme draws
   each from a small picture repeated to fill the control - and repeated it
   afresh, piece by piece, every time the control was drawn: 72 pieces for a

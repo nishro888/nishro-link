@@ -386,7 +386,11 @@ meets a large monitor along its whole edge.
 ### Monitors plugged in or out
 
 Noticed within seconds; the arrangement updates on every computer, and the
-pointer uses the new size at once.
+pointer uses the new size at once. On Linux, Nishro Link watches for a
+monitor plugged in, unplugged, turned on or off, and for a change saved in
+GNOME's Settings. A change made some other way - a command, or another
+desktop's settings - can take up to half a minute to be noticed (a minute
+in Lite).
 
 ---
 
@@ -846,8 +850,9 @@ change in one stays out of the other.
 Those are the switches as they come. Always on, in both modes: the mouse and
 keyboard, and copying and pasting text and files. With **Copy images** off,
 images copied on this computer are not sent, and images copied on the others
-are not fetched. On Linux, Lite looks for a monitor plugged in or out every
-15 seconds instead of every 3.
+are not fetched. On Linux, Lite asks for the monitors less often: every 15
+seconds instead of every 3 while they are changing, and once a minute
+instead of twice otherwise.
 
 ---
 

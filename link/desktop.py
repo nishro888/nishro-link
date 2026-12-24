@@ -17,6 +17,7 @@ so everything is >= 0. to_os / from_os convert.
 from __future__ import annotations
 
 import glob
+import os
 import sys
 from dataclasses import dataclass, field
 
@@ -161,6 +162,53 @@ def _linux() -> Desktop:
 
 
 DRM_MODES = "/sys/class/drm/*/modes"   # a connector's modes, the preferred first
+DRM_CONNECTORS = "/sys/class/drm/card*-*"   # one a connector: card1-HDMI-A-1
+_HOMES = {}                                 # uid -> home, as the system has it
+
+
+def signs(drm=DRM_CONNECTORS, runtime="/run/user", home_of=None) -> tuple:
+    """Linux: a value that changes when the monitors may have - read from
+    small files only, no program started, so it can be read every half
+    second, and the monitors asked (xrandr, a program run as the person)
+    only when it changes (Node._watch_displays).
+
+    What the kernel says of each connector: a monitor in it or not
+    (status), in use or not (enabled) - plugged in, unplugged, turned on or
+    off. And when each person logged in last kept a change in GNOME's
+    Settings (~/.config/monitors.xml): a new size, scale or arrangement,
+    which the kernel does not see."""
+    kernel = []
+    for d in sorted(glob.glob(drm)):
+        row = [os.path.basename(d)]
+        for name in ("status", "enabled"):
+            try:
+                with open(os.path.join(d, name)) as f:
+                    row.append(f.read().strip())
+            except OSError:
+                row.append(None)
+        kernel.append(tuple(row))
+    kept = []
+    for d in sorted(glob.glob(os.path.join(runtime, "*"))):
+        try:
+            uid = int(os.path.basename(d))
+        except ValueError:
+            continue
+        if uid < 1000:
+            continue                        # the login screen's: a system user's
+        try:
+            home = (home_of or _home_of)(uid)
+            saved = os.path.join(home, ".config", "monitors.xml")
+            kept.append((uid, os.stat(saved).st_mtime_ns))
+        except (OSError, KeyError):
+            kept.append((uid, None))        # none kept yet, or not GNOME
+    return tuple(kernel), tuple(kept)
+
+
+def _home_of(uid: int) -> str:
+    if uid not in _HOMES:
+        import pwd
+        _HOMES[uid] = pwd.getpwuid(uid).pw_dir
+    return _HOMES[uid]
 
 
 def _kernel_monitors() -> list:
