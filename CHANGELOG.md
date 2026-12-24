@@ -254,6 +254,16 @@ version, below.
   meanwhile the sign after a copy could show away from it. Such a move now
   changes by a fraction of a pixel first, so it always counts; nothing
   visibly moves. In every version before.
+- **Windows: an update could have the service started again in the middle
+  of the copy.** The setup asked the service to stop, then closed every
+  NishroLink.exe straight away - the service too, still stopping.
+  Windows took that for a crash and, as the service's recovery says,
+  started it again 2 seconds later, while the program's files were being
+  replaced; on a slower computer it could hold the very file the setup
+  had to replace. The setup now waits for the stop, up to 10 seconds, as
+  the program's own service install does; a service that does not stop
+  is still closed, with that recovery cleared first, and set up anew
+  after the copy. Since 1.0.0.
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
   seven times a second while it connected, and the list blinked for as long
   as that lasted; now only the marks that move change. And a box with grey
