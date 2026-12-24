@@ -22,18 +22,26 @@ Write-Host "Building in $root" -ForegroundColor Cyan
 $ver = (python -c "import sys; sys.path.insert(0, r'$root'); import link; print(link.__version__)").Trim()
 $exe = "$root\dist\NishroLink\NishroLink.exe"
 
+function Test-Import([string]$module) {
+    # Can Python import it? Asked so that the traceback of a missing one is
+    # no error here: under Windows PowerShell 5.1, with "Stop" above, it was
+    # one, and stopped the script before the install below could run (a
+    # freshly reset laptop, 2026-11-18). This function's own preference only.
+    $ErrorActionPreference = "Continue"
+    python -c "import $module" 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
 function Build-Program {
     # (The release build has installed PyInstaller already, with a bootloader
     # it compiled: pyinstaller-from-source.ps1.)
-    python -c "import PyInstaller" 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    if (-not (Test-Import "PyInstaller")) {
         Write-Host "Installing PyInstaller..." -ForegroundColor Yellow
         python -m pip install --quiet pyinstaller
         if ($LASTEXITCODE -ne 0) { throw "could not install PyInstaller" }
     }
     # The link's encryption (secure.py) - bundled into the exe with the rest.
-    python -c "import cryptography.hazmat.primitives.ciphers.aead" 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    if (-not (Test-Import "cryptography.hazmat.primitives.ciphers.aead")) {
         Write-Host "Installing cryptography..." -ForegroundColor Yellow
         python -m pip install --quiet "cryptography>=3.4"
         if ($LASTEXITCODE -ne 0) { throw "could not install cryptography" }
@@ -145,8 +153,7 @@ function Test-Program {
     Remove-Item Env:NL_NO_DIALOG -ErrorAction SilentlyContinue
     if (-not $up) { throw "the built exe does not START: its control page never answered" }
     Write-Host "  starts, and its control page answers"
-    python -c "import tkinter" 2>$null
-    if ($LASTEXITCODE -eq 0) { Write-Host "  tkinter is bundled (window will open)" }
+    if (Test-Import "tkinter") { Write-Host "  tkinter is bundled (window will open)" }
 }
 
 function Build-Setup {

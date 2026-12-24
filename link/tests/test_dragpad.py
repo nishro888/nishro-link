@@ -48,31 +48,51 @@ class FakeGdk:
             return name
 
 
-class Screen:
-    def get_width(self):
-        return 1920
+class Area:
+    def __init__(self, x, y, width, height):
+        self.x, self.y, self.width, self.height = x, y, width, height
 
-    def get_height(self):
-        return 1080
+
+class Monitor:
+    def __init__(self, *area):
+        self.area = Area(*area)
+
+    def get_geometry(self):
+        return self.area
+
+
+class Display:
+    """Gdk.Display as the pad asks it: its monitors, where they are."""
+
+    def __init__(self, *areas):
+        self.monitors = [Monitor(*a) for a in areas]
+
+    def get_n_monitors(self):
+        return len(self.monitors)
+
+    def get_monitor(self, i):
+        return self.monitors[i]
 
 
 class Window:
-    def __init__(self):
+    def __init__(self, monitors=None):
         self.asked = 0
         self.destroyed = False
         self.mapped = False
         self.maps = 0
         self.size = None
+        self.at = None
+        self.display = Display(*([(0, 0, 1920, 1080)] if monitors is None else monitors))
 
     def drag_get_data(self, ctx, atom, t):
         assert atom == "text/uri-list"
         self.asked += 1
 
-    def get_screen(self):
-        return Screen()
+    def get_display(self):
+        return self.display
 
     def move(self, x, y):
-        assert (x, y) == (0, 0)
+        self.at = (x, y)
 
     def set_size_request(self, w, h):
         self.size = (w, h)
@@ -101,12 +121,12 @@ URIS = ["file:///home/p/My%20Letter.docx", "file:///home/p/Album",
 PATHS = ["/home/p/My Letter.docx", "/home/p/Album"]
 
 
-def pad_up(gen=1):
+def pad_up(gen=1, monitors=None):
     """A pad with its window made (the real one: test_dragpic_gtk), shown
-    for showing `gen`."""
+    for showing `gen` - on one monitor of 1920 x 1080 unless told."""
     told, glib, gtk = [], FakeGLib(), FakeGtk()
     pad = dragpic_gtk.Pad(FakeGdk, glib, gtk, told.append)
-    pad.window = w = Window()
+    pad.window = w = Window(monitors)
     pad.handle({"t": "pad", "on": True, "gen": gen})
     return pad, w, told, glib, gtk
 
@@ -119,7 +139,27 @@ def test_only_files_on_this_computer_are_taken_from_a_drag():
 
 def test_shown_it_covers_the_screen_but_one_row():
     pad, w, told, glib, gtk = pad_up()
-    assert w.mapped and w.size == (1920, 1079), "a full-screen window hides GNOME's top bar"
+    assert w.mapped and w.at == (0, 0)
+    assert w.size == (1920, 1079), "a full-screen window hides GNOME's top bar"
+
+
+def test_it_covers_every_monitor_where_they_are():
+    """Two monitors side by side, the second shorter and lower: the pad
+    lies over the box around both, as the screen's size used to say."""
+    pad, w, told, glib, gtk = pad_up(monitors=[(0, 0, 1920, 1080), (1920, 312, 1366, 768)])
+    assert (w.at, w.size) == ((0, 0), (3286, 1079))
+
+
+def test_monitors_away_from_the_corner_are_covered_from_where_they_start():
+    pad, w, told, glib, gtk = pad_up(monitors=[(1366, 0, 1920, 1080), (0, 200, 1366, 768)])
+    assert (w.at, w.size) == ((0, 0), (3286, 1079))
+    pad, w, told, glib, gtk = pad_up(monitors=[(100, 50, 800, 600)])
+    assert (w.at, w.size) == ((100, 50), (800, 599))
+
+
+def test_with_no_monitor_it_covers_next_to_nothing():
+    pad, w, told, glib, gtk = pad_up(monitors=[])
+    assert w.at == (0, 0) and w.size == (1, 1)
 
 
 def test_what_is_dragged_is_read_while_it_moves_once_and_said():

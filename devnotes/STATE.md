@@ -203,12 +203,18 @@
     sender then waited on it for as long as the program ran, with every
     frame it held - one more per link dropped after a stall. Now room is
     made for the word (TESTLOG 2026-12-25). Both builds change.
+  - **And the small tidies:** `chore/small-tidies` (#62), a pull request
+    on #61. `give_secret` given twice passes over the second (it raised);
+    the drop pad covers every monitor's area as GTK gives them, and the
+    sign fades through the widget's opacity - the screen's size and the
+    window's opacity are deprecated in GTK 3, CI's four warnings, and its
+    GTK tests now fail on any; `build-windows.ps1` asks Python for a
+    module through `Test-Import`, so a missing one no longer stops it
+    under Windows PowerShell 5.1 (TESTLOG 2026-12-25). Nothing changes
+    for someone using the program; both builds do, a line or two.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
-    the one before: small
-    tidies (`give_secret` safe twice, two GTK 3
-    calls marked deprecated in `dragpic_gtk`, `find_spec` in
-    `build-windows.ps1`); the moved window's loopback timeout and the
+    the one before: the moved window's loopback timeout and the
     Overview's 50 ms (Open, below); and the Linux virtual pointer seen as
     a joystick (`js0`), checked on the AIO button by button.
   - The local branches as they were before squashing: `backup/<name>`.
