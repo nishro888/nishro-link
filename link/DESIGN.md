@@ -862,8 +862,10 @@ an *additional* backend, never the only one.
   and in each new session once its desktop has started - its Wayland
   socket, watched for every half second, there before the desktop is
   drawn. So after an update it jumps there once, and at a login nothing
-  visibly moves. Not while the cursor is on another computer or another
-  computer drives this one; during a drag, at the next look. A touchpad's
+  visibly moves. Not while the cursor is on another computer - the usual
+  case after an update, as that one takes it back meanwhile - or another
+  computer drives this one: the pointer is put in place as it comes back,
+  and not at the start later. During a drag, at the next look. A touchpad's
   or a pen's movement, a trackpoint's own curve, another program moving the
   pointer, or another desktop's speed setting leave it out of step until
   the pointer is next pushed against an edge or put in place from another

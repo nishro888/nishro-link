@@ -4,6 +4,31 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (night, late) - the pointer's start with another computer connected (#50)
+
+- **What the AIO's install showed** (below, #49's section): no "the
+  pointer put at" line after the restart. The laptop had the cursor at
+  the two-second mark - it took the cursor back while the AIO was away -
+  and then nothing is put, as the code intends
+  (`NodeCore.pointer_to_start`, None while the cursor is elsewhere). The
+  CHANGELOG ("After an update the pointer jumps there once") and RELEASING
+  section 3's check said it always jumps; DESIGN.md and design-decisions
+  named the exception, but not that it is the usual case.
+- **The docs put right:** the CHANGELOG's entry; the check by hand, now
+  in two parts - with Nishro Link quit on the other computer, the jump;
+  connected, none, and the pointer put in place as it comes back;
+  design-decisions, in both places; DESIGN.md. No code changes.
+- **A test holds it** (`test_pointer_start.py`), both ways back - this
+  computer's own mouse (the grant, the screen's middle) and a crossing
+  (where it crosses): nothing moves at the two-second mark, the pointer is
+  put in place as it comes back and the capture counts from there, and it
+  does not jump to the start later. It passes on the code as it is. Three
+  changes to the code, in a copy of the tree, each caught: the start made
+  with the cursor elsewhere; a skipped start tried again later; the
+  capture not told of a put.
+- `test_pointer_start.py`, `test_driven_repeats.py` and
+  `test_monitors_linux.py` on the laptop: 68 passed. Ruff clean.
+
 ## 2026-12-24 (night, late) - the same position again is not put again (#49)
 
 - **#48's CI:** 15 of 15 on d4dd30a (its notes, over 3094d9d).

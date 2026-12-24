@@ -69,10 +69,16 @@ Install over the previous version, as a user would.
 - [ ] Open it again from a terminal inside VS Code (a snap): it still starts.
 - [ ] **Quit** from the tray, then open it from the app menu: the service stops
       and starts again (no password on 24.04+), and the tray comes back.
-- [ ] **The pointer's start:** about two seconds after the service starts,
-      the pointer jumps once, to where GNOME starts it (nine tenths of the
-      way across and down the main monitor). Then, without crossing first,
-      a copy's sign is at the pointer. Log out and in: nothing visibly
+- [ ] **The pointer's start:** with Nishro Link quit on the other computer,
+      restart the service here: about two seconds later the pointer jumps
+      once, to where GNOME starts it (nine tenths of the way across and
+      down the main monitor). Then, without crossing first, a copy's sign
+      is at the pointer. With the other computer connected, restart the
+      service here again: nothing jumps, once it is connected again within
+      those two seconds (the usual case) - the other computer has taken the
+      pointer back meanwhile. Bring the pointer back with this computer's
+      own mouse (it comes in the middle of the screen) or by crossing over:
+      a copy's sign is at the pointer at once. Log out and in: nothing visibly
       moves, and a copy's sign is at the pointer at once.
 - [ ] **Two monitors**, if a second can be plugged in: restart the computer
       and log in. The pointer reaches the second monitor's far edge,
