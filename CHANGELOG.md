@@ -245,6 +245,15 @@ version, below.
   and whenever a monitor is plugged in or out - a restart is no longer
   needed for a new monitor - and a computer whose monitors changed while
   its hub was away says so when it connects.
+- **Linux: a move to where Nishro Link last put the pointer did nothing.**
+  The kernel drops a position the virtual pointer already has. So when the
+  pointer came onto a Linux computer at the very spot it had last been put
+  there, after that computer's own mouse had moved it, it stayed where the
+  mouse had left it: until the next move when another computer drove it,
+  and until it met an edge when the computer's own mouse took over again -
+  meanwhile the sign after a copy could show away from it. Such a move now
+  changes by a fraction of a pixel first, so it always counts; nothing
+  visibly moves. In every version before.
 - **Windows that blinked.** *Add a device* rebuilt its list of steps about
   seven times a second while it connected, and the list blinked for as long
   as that lasted; now only the marks that move change. And a box with grey

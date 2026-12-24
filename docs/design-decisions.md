@@ -515,6 +515,27 @@ the same size, and a change made while the hub was away reaches it at the
 next handshake, which tells the hub this computer's size from the
 arrangement.
 
+**A move to where the pointer was is sent as a change.** The kernel drops
+an absolute value that an axis already has (its input core does, for every
+device), so a move to the very values the virtual pointer last sent is no
+movement. Right while nothing else has moved the pointer; wrong once the
+computer's own mouse has. Seen on the AIO (2026-12-24): a live check of the
+new axes saw no motion at its first spot, 0,0, as a new device's axes start
+at 0, while 0 landed right on each axis later in the run. Reading the code
+showed the same for the pointer coming onto the computer at the pixel it
+was last put on, after its own mouse moved it away: left where the mouse had
+put it, until the next move, or until an edge when that mouse took over
+again (the maintainer's choice: fixed in 1.2.0). The places that must count
+already sent a pixel off first (the start, the drop pad); now the injector
+does it for every move: it keeps what it last sent, and a move to the same
+values changes one axis by one value first, then goes where it was asked.
+One value is a fraction of a pixel on any real desktop, so nothing visibly
+moves. A move with one axis changed needs nothing: the desktop is given
+both, the unchanged one as last sent. Not a pixel-off step in the node at
+each crossing: every path that moves the pointer would need one (a
+crossing, a grant, a lost link, coming home), and only the injector knows
+what the kernel already has.
+
 **In one sentence:** low-level hooks and SendInput on Windows; evdev with a
 grab and uinput on Linux, because that is the one mechanism that works the
 same on Wayland, X11 and the login screen, at the price of the `input` group.
