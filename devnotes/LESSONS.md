@@ -655,7 +655,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   and the search asked on them too (2026-12-25). **Works:** a network
   card has a device behind it, `/sys/class/net/<name>/device`; a bridge,
   a VPN's tunnel and the loopback have none. Keep the route's address
-  whatever it is on, after the cards' when it is on no card (a VPN).
+  whatever it is on, after the cards' when it is on no card (a VPN). And
+  a VLAN, a bond or a macvlan has no device of its own either (the AIO's
+  note on that fix): follow `lower_<name>`, which sysfs links for what
+  each is made from - a bridge too, whose members for containers (veth)
+  and virtual machines (tap) are made from nothing.
 - **A new virtual device's first move to 0,0 moves nothing.** Its axes start
   at 0, and the kernel drops an absolute value that an axis already has.
   The live check of the new axes saw no motion at its first spot, 0,0,

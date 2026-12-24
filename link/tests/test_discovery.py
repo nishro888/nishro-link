@@ -166,10 +166,12 @@ def addresses(monkeypatch, route=None, interfaces=(), name=(), virtual=()):
     monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
 
 
-def interfaces_here(monkeypatch, tmp_path, have, cards, route=None, name=("127.0.1.1",)):
+def interfaces_here(monkeypatch, tmp_path, have, cards, route=None, name=("127.0.1.1",),
+                    lower=None):
     """A Linux computer as the kernel describes it: `have`, each interface in
     the system's order with its IPv4 address (None: none); `cards`, those with
-    a device behind them in sysfs; the route's address and the name's."""
+    a device behind them in sysfs; `lower`, what each is made from (sysfs:
+    lower_<name>); the route's address and the name's."""
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(socket, "if_nameindex", raising=False,
                         value=lambda: list(enumerate(have, 1)))
@@ -184,6 +186,8 @@ def interfaces_here(monkeypatch, tmp_path, have, cards, route=None, name=("127.0
         (tmp_path / interface).mkdir()
         if interface in cards:
             (tmp_path / interface / "device").mkdir()   # sysfs: a link to it
+        for made_of in (lower or {}).get(interface, ()):
+            (tmp_path / interface / f"lower_{made_of}").mkdir()   # a link too
     monkeypatch.setattr(discovery, "SYS_NET", str(tmp_path), raising=False)
     monkeypatch.setattr(discovery, "_route_address", lambda: route)
     monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
@@ -284,8 +288,65 @@ def test_a_network_on_a_bridge_keeps_its_address(monkeypatch, tmp_path):
     """A network card joined to a bridge (br0) for virtual machines: the
     computer's address, and its route, are the bridge's."""
     interfaces_here(monkeypatch, tmp_path, cards=["enp3s0"], route="192.168.1.20",
-                    have={"lo": "127.0.0.1", "enp3s0": None, "br0": "192.168.1.20"})
+                    have={"lo": "127.0.0.1", "enp3s0": None, "br0": "192.168.1.20"},
+                    lower={"br0": ["enp3s0"]})
     assert discovery.local_ipv4s() == ["192.168.1.20"]
+
+
+def test_a_vlan_on_a_card_is_a_network_of_its_own(monkeypatch, tmp_path):
+    """A VLAN has no device of its own in sysfs - it is made from one
+    (lower_eth0). Noted in the AIO's check of the network cards' rule: a
+    second network on one was left out. A macvlan is made the same way."""
+    interfaces_here(monkeypatch, tmp_path, cards=["eth0", "wlo1"], route="192.168.1.20",
+                    have={"lo": "127.0.0.1", "eth0": None, "wlo1": "192.168.1.20",
+                          "eth0.100": "10.0.100.5"},
+                    lower={"eth0.100": ["eth0"]})
+    assert discovery.local_ipv4s() == ["192.168.1.20", "10.0.100.5"]
+
+
+def test_a_bond_of_cards_is_a_network(monkeypatch, tmp_path):
+    """Two cables as one (bond0): made from both cards."""
+    interfaces_here(monkeypatch, tmp_path, cards=["eth0", "eth1"],
+                    have={"lo": "127.0.0.1", "eth0": None, "eth1": None,
+                          "bond0": "10.0.0.1"},
+                    lower={"bond0": ["eth0", "eth1"]})
+    assert discovery.local_ipv4s() == ["10.0.0.1"]
+
+
+def test_a_vlan_on_a_bond_is_made_from_its_cards(monkeypatch, tmp_path):
+    """Two steps down: bond0.100 is made from bond0, bond0 from the cards."""
+    interfaces_here(monkeypatch, tmp_path, cards=["eth0", "eth1"],
+                    have={"lo": "127.0.0.1", "eth0": None, "eth1": None,
+                          "bond0": None, "bond0.100": "10.0.100.5"},
+                    lower={"bond0": ["eth0", "eth1"], "bond0.100": ["bond0"]})
+    assert discovery.local_ipv4s() == ["10.0.100.5"]
+
+
+def test_a_bridge_a_card_is_joined_to_is_a_network_with_no_route_too(monkeypatch,
+                                                                    tmp_path):
+    """br0 holds the card and a virtual machine's tap; docker0 only its
+    containers' veths, which are made from nothing - so the one is the
+    network, the other this computer's own."""
+    interfaces_here(monkeypatch, tmp_path, cards=["enp3s0"],
+                    have={"lo": "127.0.0.1", "enp3s0": None, "br0": "192.168.1.20",
+                          "vnet0": None, "docker0": "172.17.0.1", "veth1a2b3c": None},
+                    lower={"br0": ["enp3s0", "vnet0"], "docker0": ["veth1a2b3c"]})
+    assert discovery.local_ipv4s() == ["192.168.1.20"]
+
+
+def test_an_interface_gone_from_sysfs_is_no_card(monkeypatch, tmp_path):
+    """Listed, then unplugged before its folder was read: no card, and the
+    rest are still listed."""
+    monkeypatch.setattr(discovery, "SYS_NET", str(tmp_path), raising=False)
+    assert discovery._on_a_card("usb0") is False
+
+
+def test_made_from_each_other_is_made_from_no_card(monkeypatch, tmp_path):
+    """sysfs has no such loop; if it ever had, the walk still ends."""
+    interfaces_here(monkeypatch, tmp_path, cards=[], route=None,
+                    have={"a": "10.0.0.1", "b": "10.0.0.2"},
+                    lower={"a": ["b"], "b": ["a"]})
+    assert discovery.local_ipv4s() == []
 
 
 def test_discovery_asks_on_no_bridge(monkeypatch, tmp_path):
