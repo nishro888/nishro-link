@@ -648,7 +648,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   computers on one cable) the route gives none either, and a broadcast to
   255.255.255.255 has nowhere to go; then each interface's own address
   is what there is: `SIOCGIFADDR` for each name `socket.if_nameindex()`
-  lists, the standard library only.
+  lists, the standard library only. **But not every interface:** the AIO,
+  with libvirt and Docker, listed `virbr0` (192.168.122.1) and `docker0`
+  (172.17.0.1) after its address - bridges no other computer can reach -
+  and the search asked on them too (2026-12-25). **Works:** a network
+  card has a device behind it, `/sys/class/net/<name>/device`; a bridge,
+  a VPN's tunnel and the loopback have none. Keep the route's address
+  whatever it is on, after the cards' when it is on no card (a VPN).
 - **A new virtual device's first move to 0,0 moves nothing.** Its axes start
   at 0, and the kernel drops an absolute value that an axis already has.
   The live check of the new axes saw no motion at its first spot, 0,0,
@@ -746,7 +752,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   ends were made LF (2026-12-24). Python and the tests do not mind; a
   byte-for-byte check does. **Works:** `git -c core.autocrlf=input archive`:
   every text file LF, as stored (only the pictures, and `.gitattributes`
-  with the one CR stored in it, then hold a CR).
+  with the one CR stored in it, then hold a CR). For every copy: the next
+  one went with CRLF again (2026-12-25). And the copy says which commit it
+  is, though no file in it does: `git archive` of a commit writes its ID
+  into the tar's first header (`comment=<id>`, read back with
+  `git get-tar-commit-id`) - tell whoever checks it where to look.
 - **GitHub cuts a commit's headline after 72 characters.** A merge script
   compared `gh pr view --json commits` (`messageHeadline`) with the
   subjects it expected. #44's subject has 75 characters and came back
