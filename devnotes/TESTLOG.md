@@ -4,6 +4,15 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - a test that waited 75 s for nothing (#54)
+
+- `test_each_window_gets_a_token_of_its_own` took 75.0 s on the laptop:
+  its three helpers never turn up, and each `attach` waited the whole
+  `ACCEPT_TIMEOUT` (25 s) for them - for tokens read at the launch. The
+  other tests with such a helper set it to 0.5-1 s; this one now 0.2 s:
+  0.62 s, five runs out of five passing. With every token made the same,
+  it still fails ("a token was used twice").
+
 ## 2026-12-25 (after midnight) - Linux with no default route (#53)
 
 - **#52's CI:** 15 of 15 on 98d8039.
