@@ -29,6 +29,35 @@ from link.runtime import RunLog                             # noqa: E402
 from test_node_live import FakeCapture, FakeInjector        # noqa: E402
 
 
+def test_nothing_is_collected_on_another_thread_during_a_window_test(tk_session):
+    """CI's Ubuntu 20.04 job: "Exception ignored in Variable.__del__ ...
+    main thread is not in main loop", and 7 s, in this module's test of a
+    service that stops answering. Its dialog's worker thread allocated, the
+    collector ran there and freed Tk variables earlier tests had left in
+    reference cycles - each a second's wait in tkinter. Here a thread
+    allocates enough to start the collector, and nothing may be freed by it
+    (conftest: tk_garbage_left_to_the_main_thread)."""
+    import threading
+    import weakref
+
+    class Cycle:
+        pass
+
+    left = Cycle()
+    left.me = left                                       # freed by the collector only
+    freed_on = []
+    weakref.finalize(left, lambda: freed_on.append(threading.current_thread().name))
+    del left
+
+    def allocate():
+        kept = [[] for _ in range(20000)]                # well past generation 0's limit
+        del kept
+    worker = threading.Thread(target=allocate, name="the dialog's worker")
+    worker.start()
+    worker.join()
+    assert "the dialog's worker" not in freed_on, "collected on the worker's thread"
+
+
 @pytest.fixture(scope="module")
 def root(tk_session):
     """A window of the one shared interpreter - see conftest.py."""
