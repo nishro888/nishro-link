@@ -86,6 +86,11 @@ Install over the previous version, as a user would.
       side, and a copy's sign is at the pointer, all without restarting
       Nishro Link. Unplug it: the pointer keeps to the monitor left, and
       the other computer's arrangement shows the change.
+- [ ] **Quiet while nothing changes:** leave the pointer on this computer,
+      copy nothing and plug nothing in or out for five minutes. Then
+      `journalctl --since "5 min ago" | grep -c "runuser:session): session opened"`
+      says about 10 (the monitors asked twice a minute; about 5 in Lite),
+      not about 100.
 
 **Together**
 

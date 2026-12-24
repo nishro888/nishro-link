@@ -836,7 +836,12 @@ an *additional* backend, never the only one.
   0..65535 whatever the size, spread by the desktop over the whole of it
   (`inject.ABS_STEPS`), so no new device is made. With more than one
   monitor listed, the pointer is put in step only once the session's are
-  seen (`Node._pointer_in_step`).
+  seen (`Node._pointer_in_step`). Each look is a program started (through
+  runuser: a login session, two lines in the journal), so they are asked
+  when something says they may have changed (`desktop.signs`: the kernel's
+  connectors, GNOME's `monitors.xml`, files read every half second) or a
+  desktop starts; at the mode's pace for ten seconds after; and twice a
+  minute otherwise, once in Lite (`Node._watch_displays`).
 - **Every move of the Linux pointer counts.** The kernel drops an absolute
   value an axis already has, so a move to the values the device last sent
   is no movement - wrong once the computer's own mouse has moved the

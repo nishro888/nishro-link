@@ -518,6 +518,29 @@ the same size, and a change made while the hub was away reaches it at the
 next handshake, which tells the hub this computer's size from the
 arrangement.
 
+**On Linux, the monitors are asked when something says they may have
+changed.** A look runs xrandr as the person, through runuser, which opens a
+login session and writes two lines to the journal: every 3 seconds, about
+2,400 lines an hour, and a program started each time (seen in the AIO's
+journal, 2026-12-24). Now small files are read every half second instead,
+as for the mouse settings (`MouseSettings`, dconf's file): what the kernel
+says of each connector in `/sys/class/drm` - a monitor in it, in use - a
+value the kernel keeps, not a probe of the monitor (reading it has not
+probed since 2015); and the time of each logged-in person's
+`~/.config/monitors.xml`, where GNOME's Settings keeps a new size, scale or
+arrangement, which the kernel does not see. When one changes, the monitors
+are asked at once, though never sooner after the last look than the mode's
+pace (3 s, 15 s in Lite), so signs that keep coming cost no more than
+before. Then at that pace for ten seconds, while the desktop sets the new
+arrangement up - and so too after a desktop starts, which sets its
+person's own arrangement up, and after a change a look found. Otherwise
+twice a minute (once in Lite), for what no file shows: a command, another
+desktop's settings. Windows has no such cost and keeps its 3 seconds. Not
+taken: hearing Mutter's own monitors-changed signal needs a program always
+running in the session, which Lite does without; starting xrandr outside a
+login session (setpriv) would change what the person's keyring and limits
+are for it - too wide a change for a release.
+
 **A move to where the pointer was is sent as a change.** The kernel drops
 an absolute value that an axis already has (its input core does, for every
 device), so a move to the very values the virtual pointer last sent is no
@@ -1078,6 +1101,7 @@ bug".
 | **An update had the service started again in the middle of the copy** | The setup asked the service to stop and closed it at once, still stopping. Windows took that for a crash, and the service's recovery started it again 2 s later, while the files were being replaced. Seen in the service's own log (a service that ran for 2 s) and the System log ("terminated unexpectedly"). | `sc stop` only asks: wait until the service says it has stopped, as the program's own service install did all along. Before closing a service the hard way, clear what starts it again. |
 | **Pushing against an edge cost the other computer two frames a report** | To make every move of the Linux pointer count, a move to the values last sent stepped one value off first - and while the driving mouse pushes against an edge with nothing beyond, the same position comes at every report. Noted in the computer's own check of that fix. | A fix that makes every repeat count makes every repeat cost: look for what sends repeats. Thin them where it can be known that nothing changed - here, where the computer's own mice are seen. |
 | **Ubuntu showed no address for the computer** | Three places worked out this computer's addresses. The search for devices asked the route and the computer's name; the window and setup asked the name only - and Debian and Ubuntu give the name 127.0.1.1. Seen in the AIO's Details: "Address: —". | One fact, one function: copies drift apart, and the one that was right was not the one shown. |
+| **The look at the monitors filled the journal** | On Linux the monitors are asked inside the person's session - xrandr through runuser - and that was every 3 seconds, all day; each runuser is a login session opened and closed, two lines in the journal. Seen in the AIO's journal: about 2,400 lines an hour. | What runs on a timer costs at every tick. Find what can be read for nothing - a file the kernel or the desktop keeps - and start the program when it says something changed, with a slow look besides for what it cannot show. |
 
 ---
 
