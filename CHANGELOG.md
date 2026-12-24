@@ -228,8 +228,11 @@ version, below.
   until it first went over or met an edge: Nishro Link had nowhere to read
   where the pointer started. It now puts the pointer at its start - near
   the bottom right of the main screen, where Ubuntu puts it at a login -
-  two seconds after it starts and each time someone logs in. After an
-  update the pointer jumps there once; at a login nothing visibly moves.
+  two seconds after it starts and each time someone logs in; at a login
+  nothing visibly moves. After an update the pointer jumps there once,
+  unless another computer has it at that moment - usually so, as that
+  one takes the pointer back while this one restarts - and then it is
+  put in place as it comes back, as at any handover.
 - **Ubuntu: a second *find the pointer* soon after the first showed
   nothing**, and the log said GNOME's Locate Pointer could not be used: the
   first was still keeping GNOME's setting on for its ripple. A second shake
