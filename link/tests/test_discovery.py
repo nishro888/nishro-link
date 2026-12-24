@@ -154,6 +154,60 @@ def test_local_addresses_exclude_loopback_and_link_local():
         assert not a.startswith(("127.", "169.254.", "0."))
 
 
+# ------------------------------------------------- this computer's addresses
+def test_the_address_others_reach_comes_first_and_the_names_after(monkeypatch):
+    """The address this computer sends from to the rest of the network - the
+    default route's - is the one another computer can reach: first, then
+    any other its name has (on Windows, a virtual adapter's too)."""
+    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
+    monkeypatch.setattr(discovery, "_name_addresses",
+                        lambda: ["192.168.56.1", "192.168.1.20", "127.0.0.1"])
+    assert discovery.local_ipv4s() == ["192.168.1.20", "192.168.56.1"]
+
+
+def test_a_name_on_127_0_1_1_still_gives_the_address_others_reach(monkeypatch):
+    """Debian and Ubuntu give the computer's name 127.0.1.1 (/etc/hosts), so
+    the name's addresses are that one only."""
+    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    assert discovery.local_ipv4s() == ["192.168.1.20"]
+
+
+def test_no_route_and_nothing_for_the_name_is_no_address(monkeypatch):
+    monkeypatch.setattr(discovery, "_route_address", lambda: None)
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    assert discovery.local_ipv4s() == []
+
+
+class Probe:
+    """A UDP socket as the OS has it: no address of its own until connect()
+    has the OS pick the interface it would send from - Windows refuses to
+    say, Linux says 0.0.0.0. connect() sends nothing."""
+
+    def __init__(self, *args):
+        self.to = None
+
+    def connect(self, to):
+        self.to = to
+
+    def getsockname(self):
+        if self.to is None:
+            raise OSError("not connected")
+        return ("192.168.1.20", 50000)
+
+    def close(self):
+        pass
+
+
+def test_the_route_is_asked_without_sending_anything():
+    assert discovery._route_address(make=Probe) == "192.168.1.20"
+
+
+def test_the_route_here_is_a_real_address_or_none():
+    got = discovery._route_address()
+    assert got is None or (got.count(".") == 3 and not got.startswith("0."))
+
+
 # ------------------------------------------- asking from the responder's port
 def test_asking_from_the_responders_own_port_gets_the_answer_there(aio):
     """Why questions are sent from 8770: the answer is addressed to wherever the

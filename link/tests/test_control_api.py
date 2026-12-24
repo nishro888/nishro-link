@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, __file__.rsplit("test_control_api", 1)[0])
 
-from link import config, control_api, pairing  # noqa: E402
+from link import config, control_api, discovery, pairing  # noqa: E402
 from link.desk import simple                # noqa: E402
 from link.node import Node, NodeCore          # noqa: E402
 from link.runtime import RunLog               # noqa: E402
@@ -116,6 +116,17 @@ def test_it_listens_on_loopback_only(api):
 
 
 # -------------------------------------------------------------- status
+def test_details_show_the_address_others_reach_on_ubuntu_too(api, monkeypatch):
+    """Debian and Ubuntu give the computer's name 127.0.1.1 (/etc/hosts),
+    and the status asked the name only: seen on the AIO, Details said
+    "Address: —". It asks as discovery does, the default route's first."""
+    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    code, body = get(api, "/api/status")
+    assert code == 200
+    assert json.loads(body)["addresses"] == ["192.168.1.20"]
+
+
 def test_status_says_what_is_actually_happening(api):
     code, body = get(api, "/api/status")
     s = json.loads(body)

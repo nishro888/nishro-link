@@ -4,6 +4,39 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (night, late) - Ubuntu's own address (#51)
+
+- **#49's CI:** 15 of 15 on c9a0884. **#50's:** 15 of 15 on 16d565a.
+- **The bug** (seen on the AIO; the maintainer's rule: what is raised is
+  fixed in 1.2.0): its Details said "Address: —", and `--setup` on a
+  listening computer printed "this machine's IP" where an address to type
+  belongs. Both asked the computer's name for its addresses, and Debian
+  and Ubuntu give the name 127.0.1.1 (`/etc/hosts`); the search for
+  devices (`discovery.local_ipv4s`) asked the route first and had them
+  right. Since 0.9.
+- **Shown on the laptop, with the old code** and the name made to resolve
+  to 127.0.1.1 only, as there: the window's and setup's functions found
+  no address, discovery's found one.
+- **The fix:** one function, `discovery.local_ipv4s` - the route's address
+  first (a UDP socket connected to 192.0.2.1, which sends nothing), then
+  the name's - for the window's status (`control_api.my_addresses` is now
+  that function under its old name, so the docs' screenshots still show
+  a made-up address) and for setup. On Windows the route's address now
+  comes first too.
+- **Tests, written first:** 7 new - the order; a name on 127.0.1.1; no
+  route; the socket connected before it is read (a stand-in that has no
+  address until then: Windows refuses to say, Linux says 0.0.0.0); the
+  route here a real address or none; Details' addresses; setup's
+  printout. On 16d565a those 7 fail and the other 156 in their files
+  pass. Seven changes to the fix, each caught: the route not asked; the
+  name's first; 127.x kept; no route not allowed for; the socket not
+  connected (caught only once the stand-in was written - on Windows the
+  refusal had hidden it); Details asking the name only; setup asking the
+  name only.
+- `test_discovery.py`, `test_cli.py`, `test_control_api.py`,
+  `test_start.py` and `test_service.py` on the laptop: 222 passed. Ruff
+  clean.
+
 ## 2026-12-24 (night, late) - the pointer's start with another computer connected (#50)
 
 - **What the AIO's install showed** (below, #49's section): no "the

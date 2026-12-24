@@ -176,6 +176,23 @@ def test_startup_with_an_arrangement_missing_this_machine_adds_it():
     assert "laptop" in lay.names() and lay.overlaps() == []
 
 
+def test_setup_on_a_hub_prints_the_address_to_type(monkeypatch, tmp_path, capsys):
+    """Seen on the AIO: Debian and Ubuntu give the computer's name 127.0.1.1
+    (/etc/hosts), and setup asked the name only - so on a hub it printed
+    "this machine's IP" where the address to type on the other computer
+    belongs. It asks as discovery does, the default route's first."""
+    from link import discovery, nishro_link
+    monkeypatch.setattr(discovery, "_route_address", lambda: "192.168.1.20")
+    monkeypatch.setattr(discovery, "_name_addresses", lambda: ["127.0.1.1"])
+    monkeypatch.setattr(nishro_link, "detect_screen", lambda: (1920, 1080))
+    answers = iter(["y", "left", "2468"])          # listen; the other's side; a PIN
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    nishro_link.setup(config.merge(config.DEFAULTS, {"node": "aio"}),
+                      tmp_path / "config.json")
+    out = capsys.readouterr().out
+    assert "  IP       192.168.1.20\n" in out
+
+
 def test_setup_on_the_command_line_runs(monkeypatch, tmp_path):
     """`nishro-link --setup` (install-windows.ps1 runs it) raised an
     UnboundLocalError instead: the engine later named the result of its
