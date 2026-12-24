@@ -153,8 +153,9 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   `test_each_window_gets_a_token_of_its_own` waited `ACCEPT_TIMEOUT`, 25 s,
   three times: 75 s, a fifth of the suite (2026-12-25). **Works:** with
   `FakeHelper(speak=False)`, or anything else that never comes, set the
-  timeout short in the test, as its neighbours do; `--durations=10` finds
-  the next one.
+  timeout short in the test, as its neighbours do. The next one shows in
+  CI's log: every test run there ends with its ten slowest
+  (`--durations=10`, held by `test_ci.py`).
 - **The tests switch discovery's network off** (`conftest.py`:
   `discovery.NETWORK = False`), so `discovery._targets` lists no
   broadcast address at all there. A test of those targets failed on the
