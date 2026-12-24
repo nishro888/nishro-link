@@ -725,9 +725,15 @@ class NodeCore:
         want = normal_parts(parts, w, h)
         if (m.w, m.h, m.parts) == (int(w), int(h), want):
             return a
+        # A machine's size is its own to know (where it sits is the hub's),
+        # so a peer keeps the new one at once as well as telling the hub. It
+        # used to wait for the hub's answer: meanwhile the pointer was worked
+        # out on the new size but crossed on the old one - and with the hub
+        # away the change was lost, as the handshake tells the hub this
+        # machine's size from the arrangement (Node._say_hello).
+        self.layout.resize(me, w, h, want)
+        self.adopt_layout(self.layout, keep_cursor=True)
         if self.arbiter:
-            self.layout.resize(me, w, h, want)
-            self.adopt_layout(self.layout, keep_cursor=True)
             a.send.append(protocol.layout_msg(self.layout.to_dict(), self.placement))
             a.placement_changed = True
         else:
@@ -1118,7 +1124,14 @@ class Node:
         self.at_screen = _linux_sessions()
         self.STEP_AFTER_S = 2.0
         self.DESKTOPS_EVERY_S = 0.5
+        # A session's monitors not seen yet, where the kernel lists more than
+        # one (Desktop.guessed): asked every MONITORS_RETRY_S for up to
+        # MONITORS_WAIT_S before the pointer is put in step.
+        self.MONITORS_WAIT_S = 10.0
+        self.MONITORS_RETRY_S = 1.0
         self._in_step_for = None      # the session the pointer was put in step in
+        self._monitors_for = None     # ...the one its monitors are waited for in
+        self._monitors_by = 0.0       # ...until then
         self._desktops_seen = None    # session.desktops() at the last check
         self.on_devices = None        # (event, name, info) - a device joined or left
         self.session = None
@@ -2985,6 +2998,12 @@ class Node:
         (STEP_AFTER_S): after an update, the pointer is put in step then, not
         after Lite's fifteen seconds. On Linux the wait is cut short when a
         person's desktop starts (_desktop_started, every DESKTOPS_EVERY_S).
+
+        The monitors first, then the pointer on them: at boot nobody is
+        logged in to ask, and the desktop was the kernel's first monitor - on
+        two, the pointer was put in step on one monitor's size, somewhere
+        else on the real desktop. While a session's monitors are waited for
+        (_pointer_in_step), they are asked every MONITORS_RETRY_S.
         """
         due = time.monotonic() + self.STEP_AFTER_S
         between = self.DESKTOPS_EVERY_S if self.at_screen is not None else float("inf")
@@ -2994,18 +3013,36 @@ class Node:
             if not started and time.monotonic() < due:
                 continue
             due = time.monotonic() + self._displays_every()
-            # First: a desktop that has just started is not in front of the
-            # person yet, and xrandr can take a moment there.
-            self._pointer_in_step()
-            try:
-                d = self.detect_desktop()
-            except Exception:
-                d = None
+            d = self._look_at_displays()
             if d is not None:
                 changed = d != self.desktop_now
                 self.desktop_now = d        # the newest: its main display too
                 if changed:
                     self._displays_changed(d)
+            if self._pointer_in_step():
+                due = min(due, time.monotonic() + self.MONITORS_RETRY_S)
+
+    def _look_at_displays(self):
+        """The displays as they are now; None to keep the ones known.
+
+        On Linux they are asked in the person's session (xrandr), and failing
+        that are a guess (Desktop.guessed): the kernel's first monitor, and
+        how many it lists. A guess does not replace monitors seen while the
+        kernel lists as many as were seen - nothing plugged in or out that it
+        could tell. xrandr can fail once, in a desktop just started or a busy
+        one, and at the login screen there is nobody to ask: taken for the
+        desktop, one monitor would shrink the pointer's edges and the
+        arrangement, and the group would be told twice."""
+        try:
+            d = self.detect_desktop()
+        except Exception:
+            return None
+        now = self.desktop_now
+        if (getattr(d, "guessed", 0) and now is not None
+                and not getattr(now, "guessed", 0)
+                and d.guessed == (len(now.parts) or 1)):
+            return None
+        return d
 
     def _desktop_started(self) -> bool:
         """Linux: has a person's desktop started since the last check
@@ -3033,9 +3070,10 @@ class Node:
         logins.forget()
         return True
 
-    def _pointer_in_step(self) -> None:
+    def _pointer_in_step(self) -> bool:
         """Linux: put the pointer where this computer starts working it out
-        from, once in each session, as soon as its desktop has started.
+        from, once in each session, as soon as its desktop has started - and
+        its monitors are known. True while they are waited for.
 
         Wayland tells no program where the pointer is, so the capture works it
         out from the mouse (capture_linux), and it has nowhere to read a start
@@ -3053,45 +3091,73 @@ class Node:
         computer drives this one (its moves put it in place); not in the
         middle of a drag, which would take whatever it holds along - the next
         look then.
+
+        Nor on a guess short of the desktop (Desktop.guessed): the kernel
+        lists more monitors than the one the desktop was taken for, before
+        anyone logged in to ask. Put where GNOME starts it on one monitor's
+        size, the pointer would be put somewhere else on the real desktop.
+        The session's monitors are waited for, MONITORS_WAIT_S from its
+        desktop's start; never seen, the pointer is left as it is, in step
+        again once it meets an edge - and the log says why. One monitor
+        listed is the desktop's size: nothing to wait for.
         """
         logins = self.at_screen
         if logins is None:
-            return
+            return False
         try:
             s = logins.active()
             if not s:
-                return                   # the login screen: nobody's session yet
+                return False             # the login screen: nobody's session yet
             which = (s.get("id"), s.get("user"))
             if which == self._in_step_for or not logins.desktop_up(s):
-                return                   # done; or GNOME has not put its pointer yet
+                return False             # done; or GNOME has not put its pointer yet
         except Exception:
-            return
+            return False
         if self.driven_from() is not None:
             self._in_step_for = which    # its moves put the pointer in place
-            return
+            return False
+        if getattr(self.desktop_now, "guessed", 0) > 1:
+            if self._monitors_for != which:
+                self._monitors_for = which
+                self._monitors_by = time.monotonic() + self.MONITORS_WAIT_S
+            if time.monotonic() < self._monitors_by:
+                return True              # its monitors not seen yet: asked again soon
+            self._in_step_for = which
+            self._log_async(f"the pointer not put in step: this computer's monitors "
+                            f"could not be seen in {self.MONITORS_WAIT_S:g} s (xrandr "
+                            f"in the session); it is worked out from where it was")
+            return False
         main = getattr(self.desktop_now, "primary", ())
         with self._lock:
             if self._left_held:
-                return                   # a drag: at the next look
+                return False             # a drag: at the next look
             self._in_step_for = which
             spot = self.core.pointer_to_start(main)
             if spot is None:
-                return                   # the cursor is on another computer
+                return False             # the cursor is on another computer
             x, y = spot
             self._inject(("move_abs", x, y + 1))   # a change, or it is no movement
             self._inject(("move_abs", x, y))
         self._log_async(f"the pointer put at {x},{y}, where the desktop starts it: "
                         f"this computer works it out from there")
+        return False
 
     def _displays_changed(self, d) -> None:
         n = len(d.parts) or 1
         self._log_async(f"displays changed: {n} display{'s' if n != 1 else ''}, "
                         f"desktop {d.w}x{d.h}")
+        # Windows counts from the main monitor's corner, which a monitor to
+        # its left moves (set_origin); Linux works the pointer out on the
+        # desktop's size (set_screen).
         live = False
         for part in (self.capture, self.injector):
             f = getattr(part, "set_origin", None)
             if f is not None:
                 f(d.x, d.y)
+                live = True
+            f = getattr(part, "set_screen", None)
+            if f is not None:
+                f(d.w, d.h)
                 live = True
         if not live:
             self._log_async("the arrangement has the new displays; restart Nishro "

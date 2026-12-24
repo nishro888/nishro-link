@@ -636,6 +636,20 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   (`gh api -H "Accept: application/vnd.github.raw"
   "repos/GNOME/mutter/contents/<path>?ref=50.1"`, into a folder of its own),
   and wait for the sign it gives (the socket), not for logind.
+- **A fallback must say it is one.** At boot there is no session to ask for
+  the monitors, and the kernel's first monitor came back as a desktop like
+  any other: the capture and the virtual pointer were made on it and kept
+  it, and on two monitors the pointer was worked out on one monitor's size
+  after every boot (found 2026-12-24, reading the code for #41). **Works:**
+  the guess marked as one (`Desktop.guessed`, with how many monitors the
+  kernel lists), and code that waits for the real answer where the guess is
+  known to be short - and never lets a guess replace what was seen.
+- **A fact only this machine knows is kept here at once, then told.** A peer
+  kept its own new size only when the hub sent the arrangement back: with
+  the hub away the change was lost, and the next handshake told the hub the
+  old size (2026-12-24). **Works:** a peer resizes its own box itself and
+  tells the hub; the hub's arrangement, when it comes, still decides where
+  everything sits.
 
 ## The tools used to do the work
 
