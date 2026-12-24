@@ -89,10 +89,13 @@ def should_capture(name: str, key_codes, rel_codes) -> bool:
 class LinuxCapture:
     def __init__(self, screen=(1920, 1080), settings=None):
         self.sink = None
-        self.sw, self.sh = screen
+        # The desktop's size, the whole of it: where the pointer is kept
+        # (set_screen). One pair, read once a frame.
+        self._size = (int(screen[0]), int(screen[1]))
         self._sup_mouse = False
         self._sup_kb = False
-        self._x, self._y = self.sw // 2, self.sh // 2   # our own idea of the pointer
+        w, h = self._size
+        self._x, self._y = w // 2, h // 2   # our own idea of the pointer
         # ...to a fraction of a pixel, as the desktop keeps it: a slow
         # crawl moves it less than a pixel a count.
         self._fx, self._fy = float(self._x), float(self._y)
@@ -190,6 +193,18 @@ class LinuxCapture:
         hazard as on Windows - see WinCapture.note_injected."""
         self._x, self._y = int(x), int(y)
         self._fx, self._fy = float(self._x), float(self._y)
+
+    def set_screen(self, w: int, h: int) -> None:
+        """The desktop has a new size (Node._displays_changed): a monitor
+        plugged in or out, or a login showing more of them than the kernel's
+        first, which is all there is to go by before anyone logs in. Kept
+        to the old size, the pointer worked out here stopped in the middle
+        of a desktop that grew. Where it is now is not known: the count goes
+        on from where it was, inside the new edges."""
+        w, h = max(1, int(w)), max(1, int(h))
+        self._size = (w, h)
+        self._fx, self._fy = _clamp(self._fx, w), _clamp(self._fy, h)
+        self._x, self._y = int(self._fx), int(self._fy)
 
     def open_mice(self, on: bool) -> None:
         """Leave this computer's mice with the desktop while input otherwise
@@ -454,8 +469,9 @@ class LinuxCapture:
             # pointer, and NodeCore puts it back on the pad - note_injected.
             # Only the acceleration had to see the frame, as libinput did.
             return
-        self._fx = _clamp(self._fx + ax, self.sw)
-        self._fy = _clamp(self._fy + ay, self.sh)
+        w, h = self._size
+        self._fx = _clamp(self._fx + ax, w)
+        self._fy = _clamp(self._fy + ay, h)
         self._x, self._y = int(self._fx), int(self._fy)
         self.sink.on_pointer(self._x, self._y, dx, dy)
 
