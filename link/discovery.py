@@ -117,6 +117,10 @@ class Responder:
     rename, a new port or a change of role is answered correctly at once.
     """
 
+    # Where it listens: "" is every network, where the questions come from.
+    # The test suite sets loopback (conftest.py), as it does for a hub.
+    LISTEN_ON = ""
+
     def __init__(self, port: int, identity, log=None):
         self.port = int(port)
         self.identity = identity          # () -> {name, id, port, waiting}
@@ -129,17 +133,20 @@ class Responder:
         self._asking = None
         self._ask_lock = threading.Lock()
 
-    def start(self) -> bool:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    def start(self, make=None) -> bool:
+        s = (make or socket.socket)(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             runtime.exclusive(s)
-            s.bind(("", self.port))
+            s.bind((self.LISTEN_ON, self.port))
         except OSError as e:
             s.close()
             self.log(f"discovery: cannot listen on UDP {self.port} ({e}) - other "
                      f"devices will not find this one by name")
             return False
-        _join_group(s)
+        if self.LISTEN_ON in ("", "0.0.0.0"):
+            # Bound to one address, a socket gets nothing sent to the group,
+            # and joining would only tell the network it is listening.
+            _join_group(s)
         s.settimeout(0.5)
         self._sock = s
         self._stop = False
