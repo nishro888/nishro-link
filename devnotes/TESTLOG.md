@@ -4,6 +4,86 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (late morning) - the sign far from the pointer on the AIO: cause, fix, measured
+
+- **Reported** by the maintainer after the morning's installs: on the AIO,
+  *Copied* showed far from the pointer.
+- **The cause** (the code, and the AIO's answers): the AIO's own mouse moves
+  the pointer, and Nishro Link reads only its counts; the capture added them
+  up, while GNOME moves the pointer by libinput's acceleration. There: GNOME
+  50.1 on Wayland, one 1920x1080 monitor at scale 1, accel-profile
+  `default` (adaptive) at speed 0, neither mouse with a MOUSE_DPI (so 1000),
+  libinput 1.31.1. Driven from the laptop, the AIO's pointer is put in place
+  exactly (absolute moves): only its own mouse drifted.
+- **Measured there** by its assistant, the maintainer's hand on the mouse
+  for 29 s: every frame of the mouse (evdev), libinput's own numbers for
+  each (`libinput debug-events`, at GNOME's profile and speed) and the
+  pointer (a full-screen Tk window). The counts added up ended 594 px from
+  the pointer, 993 px at most.
+- **The fix** (`fix/linux-pointer-acceleration`): `link/pointer_accel.py`,
+  libinput 1.31.1's mouse filters ported (the filter files are the same in
+  1.33.1, by diff); `capture_linux` gives it whole frames at their kernel
+  times, only the frames the desktop saw, with GNOME's settings and udev's
+  MOUSE_DPI.
+- **The port against libinput itself:** the recording's 2,185 frames that
+  libinput saw (it started 10 frames late; the assistant found it and lined
+  the two up) replayed through the port. Every frame matched libinput's
+  numbers within its two-decimal printing (largest difference 0.006 px);
+  summed over the run, (-0.01, +0.07) px.
+- **The probe's 351 px, explained:** libinput's own numbers added up ended
+  351 px from Tk's pointer. The service's journal (read by the AIO's
+  assistant) has control going to the laptop and back 9 times in the 29 s,
+  and at each return the service put the pointer where the cursor came in:
+  an absolute move, which no mouse frame reports. The probe's sum never
+  heard of those; the capture does (`note_injected`). The service puts the
+  pointer there 30-45 ms before it lets go of the mouse, so no frame comes
+  between the two.
+- **The whole recording through the capture itself** (a replay here): every
+  frame into `LinuxCapture._handle` as evdev events at its kernel time, and
+  at each return the place the service put the pointer, just before the
+  first frame after it. Against Tk's 1,668 positions while the cursor was on
+  the AIO: median 0.8 px, 99% 1.3 px (Tk times a position when its handler
+  runs, never early; the nearest moment in the 0.1 s before each, 1.4 px at
+  worst). Where the mouse rested: 1.0 px at worst. At the end (926.1, 639.4)
+  where the pointer was at (926, 639): Tk gives whole pixels. Without the
+  returns, the same replay gives the probe's 351 px. So the 351 px came from
+  the probe, not from the port or the capture.
+- **Seen in the same journal, not part of this fix:** a second *find the
+  pointer* 1.8 s after the first showed nothing, and the log gave the wrong
+  reason ("not GNOME, or no one logged in"): the first was still holding
+  `locate_gnome`'s lock, which it keeps until GNOME's setting is put back
+  (1.6 s after the ripple starts). That putting back is also what wrote the
+  person's dconf file inside the recording.
+- **Tests, written first:** 7 of the 9 new capture tests failed on the old
+  code - a quick flick 700 where the desktop puts 880, a crawl 530 for 523,
+  a frame as two moves, the edge's last move without its x, a 1600-dpi mouse
+  820 for 880 - and pass with the fix; 2 more and 6 on GNOME's settings
+  after. Each guard taken out once, to see a test fail: grabbed frames fed
+  to the acceleration; settings not reaching a mouse already moving; the
+  position moved while the mouse is left with the desktop; a replaced mouse
+  keeping the old one's dpi. 42 tests of the port's numbers, worked out by
+  hand from libinput's formulas.
+- **The laptop's full suite:** 2,816 passed, 7 skipped, 2 failed.
+  `test_features` caught the new loop that reads GNOME's settings, not yet in
+  `features.LOOPS`: it is listed now (`ALWAYS`: the pointer's place decides
+  the edges in Lite too), and the feature, capture, port and package tests
+  pass (155). The other was `test_inject_win`'s exact-pointer test, which
+  fails while the service runs on the laptop: the pointer landed off the
+  desktop at (-124, 741). Ruff clean.
+- **CI on #40 (c6fba32):** 15 of 15.
+- **The AIO, from a source copy of c6fba32** (Python 3.14, nothing
+  installed, its service untouched): the fix's four test files, 155 passed.
+  The whole suite headless: 2,399 passed, 344 skipped. With `xvfb-run`:
+  2,650 passed, 99 skipped. None failed in either. That is 61 more passed
+  than 3eec416's runs, exactly the new tests, with the skips unchanged.
+  Then the fix's own code was run as the person on the real machine: udev's
+  entries for both mice (no MOUSE_DPI, not a trackpoint), and GNOME's
+  settings read as ('adaptive', 0.0), not read again when nothing changed.
+- **Found while checking, now in the limits:** the place starts at the
+  screen's centre when the service starts, so after an update made while
+  someone works, the sign can show away from the pointer until it next
+  crosses or meets an edge. In every version.
+
 ## 2026-12-24 (morning) - 1.2.0 installed on both, as a user would
 
 - **The laptop:** the Release run's setup (sha256 below), run over the

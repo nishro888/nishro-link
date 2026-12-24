@@ -12,8 +12,10 @@ captures AND injects at once, so without that check a node reads back its own
 injections, claims the baton, and feeds back forever at wire speed.
 
 Unlike Windows there is no absolute pointer to read - evdev gives relative
-deltas - so on_pointer() is synthesised from a position this module tracks
-itself while unsuppressed.
+deltas, and Wayland tells no program where the pointer is - so on_pointer()
+is synthesised from a position this module keeps itself while unsuppressed:
+the mouse's counts, accelerated as the desktop accelerates them
+(pointer_accel), with the desktop's own settings (MouseSettings).
 
 Mice can be left with the desktop while input otherwise goes elsewhere
 (open_mice): a drag of files from here, let go of on another computer, must
@@ -25,10 +27,11 @@ from __future__ import annotations
 import glob
 import os
 import selectors
+import subprocess
 import threading
 import time
 
-from . import keymap
+from . import keymap, pointer_accel
 from .inject import VIRTUAL_DEVICE_NAME
 
 KEY_LEFTCTRL, KEY_RIGHTCTRL = 29, 97
@@ -49,6 +52,10 @@ MEDIA_KEYS = frozenset({113, 114, 115, 163, 164, 165, 166})
 # computer anyway (NodeCore.local_key presses them here again).
 SYSTEM_KEYS = keymap.SYSTEM
 RESCAN_S = 2.0      # how often to look for a keyboard or mouse that has just appeared
+SYN_REPORT = 0      # the end of a frame: the desktop moves the pointer once per frame
+SETTINGS_S = 10.0   # how often to look whether GNOME's mouse settings may have changed
+SETTINGS_RETRY_S = 60.0   # ...and, when they could not be read, to try again
+UDEV_DATA = "/run/udev/data"   # udev's database: what it knows of each device
 # The keys that make a device a keyboard: the letters. A mouse's side buttons
 # may be keys, a keyboard's media device has no letters and no pointer.
 TYPING_KEYS = frozenset(range(16, 26)) | frozenset(range(30, 39)) | \
@@ -80,12 +87,23 @@ def should_capture(name: str, key_codes, rel_codes) -> bool:
 
 
 class LinuxCapture:
-    def __init__(self, screen=(1920, 1080)):
+    def __init__(self, screen=(1920, 1080), settings=None):
         self.sink = None
         self.sw, self.sh = screen
         self._sup_mouse = False
         self._sup_kb = False
         self._x, self._y = self.sw // 2, self.sh // 2   # our own idea of the pointer
+        # ...to a fraction of a pixel, as the desktop keeps it: a slow
+        # crawl moves it less than a pixel a count.
+        self._fx, self._fy = float(self._x), float(self._y)
+        self._counts = {}         # path -> [dx, dy]: a frame's counts, until its SYN_REPORT
+        # path -> pointer_accel.MouseAccel, one per mouse as libinput keeps
+        # one, or None for a trackpoint (its counts as they are).
+        self._accel = {}
+        # GNOME's accel-profile and speed, as last read - libinput's
+        # defaults until then - and where they are read from.
+        self._mouse_settings = ("adaptive", 0.0)
+        self._settings = settings
         self._devs = []
         self._paths = {}          # /dev/input/eventN -> the device open there
         self._skipped = {}        # path -> inode: looked at, not a keyboard or mouse
@@ -124,9 +142,26 @@ class LinuxCapture:
                     "(sudo usermod -aG input $USER) and log back in.")
             raise RuntimeError("No keyboard or mouse input devices found.")
         threading.Thread(target=self._run, daemon=True).start()
+        if self._settings is None:
+            self._settings = MouseSettings()
+        threading.Thread(target=self._watch_settings, daemon=True).start()
 
     def stop(self):
         self._stop = True
+
+    def _watch_settings(self):
+        """GNOME's mouse settings, looked at every SETTINGS_S. On a thread
+        of its own: reading them may start a program, and the reading thread
+        must never wait (P1). A tuple, swapped whole, so the reading thread
+        sees the old settings or the new, never half of each."""
+        while not self._stop:
+            try:
+                got = self._settings.poll()
+                if got is not None:
+                    self._mouse_settings = got
+            except Exception:
+                pass                     # P4: fail open - the last settings stand
+            time.sleep(SETTINGS_S)
 
     def set_suppress(self, mouse: bool, keyboard: bool,
                      cursor_here: bool = False):
@@ -154,6 +189,7 @@ class LinuxCapture:
         movement is measured from a position the pointer left long ago. Same
         hazard as on Windows - see WinCapture.note_injected."""
         self._x, self._y = int(x), int(y)
+        self._fx, self._fy = float(self._x), float(self._y)
 
     def open_mice(self, on: bool) -> None:
         """Leave this computer's mice with the desktop while input otherwise
@@ -257,6 +293,10 @@ class LinuxCapture:
                     self._taken.discard(path)
                     for code in [c for c, p in self._here.items() if p == path]:
                         del self._here[code]     # nothing held on a device gone
+                    # A device plugged in at this path later is another
+                    # device, with an acceleration of its own (libinput's too).
+                    self._accel.pop(path, None)
+                    self._counts.pop(path, None)
         _close(d)
 
     def _regrab(self):
@@ -349,13 +389,16 @@ class LinuxCapture:
 
         elif e.type == ec.EV_REL:
             if e.code == ec.REL_X:
-                self._motion(e.value, 0)
+                self._motion(e.value, 0, dev)
             elif e.code == ec.REL_Y:
-                self._motion(0, e.value)
+                self._motion(0, e.value, dev)
             elif e.code == ec.REL_WHEEL:
                 self.sink.on_wheel(0, e.value)
             elif e.code == ec.REL_HWHEEL:
                 self.sink.on_wheel(e.value, 0)
+
+        elif e.type == ec.EV_SYN and e.code == SYN_REPORT:
+            self._moved(dev, e)
 
     def _numpad(self, code, val):
         """A number-pad key as this computer's Num Lock means it - the
@@ -375,17 +418,154 @@ class LinuxCapture:
             self._numpad_as.pop(code, None)
         return meant
 
-    def _motion(self, dx, dy):
+    def _motion(self, dx, dy, dev=None):
         if self._sup_mouse:
             self.sink.on_motion(dx, dy)
+        # Added up until the frame's end, as libinput adds them: the desktop
+        # moves the pointer once a frame, by the whole frame (_moved).
+        path = getattr(dev, "path", None)
+        counts = self._counts.get(path)
+        if counts is None:
+            self._counts[path] = [dx, dy]
+        else:
+            counts[0] += dx
+            counts[1] += dy
+
+    def _moved(self, dev, e):
+        """A frame's end. Not suppressing, the desktop is moving the real
+        pointer and will not say where it put it, so the move is worked out
+        here as the desktop works it out. Stopping at the screen's edge here
+        is what lets NodeCore see the movement the edge ate, which is what
+        carries the cursor onto the next machine."""
+        path = getattr(dev, "path", None)
+        counts = self._counts.pop(path, None)
+        if counts is None:
             return
-        # Not suppressing: the compositor is moving the real pointer and we
-        # cannot read where it put it, so we track it ourselves. Clamping here is
-        # what lets NodeCore see movement the screen edge ate, which is what
-        # carries the cursor onto the next machine.
-        self._x = max(0, min(self.sw - 1, self._x + dx))
-        self._y = max(0, min(self.sh - 1, self._y + dy))
+        if path in self._taken:
+            return                # grabbed: the desktop never saw this frame
+        dx, dy = counts
+        acc = self._accel_for(path)
+        if acc is None:
+            ax, ay = float(dx), float(dy)
+        else:
+            ax, ay = acc.move(dx, dy, e.sec * 1000000 + e.usec)
+        if self._sup_mouse:
+            # A mouse left with the desktop (open_mice): the desktop moved the
+            # pointer, and NodeCore puts it back on the pad - note_injected.
+            # Only the acceleration had to see the frame, as libinput did.
+            return
+        self._fx = _clamp(self._fx + ax, self.sw)
+        self._fy = _clamp(self._fy + ay, self.sh)
+        self._x, self._y = int(self._fx), int(self._fy)
         self.sink.on_pointer(self._x, self._y, dx, dy)
+
+    def _accel_for(self, path):
+        """This mouse's acceleration: made at its first move - udev has long
+        finished describing the device by then - and kept up with GNOME's
+        settings. None for a trackpoint, whose curve is not ported."""
+        settings = self._mouse_settings
+        if path not in self._accel:
+            props = _udev_props(path) if path else {}
+            if props.get("ID_INPUT_POINTINGSTICK") == "1":
+                self._accel[path] = None
+            else:
+                dpi = pointer_accel.mouse_dpi(props.get("MOUSE_DPI"))
+                self._accel[path] = pointer_accel.MouseAccel(
+                    *settings, dpi=dpi or pointer_accel.DEFAULT_DPI)
+        acc = self._accel[path]
+        if acc is not None and acc.settings != settings:
+            acc.configure(*settings)
+        return acc
+
+
+def _clamp(v: float, size: int) -> float:
+    """Where the desktop (Mutter) keeps the pointer: anywhere on the screen,
+    to a fraction of a pixel; past an edge, on that edge's last pixel."""
+    if v < 0:
+        return 0.0
+    if v >= size:
+        return float(size - 1)
+    return v
+
+
+def _udev_props(path) -> dict:
+    """What udev knows of a device - MOUSE_DPI, ID_INPUT_POINTINGSTICK -
+    from its own database, where libinput gets it too. {} if not there."""
+    try:
+        rdev = os.stat(path).st_rdev
+        name = "%s/c%d:%d" % (UDEV_DATA, os.major(rdev), os.minor(rdev))
+        with open(name, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except (OSError, ValueError, AttributeError):   # AttributeError: no os.major here
+        return {}
+    props = {}
+    for line in lines:
+        if line.startswith("E:"):
+            key, sep, value = line[2:].partition("=")
+            if sep:
+                props[key] = value
+    return props
+
+
+def _home_of(user: str) -> str:
+    import pwd
+    return pwd.getpwnam(user).pw_dir
+
+
+class MouseSettings:
+    """GNOME's mouse settings - accel-profile and speed - read when they may
+    have changed. dconf keeps a person's settings in one file, written anew
+    whenever one of them changes: looking at its time costs nothing, while
+    starting gsettings does (as the service, through runuser: a login
+    session each time, and two lines in the journal). So it is read once
+    for each person who logs in, and again only when that file changes.
+
+    Not GNOME (no such settings) or no one logged in: libinput's defaults,
+    which the caller keeps. Blocks - it may start gsettings - so never on
+    the reading thread."""
+
+    SCHEMA = "org.gnome.desktop.peripherals.mouse"
+
+    def __init__(self, run=None, active=None, home=None, stat=os.stat,
+                 clock=time.monotonic):
+        self._run, self._active, self._home = run, active, home or _home_of
+        self._stat, self._clock = stat, clock
+        self._seen = None        # (user, the file's time) when last read
+        self._retry_at = None
+
+    def poll(self):
+        """(profile, speed) when read anew, else None."""
+        from . import session
+        s = (self._active or session.active)()
+        if not s or not s.get("user"):
+            return None
+        user = s["user"]
+        try:
+            home = self._home(user).rstrip("/")
+            changed = self._stat(home + "/.config/dconf/user").st_mtime_ns
+        except (OSError, KeyError, ImportError):
+            changed = None       # none yet: everything at its default, read once
+        key = (user, changed)
+        if key == self._seen:
+            return None
+        now = self._clock()
+        if self._retry_at is not None and now < self._retry_at:
+            return None
+        try:
+            r = (self._run or session.run)(
+                ["gsettings", "list-recursively", self.SCHEMA],
+                capture_output=True, text=True, timeout=5)
+            got = (pointer_accel.parse_mouse_settings(r.stdout)
+                   if r.returncode == 0 else None)
+        except (OSError, LookupError, subprocess.SubprocessError):
+            got = None
+        if got is None:
+            # Not GNOME, or its session not up yet: again later, not at
+            # every look.
+            self._retry_at = now + SETTINGS_RETRY_S
+            return None
+        self._seen, self._retry_at = key, None
+        return got
 
 
 def _inode(path):
