@@ -19,13 +19,16 @@ from __future__ import annotations
 import collections
 import json
 import secrets
-import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import access, autostart, config, features, files, pairing, runtime
+# This computer's addresses, the default route's first - asked as discovery
+# asks, not of the computer's name only, which on Debian and Ubuntu is
+# 127.0.1.1. Its own name here, so the docs' screenshots can show a made-up one.
+from .discovery import local_ipv4s as my_addresses
 
 MAX_BODY = 64 * 1024     # every real command is a few hundred bytes
 
@@ -1204,17 +1207,6 @@ def name_problem(name: str):
     if any(not (ch.isalnum() or ch in " -_.'") for ch in name):
         return "use letters, numbers, spaces and - _ . ' in a device name"
     return None
-
-
-def my_addresses() -> list:
-    found = []
-    try:
-        for fam, _, _, _, sa in socket.getaddrinfo(socket.gethostname(), None):
-            if fam == socket.AF_INET and not sa[0].startswith("127.") and sa[0] not in found:
-                found.append(sa[0])
-    except OSError:
-        pass
-    return found
 
 
 PAGE = r"""<!DOCTYPE html>
