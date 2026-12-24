@@ -50,6 +50,11 @@ What the program needs - the `.deb` brings all of it:
 *Find the pointer* uses GNOME's own *Locate Pointer* ripple on Linux; on other
 desktops it does nothing yet.
 
+**A laptop's touchpad on Linux** is not read by Nishro Link yet (a later
+version will read it). On a Linux laptop the pointer goes to another
+computer with a mouse; the touchpad moves the laptop's own pointer only, and
+moving on it does not take control back. Windows laptops are not affected.
+
 ## Network
 
 - Both computers on the same local network (the same subnet).

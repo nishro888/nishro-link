@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 ## Versions
 
@@ -143,6 +143,29 @@
   - **And a test 75 s faster:** `test/window-token-wait` (#54), a pull
     request on #53 - a test whose helpers never come waited 25 s for
     each (TESTLOG 2026-12-25, after midnight). Tests only.
+  - **The builds made a fourth time**, of the stack's top (`94155ea`:
+    #47-#54 on `5c8596a`): the Release workflow by hand, published
+    nowhere; both scanned clean, and the `.deb` holds the branch's code
+    (TESTLOG 2026-12-25, after midnight). The fixes below follow, so they
+    will be made again.
+  - **And two things the docs did not say** (the maintainer's choices,
+    2026-12-25): `docs/touchpad-and-public-upgrade` (#55), a pull request
+    on #54. A Linux laptop's touchpad is not read yet, so the pointer goes
+    across with a mouse there (requirements; manual section 9). And an
+    update on Windows puts back the setup's own firewall rule, for private
+    networks, so an allowance Windows' own question gave on a public
+    network goes (CHANGELOG; manual sections 19 and 20). Docs only.
+  - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
+    every item raised, none left for later), one pull request each, on
+    the one before: the test run's slowest tests named in CI
+    (`--durations`); the tests' own flakes (a Tk variable freed off its
+    thread on Debian 11, two 2-second waits in `test_ui_tk`, a paste
+    test's broker log, fixtures that leave channels open, test hubs on
+    every interface); small tidies (`give_secret` safe twice, two GTK 3
+    calls marked deprecated in `dragpic_gtk`, `find_spec` in
+    `build-windows.ps1`); the moved window's loopback timeout and the
+    Overview's 50 ms (Open, below); and the Linux virtual pointer seen as
+    a joystick (`js0`), checked on the AIO button by button.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -231,6 +254,8 @@
 5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
    - **1.2.1: raw mouse movement for games** (Next 1, above) - the
      maintainer's choice.
+   - **A Linux laptop's touchpad**, read as libinput reads it (Open,
+     below) - the maintainer's choice (2026-12-25).
    - **Files on Ubuntu only at the paste**: a staging folder that fetches a
      file when it is opened (FUSE), so Files' look at the clipboard no
      longer brings the copy. And the Linux paste helper waits inside a
@@ -280,7 +305,14 @@
   computer only with a mouse, and the sign shows where the mouse last left
   the pointer. In every version; the AIO has no touchpad. A fix reads the
   touchpad as libinput does (its own acceleration too): after 1.2.0, the
-  maintainer's choice.
+  maintainer's choice (2026-12-25), and the requirements and the manual
+  say so (#55). What it does meanwhile, from the code: taken with the
+  mouse while the pointer is away, so moving on it does nothing there and
+  pressing it down is a left click there; with this computer driven from
+  another, pressing it down takes control back, moving does not. A touch
+  goes over as a key (`BTN_TOUCH`, `BTN_TOOL_*`) that neither system acts
+  on - the Linux virtual device does not declare it, and Windows has no
+  key for it: harmless, and for that fix to stop.
 - **Memory over days:** the fixed service was level over 3 hours of light
   use (TESTLOG 2026-11-29). To read again after some days of normal use,
   with moved windows and files sent: the service was 25.5 MB, the other
