@@ -4,6 +4,42 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (morning) - 1.2.0 installed on both, as a user would
+
+- **The laptop:** the Release run's setup (sha256 below), run over the
+  1.0.1 setup's install, which held a development build (`fe891c7`): one
+  UAC prompt, the wizard through, 37 s. Windows lists 1.2.0. The service
+  started again, then the desk agent, the tray (started by the setup, as
+  the person, without signing out) and the window (*Open Nishro Link* at
+  the end). The install log: every step 0 but the removal of the old
+  firewall rules by name, which ends with 1 when a name has no rule, as at
+  every install; the new rule's step 0. The AIO, still on its development
+  build then, connected 3 s after the service started (password verified
+  both ways).
+- **The AIO:** the `.deb` with `apt-get install` through `pkexec`, the
+  maintainer typing the password: "Unpacking nishro-link (1.2.0) over
+  (1.2.0~dev)", 19 s, exit 0. `dpkg --verify`: every file as packaged. The
+  service started again (a new process), the tray again as the same person
+  (a new process, the same second), the paste helper and the drag picture
+  started (Full); connected to the laptop 1 s after the service started.
+  No error in the journal.
+- **Seen there, none a failure:**
+  - At the connect the pointer was on the laptop, so for under a second the
+    AIO's own keyboard and mouse went there, until its own mouse moved and
+    took the pointer back (claim: motion) - typing goes where the pointer
+    is.
+  - The journal has a `runuser` session opened and closed every 3 s, before
+    the upgrade and after it: the look at the monitors (`xrandr` as the
+    person; every 3 s in Full, 15 s in Lite) - about 2,400 lines an hour,
+    and a program started each time. Not new in 1.2.0 (STATE, Open).
+  - Memory, 1.5 minutes after the start: the service's unit 66 MB (the
+    service and its two helpers; RSS: service 42, paste helper 32 + 5,
+    drag picture 55), the tray 59 MB RSS. The old service over 3.5 days:
+    a peak of 37.5 MB, with no helper running at the upgrade; CPU 3 h 42 min,
+    about 4.4 % of one core on average. A snapshot against a peak: to read
+    again after some hours.
+- **Next:** the checks by hand (RELEASING.md section 3).
+
 ## 2026-12-24 (before dawn) - 1.2.0's builds, made and checked
 
 - **CI on `main` with the stack (f980e9a):** 15 of 15.

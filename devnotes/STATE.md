@@ -21,8 +21,9 @@
   - Then the release's preparation, #38, merged (3afa871).
   - **Its builds:** the Release workflow, run by hand on `main`, made the
     setup and the `.deb` and published nothing; both scanned clean, the
-    `.deb` checked on the AIO (TESTLOG 2026-12-24, before dawn). Waiting
-    for the checks by hand ("Next", item 1).
+    `.deb` checked on the AIO (TESTLOG 2026-12-24, before dawn); in the
+    morning installed on both, as a user would, and connected (TESTLOG
+    2026-12-24, morning). Waiting for the checks by hand ("Next", item 1).
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -33,10 +34,10 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- The laptop runs a development install of `fe891c7` (Lite mode,
-  2026-12-01); the AIO, `b6a5689` (2026-11-21). Neither has the work since:
-  the laptop's install needs an administrator's yes, the AIO's the
-  maintainer's password. The AIO ran the whole suite from a source copy
+- Both run 1.2.0, the Release workflow's builds of `3afa871`, installed on
+  2026-12-24 as a user would: the laptop's setup over the 1.0.1 setup's
+  install (which held a development build of `fe891c7`), the AIO's `.deb`
+  over its development build of `b6a5689`. The AIO ran the whole suite from a source copy
   of `3eec416` (the stack's top), with a display and without, none
   failing (TESTLOG 2026-12-24). The maintainer's
   paste laptop -> Files on the AIO worked (2026-11-02); dragging works both
@@ -142,6 +143,15 @@
 
 ## Open
 
+- **On Linux, the look at the monitors starts a program every 3 s** (the
+  AIO's journal, TESTLOG 2026-12-24, morning): `xrandr` as the person,
+  through `runuser` (`desktop.py`, `node.py` `_watch_displays`) - every
+  3 s in Full, 15 s in Lite - and each `runuser` writes a session opened
+  and closed to the journal: about 2,400 lines an hour, before 1.2.0 too.
+  Ways out, after 1.2.0: hear GNOME's own monitors-changed from a helper
+  already in the session; or look at `/sys/class/drm`'s connectors first
+  and run `xrandr` only when one changes; or start it without a PAM
+  session. Each needs its own tests; the maintainer's choice.
 - **A computer's own address is not found on a usual Ubuntu** (the AIO's
   run, TESTLOG 2026-12-24): `my_addresses()` asks for the addresses of
   the computer's name, which Debian and Ubuntu map to 127.0.1.1 only. So
