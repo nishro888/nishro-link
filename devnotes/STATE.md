@@ -184,13 +184,22 @@
     dialled a made-up hub at 10.0.0.5, 3 s and a packet onto the network.
     Now short in those tests, and the join's hub a socket on loopback
     (TESTLOG 2026-12-25, after midnight). Tests only.
+  - **And the tests' own flakes** (the maintainer's "fix all"):
+    `test/tidy-test-runs` (#60), a pull request on #59. No collection by
+    itself during a window test (a Tk variable freed on a dialog's
+    worker: 7 s, CI's Ubuntu 20.04); `test_helper_tokens`' stand-ins for
+    the test's own thread only (the AIO's warning); the tests' hubs and
+    discovery on loopback only (the AIO's note) - which needed
+    `free_port()` to ask at 127.0.0.1 too, as Windows hides one from the
+    other; `test_paste.py`'s 74 channels closed, and its pair's broker
+    log kept; the frame's resize test made on Tk's thread, not paced by
+    sleeps (a CI flake). `test_ui_tk`'s 2-second waits were already 10 s
+    by the clock (c9cb3af, in `main`). The program behaves as before
+    (TESTLOG 2026-12-25).
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
-    the one before: the tests' own flakes (a Tk variable freed off its
-    thread on Debian 11, two 2-second waits in `test_ui_tk`, a paste
-    test's broker log, fixtures that leave channels open, test hubs on
-    every interface, and a stand-in helper in `test_helper_tokens` that
-    once took a program another thread started, seen on the AIO); small
+    the one before: a channel closed while its queue is full left its
+    sender waiting for good (found by #60's count of threads); small
     tidies (`give_secret` safe twice, two GTK 3
     calls marked deprecated in `dragpic_gtk`, `find_spec` in
     `build-windows.ps1`); the moved window's loopback timeout and the
