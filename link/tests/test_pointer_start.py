@@ -26,6 +26,7 @@ import pytest
 
 from link import desktop
 from link import node as node_module
+from link import protocol
 from link import session
 from link.desk import simple
 from link.node import Node, NodeCore
@@ -191,6 +192,30 @@ def test_another_computer_driving_this_one_places_it_already(aio):
     aio.driven_from = lambda: "laptop"
     aio._pointer_in_step()
     assert moves(aio) == []
+
+
+@pytest.mark.parametrize("back, spot", [
+    ("taken with its own mouse", (960, 540)),       # granted in the middle
+    ("crossed over from the laptop", (0, 540)),     # put where it crosses
+])
+def test_after_a_restart_with_another_computer_it_comes_back_in_place(aio, back, spot):
+    """Seen on the AIO (2026-12-24), restarted by an update with the laptop
+    connected: the laptop had taken the cursor back while the AIO was away,
+    and had it at the two-second mark - so nothing moved then, and the docs'
+    "jumps once" did not show. The pointer is put in place, and the capture
+    counts from there, as the cursor comes back, as at any handover; and it
+    does not jump to the start later in that session."""
+    aio._act(aio.core.on_message, protocol.baton("laptop", 3, "laptop", 10, 10))
+    aio._pointer_in_step()                            # the two-second mark
+    assert moves(aio) == []
+    if back.startswith("taken"):
+        aio._act(aio.core.on_message, protocol.baton("aio", 4, "aio", *spot))
+    else:
+        aio._act(aio.core.on_message, protocol.pos("aio", 0.0, 0.5, epoch=3))
+    assert moves(aio) == [("move_abs", *spot)]
+    assert aio.capture.injected[-1] == spot           # the capture counts from there
+    aio._pointer_in_step()                            # a later look
+    assert moves(aio) == [("move_abs", *spot)], "jumped to the start after all"
 
 
 def test_not_in_the_middle_of_a_drag_but_at_the_next_look(aio):
