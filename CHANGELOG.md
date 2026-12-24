@@ -260,6 +260,12 @@ version, below.
   again - as while the other computer's mouse pushes against an edge with
   nothing beyond - is put once, not at every report of that mouse, unless
   something may have moved the pointer meanwhile.
+- **Ubuntu: a device's Details showed no network address, and setup on
+  the listening computer printed none to type on the other.** Both asked
+  the computer's name for its addresses, and Debian and Ubuntu give the
+  name 127.0.1.1. They now ask as the search for devices always did: the
+  address this computer sends from to the rest of the network first, then
+  the name's. On Windows that one now comes first too. Since 0.9.
 - **Windows: an update could have the service started again in the middle
   of the copy.** The setup asked the service to stop, then closed every
   NishroLink.exe straight away - the service too, still stopping.

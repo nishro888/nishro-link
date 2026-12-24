@@ -116,6 +116,12 @@
     case - it is put in place as it comes back. The CHANGELOG and the
     check by hand said it always jumps. A test holds it; no code changes
     (TESTLOG 2026-12-24, night, late).
+  - **And Ubuntu's own address** (seen on the AIO; the maintainer's
+    rule): `fix/linux-own-address` (#51), a pull request on #50. Details
+    said "Address: —" for the AIO, and setup on a listening computer
+    printed none to type: both asked the computer's name, which Debian
+    and Ubuntu give 127.0.1.1. Now one function, discovery's, asks the
+    route first (TESTLOG 2026-12-24, night, late). Both builds change.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
