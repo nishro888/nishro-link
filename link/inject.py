@@ -508,12 +508,7 @@ class LinuxInjector(Injector):
         way that works, and it knows where the pointer really is. Off the
         main path: it asks and sets GNOME's settings, which takes a moment."""
         import threading
-
-        def show():
-            if not locate_gnome(self) and getattr(self, "on_log", None):
-                self.on_log("find the pointer: GNOME's Locate Pointer could not be "
-                            "used here (not GNOME, or no one logged in)")
-        threading.Thread(target=show, daemon=True).start()
+        threading.Thread(target=locate_gnome, args=(self,), daemon=True).start()
 
     def close(self):
         try:
@@ -522,48 +517,106 @@ class LinuxInjector(Injector):
             pass
 
 
-_LOCATING = None
+# GNOME's Locate Pointer as it is being shown (locate_gnome): is one showing,
+# is the setting on for it yet, and until when it is kept on.
+_LOCATE = {"lock": threading.Lock(), "showing": False, "on": False, "until": 0.0}
+
+
+def _ripple(injector) -> None:
+    """A lone Ctrl, down and up: GNOME sends a ripple out from the pointer."""
+    ctrl = keymap.E["LEFTCTRL"]
+    injector.key(ctrl, True)
+    time.sleep(0.03)
+    injector.key(ctrl, False)
+
+
+def _not_shown(injector, why: str) -> None:
+    """Into the log, with the true reason (the service's: `on_log`)."""
+    log = getattr(injector, "on_log", None)
+    if log:
+        log(f"find the pointer: GNOME's Locate Pointer could not be used here ({why})")
+
+
+def _why(e) -> str:
+    """A failure in a few words - not a timed-out command's whole line, which
+    holds the session's environment."""
+    if isinstance(e, subprocess.TimeoutExpired):
+        return f"gsettings gave no answer in {e.timeout:g} s"
+    return str(e) or type(e).__name__
 
 
 def locate_gnome(injector, settle: float = 0.15, restore_after: float = 1.6,
                  run=None) -> bool:
     """GNOME's Locate Pointer, shown once. If the person has it off, it is
-    turned on for the moment and back off after, so their setting stands.
-    False where there is no GNOME to ask. One at a time."""
-    import threading
-    import time
-    global _LOCATING
-    if _LOCATING is None:
-        _LOCATING = threading.Lock()
-    if not _LOCATING.acquire(blocking=False):
-        return False                       # one is showing now
+    turned on for the moment and back off after, so their setting stands -
+    also when something fails on the way. False, and the reason told to the
+    log, when nothing could be shown.
+
+    One asked for while another shows - a second shake, which the shake's
+    cooldown lets come 1.5 s after the first - is shown too: Ctrl again,
+    with the setting kept on until that ripple is done as well. Seen on the
+    AIO (2026-12-24): it was dropped while the first kept the setting on,
+    and the log said "not GNOME, or no one logged in", which it was not.
+    Asked for before the setting is on, the first's ripple, about to come,
+    is the one: a Ctrl then could show nothing.
+    """
+    if run is None:
+        from . import session
+        run = session.run
+
+    def gs(verb, *more):
+        return run(["gsettings", verb, "org.gnome.desktop.interface",
+                    "locate-pointer", *more],
+                   capture_output=True, text=True, timeout=3)
+    st = _LOCATE
+    with st["lock"]:
+        if st["showing"]:
+            if st["on"]:
+                try:
+                    _ripple(injector)
+                except Exception as e:     # the device gone: told, not raised
+                    _not_shown(injector, _why(e))
+                    return False
+            st["until"] = max(st["until"], time.monotonic() + restore_after)
+            return True
+        st.update(showing=True, on=False, until=0.0)
+    turned_on = False
     try:
-        if run is None:
-            from . import session
-            run = session.run
-        def gs(verb, *more):
-            return run(["gsettings", verb, "org.gnome.desktop.interface",
-                        "locate-pointer", *more],
-                       capture_output=True, text=True, timeout=3)
         r = gs("get")
-        if r.returncode != 0:
-            return False                   # not GNOME, or no session to ask
-        was_on = r.stdout.strip() == "true"
-        if not was_on:
+        if r.returncode != 0:              # not GNOME, or GNOME without it
+            said = (getattr(r, "stderr", None) or "").strip().splitlines()
+            _not_shown(injector, said[0][:120] if said else
+                       f"gsettings ended with {r.returncode}")
+            return False
+        if r.stdout.strip() != "true":
+            turned_on = True               # from here on, put back at the end
             gs("set", "true")
             time.sleep(settle)             # for the compositor to hear it
-        ctrl = keymap.E["LEFTCTRL"]
-        injector.key(ctrl, True)
-        time.sleep(0.03)
-        injector.key(ctrl, False)
-        if not was_on:
-            time.sleep(restore_after)      # the ripple takes about a second
-            gs("set", "false")
+        with st["lock"]:
+            st["on"] = True
+            _ripple(injector)
+            st["until"] = max(st["until"], time.monotonic() + restore_after)
         return True
-    except Exception:
+    except Exception as e:                 # nobody logged in; the device gone
+        _not_shown(injector, _why(e))
         return False
     finally:
-        _LOCATING.release()
+        # Kept on while the ripples asked for go on (about a second each).
+        # The last look, the setting put back and the showing over are one
+        # step under the lock: one asked for after it starts afresh, and none
+        # presses Ctrl once the setting is off again.
+        while True:
+            with st["lock"]:
+                left = st["until"] - time.monotonic() if turned_on else 0.0
+                if left <= 0:
+                    st.update(showing=False, on=False)
+                    if turned_on:
+                        try:
+                            gs("set", "false")
+                        except Exception:
+                            pass
+                    break
+            time.sleep(left)
 
 
 def make_injector(screen=None, origin=(0, 0)) -> Injector:
