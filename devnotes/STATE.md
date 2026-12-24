@@ -177,6 +177,13 @@
     from (`lower_<name>`) is asked too, and a bridge a card is joined to
     counts while Docker's and libvirt's do not (TESTLOG 2026-12-25, after
     midnight). Both builds change; Windows behaves as before.
+  - **And 41 s of waiting for nothing** (#57's first report, the same in
+    every job): `test/waits-for-nothing` (#59), a pull request on #58 -
+    a paste helper that never says hello waited `HELLO_S`, 15 s; a window
+    that never arrives `WINDOW_WAIT_S`, 12 s, in two tests; and a join
+    dialled a made-up hub at 10.0.0.5, 3 s and a packet onto the network.
+    Now short in those tests, and the join's hub a socket on loopback
+    (TESTLOG 2026-12-25, after midnight). Tests only.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
     the one before: the tests' own flakes (a Tk variable freed off its
