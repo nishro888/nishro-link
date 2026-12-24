@@ -169,6 +169,14 @@
     each of CI's three test runs ends with its ten slowest
     (`--durations=10`), and `test_ci.py` holds it (TESTLOG 2026-12-25,
     after midnight). Nothing built changes.
+  - **And a network made on a card** (the AIO's check of #56: on its
+    hardware the cards' rule gave exactly its Wi-Fi's address; and its
+    note): `fix/linux-interfaces-on-a-card` (#58), a pull request on #57.
+    A VLAN, a bond or a macvlan has no device of its own in sysfs, so a
+    second network on one was left out; now what an interface is made
+    from (`lower_<name>`) is asked too, and a bridge a card is joined to
+    counts while Docker's and libvirt's do not (TESTLOG 2026-12-25, after
+    midnight). Both builds change; Windows behaves as before.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
     the one before: the tests' own flakes (a Tk variable freed off its
