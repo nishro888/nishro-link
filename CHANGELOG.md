@@ -253,7 +253,10 @@ version, below.
   and until it met an edge when the computer's own mouse took over again -
   meanwhile the sign after a copy could show away from it. Such a move now
   changes by a fraction of a pixel first, so it always counts; nothing
-  visibly moves. In every version before.
+  visibly moves. In every version before. And a position sent again and
+  again - as while the other computer's mouse pushes against an edge with
+  nothing beyond - is put once, not at every report of that mouse, unless
+  something may have moved the pointer meanwhile.
 - **Windows: an update could have the service started again in the middle
   of the copy.** The setup asked the service to stop, then closed every
   NishroLink.exe straight away - the service too, still stopping.

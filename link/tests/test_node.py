@@ -3,7 +3,7 @@ import pytest
 
 from link import protocol
 from link.desk import Desk
-from link.node import NodeCore
+from link.node import DRIVEN, NodeCore
 
 
 class FakeClock:
@@ -389,7 +389,7 @@ def test_a_position_for_our_screen_is_injected():
     n = peer()
     n.on_message(grant_to("laptop", 2, "aio"))
     a = n.on_message(protocol.pos("aio", 0.5, 0.5, epoch=2))
-    assert a.inject == [("move_abs", 960, 540)]
+    assert a.inject == [("move_abs", 960, 540, DRIVEN)]   # one of a stream
 
 
 def test_a_position_for_somebody_elses_screen_is_ignored():

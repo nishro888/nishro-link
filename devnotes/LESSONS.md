@@ -631,6 +631,15 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   first, a fraction of a pixel - so every move counts, 0,0 on a new device
   too. A fake of the kernel in a test must drop unchanged values as well,
   or it hides this (`test_linux_moves_count.py`).
+- **Making every repeat count made every repeat cost.** After that fix, a
+  move to the values last sent became two frames, and while the driving
+  mouse pushes against an edge with nothing beyond, the driving computer
+  sends the same position at every report - two frames each on the AIO
+  (its check of the fix, 2026-12-24). No test had counted the frames.
+  **Works:** look for what sends repeats; in the node, a repeat of the
+  stream is left out while the computer's own mice have not moved the
+  pointer, and put each second all the same (`test_driven_repeats.py`
+  counts the frames).
 - **`close()` on a socket does not wake a thread blocked in `recv()` on
   Linux** (on Windows it does). A link closed because the far side went
   silent stayed blocked; `shutdown(SHUT_RDWR)` first wakes it. The link tests

@@ -4,6 +4,63 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (night, late) - the same position again is not put again (#49)
+
+- **#48's CI:** 15 of 15 on d4dd30a (its notes, over 3094d9d).
+- **The AIO ran #46's tests** from a source copy of a30e608 (#46's commit;
+  its `link/` is 5c8596a's), read-only: the seven files asked for, 208
+  passed, 5 skipped (Windows only); the whole suite 2,475 passed, 344
+  skipped without a display (22:24-22:30) and 2,726 passed, 99 skipped
+  with one (`xvfb-run`, 22:30-22:37), none failing - 11 more than the copy
+  before in both, the new file's, and the same skips.
+- **#46 live on the AIO**, with the maintainer's yes there (22:45:29-37,
+  the evening's script, which drives `LinuxInjector` itself, the pointer
+  away from the AIO for 90 s first): **15 of 15 spots in the pixel asked**,
+  0,0 among them - the spot that saw no motion before. The other 14 lines
+  are the evening's, character for character.
+- **The `.deb` of 5c8596a installed on the AIO**, with the maintainer's yes,
+  over that of 3afa871 (`apt-get install --reinstall`): exit 0, `dpkg
+  --verify` clean; the new service from 22:42:23, connected 1.1 s later
+  (password verified both ways), no error in its journal. "the pointer put
+  at" did not come, as the code says it should not: at the two-second mark
+  the laptop had the cursor, and then the pointer is put in place as it
+  comes back (`NodeCore.pointer_to_start`). So the jump "about two seconds
+  after the service starts" in the docs shows only when no other computer
+  has the cursor then - to be put right next. Memory 3 minutes after the
+  start: the unit 68 MB (MemoryCurrent), the service 43.7 MB and the tray
+  61 MB resident - not yet to compare with the old processes at 14 hours,
+  which had up to 50 MB in swap.
+- **What the AIO noted reading #46:** a move to exactly the values last
+  sent now cost two frames where it cost none, "so a stream of identical
+  positions would send twice the events". There is such a stream: while
+  the driving mouse pushes against an edge with nothing beyond, the
+  driving computer sends the same position at every report of that mouse
+  (`NodeCore._advance`, the cursor held at the edge). Before #46 the kernel
+  dropped each; since, each was two frames for the desktop.
+- **The fix:** the node marks that stream's moves (`DRIVEN`). One that is
+  where the pointer was last put is left out while this computer's own
+  mice have not moved it since - the capture reports each of their frames
+  (`on_pointer`, `on_motion`: a flag set on the hook thread, P1) - and put
+  all the same once `REPUT_AFTER_S` (1 s) has gone by, for what moves the
+  pointer unseen. The flag is cleared before each move is put, so a frame
+  arriving meanwhile counts. A handover, a lost link, the drop pad: always
+  put.
+- **Tests, written first:** 11 in `test_driven_repeats.py`, among them the
+  frames counted end to end, with #46's stand-in for the kernel and a real
+  `LinuxInjector` (20 reports at the edge, no frame). On d4dd30a 8 fail -
+  "40 frames for 20 reports at the edge" - and the other 3, guards, pass
+  either way. Eleven changes to the fix, in a copy of the tree, each
+  caught: no skip; every move skipped; either flag not set; the flag
+  cleared after the move, or never; no time limit; `<=` for `<`; the put's
+  time not kept; any position taken for the same; the stream not marked.
+- **On the laptop:** those 11 pass; with `test_node`,
+  `test_linux_moves_count`, `test_pointer_start`, `test_monitors_linux`
+  and `test_doors`, 455 passed; 28 files around the node (the node, the
+  links run live, files, paste, windows moved, and the capture's and the
+  injector's tests that keep off the desktop), 1,326 passed, 2 skipped.
+  Ruff clean. The rest of the suite drives the laptop's own pointer and
+  clipboard, so with the maintainer at work there it is left to CI.
+
 ## 2026-12-24 (night, later) - the setup waits for the service to stop (#48)
 
 - **#47's CI:** 15 of 15 on 1d7c9e9.
