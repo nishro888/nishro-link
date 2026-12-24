@@ -452,6 +452,41 @@ that goes down is the key that comes up. And Num Lock itself became local,
 like power and sleep: the number pad in your hand follows the light on that
 keyboard. Before, its keys were in no table at all, and were dropped.
 
+**On Linux the pointer is worked out - and put where the count starts.**
+Wayland tells no program where the pointer is, so the capture follows it
+from the mouse with the desktop's own acceleration (`pointer_accel.py`, a
+port of libinput's). That needs a start, and there is nowhere to read one:
+GNOME Shell's Eval is shut, and a screencast's cursor comes only with a
+portal's permission and PipeWire. Started apart, the two stayed apart until
+the pointer crossed or met an edge - the sign after a copy away from it, a
+crossing early or late (seen on the AIO, 2026-12-24). So the pointer is put
+at the start, and the start is where GNOME puts it in a new desktop: nine
+tenths of the way across and down the main display, out of the way of the
+login screen's list of people (Mutter's `init_pointer_position`; the same
+spot from GNOME 3.36 to 50, X11 and Wayland). The main display is the one
+xrandr marks - under Wayland, Mutter marks XWayland's as its own - or, not
+known, the first: always one display, as a spot worked out from a desktop
+of displays of different sizes can be on none of them.
+
+When: two seconds after the service starts, for the desktop to have seen
+the new virtual device; and once in each new session (logind's id), as
+soon as its desktop has started. logind lists a session before
+that, and GNOME starts its pointer afresh as its desktop sets itself up:
+the mouse moved in between would be counted here and lost there. Mutter
+puts its pointer, then makes the desktop's Wayland socket, and only later
+draws the desktop (50.1: `meta_context_setup`, then
+`meta_context_start`). So the socket is the sign. Watched for every half
+second between the displays' looks (a directory read), with logind asked
+again when one appears, it puts the pointer in step before the person has
+the desktop in front of them, and nothing visibly moves; a look every
+three seconds (fifteen in Lite) would often come after they had moved it,
+and it would jump back. After an update made while someone works, the
+pointer jumps there once (the maintainer's choice, 2026-12-24). Not while
+the cursor is on another computer, which puts it in place as it comes
+back, or another computer drives this one; during a drag, at the next
+look. An X11 session has no such sign: there it is put in step at the
+first look.
+
 **In one sentence:** low-level hooks and SendInput on Windows; evdev with a
 grab and uinput on Linux, because that is the one mechanism that works the
 same on Wayland, X11 and the login screen, at the price of the `input` group.
@@ -982,9 +1017,9 @@ bug".
   follow - a touchpad's, a pen's, a trackpoint's own curve, another program
   moving the pointer, the speed set on a desktop other than GNOME - leaves
   it out of step until the pointer is next pushed against a screen's edge or
-  put in place from another computer. So does the service starting with the
-  pointer away from the screen's centre, where the place starts (an update,
-  while someone works).
+  put in place from another computer. And after an update made while
+  someone works, the pointer jumps once to where the count starts
+  ([§12](#12-capturing-and-playing-input-on-each-system)).
 - The tray, the dock menu and the command-line controls find the background
   service, so a from-source install, which has no service, has only the
   window's controls → publish a per-user handle when running as an app.

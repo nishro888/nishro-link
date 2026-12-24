@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import glob
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,10 @@ class Desktop:
     w: int
     h: int
     parts: tuple = ()       # monitors as (x, y, w, h) inside the box; () = one
+    # The main monitor, as one of the parts; () = one monitor, or not known.
+    # Where GNOME starts its pointer (NodeCore.pointer_to_start). Not compared:
+    # another main monitor changes no size, and the group need not hear of it.
+    primary: tuple = field(default=(), compare=False)
 
     @property
     def size(self) -> tuple:
@@ -40,8 +44,9 @@ class Desktop:
         return int(x) - self.x, int(y) - self.y
 
 
-def from_monitors(rects) -> Desktop:
-    """The desktop spanned by these monitors, each (x, y, w, h) in OS terms."""
+def from_monitors(rects, primary=None) -> Desktop:
+    """The desktop spanned by these monitors, each (x, y, w, h) in OS terms;
+    `primary` is the main one's, if known."""
     rects = [(int(x), int(y), int(w), int(h)) for x, y, w, h in rects
              if int(w) > 0 and int(h) > 0]
     if not rects:
@@ -53,7 +58,12 @@ def from_monitors(rects) -> Desktop:
     parts = tuple(sorted((x - x0, y - y0, w, h) for x, y, w, h in rects))
     if len(parts) == 1:
         parts = ()                      # one monitor filling the box
-    return Desktop(x0, y0, x1 - x0, y1 - y0, parts)
+    main = ()
+    if parts and primary is not None:
+        px, py, pw, ph = (int(v) for v in primary)
+        if (px, py, pw, ph) in rects:
+            main = (px - x0, py - y0, pw, ph)
+    return Desktop(x0, y0, x1 - x0, y1 - y0, parts, main)
 
 
 def detect() -> Desktop:
@@ -107,6 +117,19 @@ def parse_xrandr(text: str) -> list:
     return out
 
 
+def xrandr_primary(text: str):
+    """The main monitor's rectangle in `xrandr --listmonitors` - the one whose
+    name is marked "*" - or None. Under GNOME's Wayland session too: Mutter
+    marks XWayland's main output as its own main monitor (meta-xwayland.c)."""
+    import re
+    for line in (text or "").splitlines():
+        if re.match(r"\s*\d+:\s*\+?\*", line):
+            found = parse_xrandr(line)
+            if found:
+                return found[0]
+    return None
+
+
 def _linux() -> Desktop:
     # xrandr lists every monitor with its position, under X11 and under GNOME's
     # Wayland session (through XWayland), which is as much of the compositor's
@@ -121,7 +144,7 @@ def _linux() -> Desktop:
                         text=True, timeout=3)
         rects = parse_xrandr(r.stdout) if r.returncode == 0 else []
         if rects:
-            return from_monitors(rects)
+            return from_monitors(rects, xrandr_primary(r.stdout))
     except (OSError, subprocess.SubprocessError, LookupError):
         pass
     for f in sorted(glob.glob("/sys/class/drm/*/modes")):
