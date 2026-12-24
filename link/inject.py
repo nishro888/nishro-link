@@ -450,6 +450,7 @@ class LinuxInjector(Injector):
         else:
             cap = {e.EV_KEY: keys, e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL, e.REL_HWHEEL]}
         self.ui = UInput(cap, name=VIRTUAL_DEVICE_NAME)
+        self._sent = (0, 0)          # the axes' values as the kernel has them: 0 when made
         self._btn = {"left": e.BTN_LEFT, "right": e.BTN_RIGHT, "middle": e.BTN_MIDDLE,
                      "back": e.BTN_SIDE, "forward": e.BTN_EXTRA}
         # A number-pad digit is a digit here whatever this computer's Num Lock
@@ -478,9 +479,21 @@ class LinuxInjector(Injector):
             return
         e = self.e
         w, h = self._size
-        self.ui.write(e.EV_ABS, e.ABS_X, _abs_value(x, w))
-        self.ui.write(e.EV_ABS, e.ABS_Y, _abs_value(y, h))
+        vx, vy = _abs_value(x, w), _abs_value(y, h)
+        if (vx, vy) == self._sent:
+            # The kernel drops a value an axis already has, so a move to the
+            # values this device last sent would be no movement at all - and
+            # this computer's own mouse may have moved the pointer since. Seen
+            # on the AIO: no motion for a new device's first move, to 0,0.
+            # One value off first, a fraction of a pixel, makes it count. With
+            # one axis changed nothing more is needed: the desktop is given
+            # both, the unchanged one as it was last sent.
+            self.ui.write(e.EV_ABS, e.ABS_Y, vy + 1 if vy < ABS_STEPS - 1 else vy - 1)
+            self.ui.syn()
+        self.ui.write(e.EV_ABS, e.ABS_X, vx)
+        self.ui.write(e.EV_ABS, e.ABS_Y, vy)
         self.ui.syn()
+        self._sent = (vx, vy)
 
     def button(self, name, down):
         code = self._btn.get(name)

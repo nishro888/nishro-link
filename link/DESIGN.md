@@ -837,6 +837,12 @@ an *additional* backend, never the only one.
   (`inject.ABS_STEPS`), so no new device is made. With more than one
   monitor listed, the pointer is put in step only once the session's are
   seen (`Node._pointer_in_step`).
+- **Every move of the Linux pointer counts.** The kernel drops an absolute
+  value an axis already has, so a move to the values the device last sent
+  is no movement - wrong once the computer's own mouse has moved the
+  pointer. `LinuxInjector.move_abs` keeps what it last sent (0,0 for a new
+  device) and, for such a move, changes one axis by one value first: a
+  fraction of a pixel, in the same pixel, so nothing visibly moves.
 - **Where the Linux pointer is, is worked out, not read.** Wayland gives no
   program the pointer's position, so `capture_linux.py` keeps it from the
   mouse's counts, a frame at a time, accelerated as libinput accelerates

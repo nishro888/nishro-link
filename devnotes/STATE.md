@@ -69,6 +69,19 @@
     from it:** the Release workflow by hand, published nowhere; both
     scanned clean (TESTLOG 2026-12-24, evening). To be installed on both
     for the checks by hand ("Next", item 1).
+  - **And every move of the Linux pointer counts** (found in the AIO's
+    live check of #44; the maintainer's choice: in 1.2.0):
+    `fix/linux-unchanged-move` (#46), a pull request on #45. The kernel
+    drops an absolute value an axis already has, so a move back to where
+    the virtual pointer last put the pointer did nothing once the
+    computer's own mouse had moved it; such a move is now sent as a change,
+    one value off first (TESTLOG 2026-12-24, evening, later). The
+    laptop's whole suite with it: only `test_inject_win.py` failed, run
+    while the setup's wizard was open as administrator, and it passed on
+    its own afterwards. Next for it: CI, and the AIO's run of its tests
+    from a source copy (asked, not yet reported). **So the
+    builds are made once more after #45 and #46 are merged**, and those are
+    the ones the checks by hand are made with.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -79,9 +92,11 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run 1.2.0, the Release workflow's builds of `3afa871`, installed on
-  2026-12-24 as a user would (the builds of `9b1ddc1`, with #40-#44, are
-  made and checked, not yet installed): the laptop's setup over the 1.0.1 setup's
+- Both run 1.2.0, the Release workflow's builds, installed on 2026-12-24
+  as a user would: the laptop those of `9b1ddc1` (with #40-#44; in the
+  evening, over those of `3afa871`), the AIO still those of `3afa871` (its
+  install of `9b1ddc1`'s is asked, waiting for the maintainer's yes
+  there). In the morning: the laptop's setup over the 1.0.1 setup's
   install (which held a development build of `fe891c7`), the AIO's `.deb`
   over its development build of `b6a5689`. The AIO ran the whole suite from a source copy
   of `3eec416` (the stack's top), with a display and without, none
@@ -95,7 +110,8 @@
 ## Next - to publish 1.2.0
 
 1. **The checks by hand, with the builds of the Release workflow, run by
-   hand on `main` (`9b1ddc1`, published nowhere), installed on both** (the
+   hand on `main` (`9b1ddc1`, published nowhere; made again once #46 is
+   merged), installed on both** (the
    AIO's with `--reinstall`: the same version as installed; RELEASING.md
    section 3 now has the checks for #40-#44): the
    AIO's own keyboard while the laptop's mouse drives it; the number pad
