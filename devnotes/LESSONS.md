@@ -14,15 +14,19 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   green run. Never Squash while collapsing: it would fold two features into
   one commit. Delete the branches only at the very end.
 
-- **`build-windows.ps1` cannot install PyInstaller itself under Windows
+- **`build-windows.ps1` could not install PyInstaller itself under Windows
   PowerShell 5.1.** Its check `python -c "import PyInstaller" 2>$null`
-  runs with `$ErrorActionPreference = "Stop"`; when the module is missing,
-  5.1 turns the traceback on stderr into a terminating error before the
-  script reaches its `pip install` (2026-11-18, a freshly reset laptop). It
-  only ever worked with PyInstaller already there, and on CI's `pwsh`.
-  **Works:** `python -m pip install pyinstaller==6.19.0 "cryptography>=3.4"`
-  first. The script's own fix: a check that writes nothing to stderr
-  (`importlib.util.find_spec`).
+  ran with `$ErrorActionPreference = "Stop"`; when the module was missing,
+  5.1 turned the traceback on stderr into a terminating error, even sent
+  to `$null`, before the script reached its `pip install` (2026-11-18, a
+  freshly reset laptop). It only ever worked with PyInstaller already
+  there, as in the release build, which installs it first. **Works:** the
+  script's `Test-Import` (1.2.0, #62): the import itself, under the
+  function's own `"Continue"` - a preference set in a function is that
+  function's alone. Not `importlib.util.find_spec`, planned first: for a
+  dotted name it imports the parents, and raises as well when they are
+  missing; and a module that is there but fails to import would pass it.
+  `test_release_build.py` runs `Test-Import` in 5.1, under "Stop".
 - **The local dev install has a tool:** `tools/dev-install-windows.ps1`
   (elevated), then `NishroLink.exe --tray` as the person. A copy of it
   written in a session's scratch folder is lost with the folder.
