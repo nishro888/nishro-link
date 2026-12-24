@@ -17,6 +17,13 @@ Works with every 1.x.
 1.1.0 was built and dated but never released; everything it held comes with this
 version, below.
 
+**Updating on Windows, on a network Windows calls Public:** the setup puts
+back its own firewall rule, for private networks, in place of every rule
+named for Nishro Link - including one that Windows' own *allow access*
+question made for public networks. Afterwards the window says that the
+network is public: choose **Make it private** if it is your own (the
+manual's section 20). 1.0.1's setup did the same.
+
 ### Added
 - **Lite mode, for computers with little memory** (8 GB or less). *Settings ->
   Performance*, or *Lite mode* in the tray's menu: at once, with no restart,

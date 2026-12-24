@@ -4,6 +4,44 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - the touchpad and an update on a public network, in the docs (#55)
+
+- What the docs now say, read from the code: a Linux touchpad has
+  `BTN_LEFT`, so `should_capture` takes it as a mouse, but its movement is
+  `ABS_*`, which the capture never reads. While the pointer is away it is
+  grabbed with the mice: moving does nothing anywhere, pressing it down is
+  a left click over there. With this computer driven from another, a press
+  takes control (`ClaimDetector.button`), moving does not. Its touches
+  (`BTN_TOUCH`, `BTN_TOOL_*`) go over as keys: `linux_keys()` declares none
+  of codes 320-335 and `evdev_to_vk` has none, so both systems drop them.
+- The firewall: `wininstall._firewall` removes every rule named
+  "Nishro Link", "Nishro Link (service)" or "Nishro Link (program)" and
+  adds one for Private and Domain - the same in v1.0.1. That is what took
+  the Public rule Windows' dialog had made on the laptop (2026-11-18).
+- Every link to a heading in the changed files resolves (a script over
+  `manual.md`, `requirements.md` and `CHANGELOG.md`).
+
+## 2026-12-25 (after midnight) - 1.2.0's builds made a fourth time, of the stack's top
+
+- **The Release workflow by hand** on `test/window-token-wait` at 94155ea
+  (#47-#54 on 5c8596a; run 51644836091, 00:34 BST): windows and linux
+  built, publish skipped - no tag, nothing published.
+  - `NishroLink-Setup-1.2.0.exe`: 14,287,612 bytes, sha256
+    `a9dc56833710cf498c29792a3ec39dbbcea590a8d2d0b2080f8c0264a8fe2ada`,
+    version 1.2.0, not code-signed.
+  - `nishro-link_1.2.0_all.deb`: 556,754 bytes, sha256
+    `beb58c68320959aa88389a3ef4dd084b5a20b74da4e153b8f77fe610ba491734`.
+  - Windows Defender (signatures 1.467.149.0): no threats in either.
+  - The `.deb`, read on the laptop: its 66 Python files under `link/` are
+    byte for byte the branch's (compared with a tree written with
+    `core.autocrlf=input` - LESSONS). Against the builds of 5c8596a:
+    `control_api.py`, `desktop.py`, `discovery.py`, `features.py`,
+    `nishro_link.py` and `node.py` changed (#49, #51-#53), with the
+    changelog's build time and the control's Installed-Size
+    (1599 -> 1608); 144 entries in each, all root:root, no links.
+- Not for installing: the fixes the maintainer asked for that night
+  follow (STATE), and the builds will be made again from the top.
+
 ## 2026-12-25 (after midnight) - a test that waited 75 s for nothing (#54)
 
 - `test_each_window_gets_a_token_of_its_own` took 75.0 s on the laptop:
