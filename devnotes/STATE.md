@@ -212,11 +212,21 @@
     module through `Test-Import`, so a missing one no longer stops it
     under Windows PowerShell 5.1 (TESTLOG 2026-12-25). Nothing changes
     for someone using the program; both builds do, a line or two.
+  - **And a moved window's quiet limit, on purpose:**
+    `fix/moved-window-liveness` (#63), a pull request on #62. The 15 s
+    left on a moved window's own channel from connecting was the only
+    thing that brought a window home from a computer gone silent (a
+    dropped link closes no window channel), and it cut the frame's 20 s
+    to open down to 15. Now `winmove.QUIET_S`, set by the session: none
+    while the frame opens (`READY_S` decides), 15 s from "ready"; only on
+    that channel (`PlainChannel.patience`), as the one between computers
+    waits as long as it takes. The window-link quiet test 7 s -> 1.6 s
+    (`Node.WINDOW_DIAL_S`). Both builds change (TESTLOG 2026-12-25).
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
-    the one before: the moved window's loopback timeout and the
-    Overview's 50 ms (Open, below); and the Linux virtual pointer seen as
-    a joystick (`js0`), checked on the AIO button by button.
+    the one before: the Overview's 50 ms (Open, below); and the Linux
+    virtual pointer seen as a joystick (`js0`), checked on the AIO
+    button by button.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -376,12 +386,6 @@
   50 ms** after #36 (the cards changed in place; TESTLOG 2026-12-23, late
   night): the rest of the look - the page's other labels, and Tk drawing
   them (measured with the cards left out). Small enough to leave.
-- **A moved window's own loopback socket keeps its 15-second connect
-  timeout** as a read timeout (`window_host.one_window`; TESTLOG
-  2026-12-23, midday). Harmless while a still window sends its whole
-  picture every 10 s, and it is what ends a session whose service has
-  hung - so a design question, not a quick fix: write that down in the
-  code, or give the loopback a liveness of its own.
 - **Windows programs that will not hide** this way (their own per-pixel
   transparency, some Store apps): to try on Chrome, Explorer and Office in
   the manual test (moving-windows.md section 8).

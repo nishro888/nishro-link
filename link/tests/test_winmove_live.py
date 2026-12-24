@@ -115,28 +115,37 @@ def raw_encode(cut, w, h, codecs=("png",)):
 
 
 class Pair:
-    """A home session and an away session, really talking to each other."""
+    """A home session and an away session, really talking to each other:
+    sealed, as between two computers, or `plain`, as a moved window's own
+    process talks to its service."""
 
-    def __init__(self, window=None, frame=None, slow=0.0, encode=raw_encode):
-        a_priv, a_pub = secure.keypair()
-        b_priv, b_pub = secure.keypair()
-        a_tx, a_rx = secure.session(secure.shared(a_priv, b_pub), "pw",
-                                    "n1", "n2", "hub")
-        b_tx, b_rx = secure.session(secure.shared(b_priv, a_pub), "pw",
-                                    "n1", "n2", "dialer")
+    def __init__(self, window=None, frame=None, slow=0.0, encode=raw_encode,
+                 plain=False):
         s1, s2 = socket.socketpair()
+        if plain:
+            near, far = winmove.plain_channel(s1), winmove.plain_channel(s2)
+        else:
+            a_priv, a_pub = secure.keypair()
+            b_priv, b_pub = secure.keypair()
+            a_tx, a_rx = secure.session(secure.shared(a_priv, b_pub), "pw",
+                                        "n1", "n2", "hub")
+            b_tx, b_rx = secure.session(secure.shared(b_priv, a_pub), "pw",
+                                        "n1", "n2", "dialer")
+            near, far = BinChannel(s1, a_tx, a_rx), BinChannel(s2, b_tx, b_rx)
         self.window = window or FakeWindow()
         self.frame = frame or FakeFrame(slow=slow)
         self.logs = {"home": [], "away": []}
-        self.home = HomeSession(BinChannel(s1, a_tx, a_rx), self.window, encode,
+        self.home = HomeSession(near, self.window, encode,
                                 log=self.logs["home"].append)
-        self.away = AwaySession(BinChannel(s2, b_tx, b_rx), self.frame,
-                                log=self.logs["away"].append)
+        self.away = AwaySession(far, self.frame, log=self.logs["away"].append)
         self.why = {}
         self._threads = []
 
-    def start(self):
+    def start(self, *names):
+        """Both sessions, or only those named: a test may play the other."""
         for name, session in (("home", self.home), ("away", self.away)):
+            if names and name not in names:
+                continue
             t = threading.Thread(
                 target=lambda n=name, s=session: self.why.__setitem__(n, s.run()),
                 daemon=True, name=f"test-{name}")
@@ -382,6 +391,89 @@ def test_home_never_hides_a_window_whose_frame_never_appears():
     finally:
         winmove.READY_S = 20.0
         p.home.stop()
+
+
+# ------------------------------------------------------- the other end quiet
+def test_a_live_session_is_never_quiet_for_the_limit():
+    """A still window's whole picture goes every KEYFRAME_S and is
+    acknowledged: QUIET_S leaves it room to cross a slow network."""
+    assert winmove.QUIET_S >= winmove.KEYFRAME_S + 5
+
+
+def test_home_gives_up_on_an_other_end_fallen_silent(monkeypatch):
+    """The other computer asleep or off the network, or a part of Nishro Link
+    hung, its connection still open: nothing else notices, and the window
+    must come home. Away is played by hand here, and says nothing more once
+    it has acknowledged the first picture."""
+    monkeypatch.setattr(winmove, "QUIET_S", 0.5)
+    p = Pair(plain=True)
+    p.start("home")
+    away = p.away.ch
+    try:
+        assert winmove.unpack(away.recv())[0]["t"] == "meta"
+        away.send(winmove.pack({"t": "ready"}))
+        header, _ = winmove.unpack(away.recv())
+        assert header["t"] == "pic"
+        away.send(winmove.pack({"t": "ack", "n": header["n"]}))
+        heard = time.monotonic()
+        p.wait(lambda: "home" in p.why, "home to give up", timeout=5)
+        took = time.monotonic() - heard
+    finally:
+        p.stop()
+    assert p.why["home"] == winmove.DROPPED
+    assert 0.4 <= took < 3.0, f"gave up after {took:.2f}s"
+    assert any("nothing came for 0.5 s" in m for m in p.logs["home"]), p.logs["home"]
+
+
+def test_away_takes_the_frame_away_when_home_falls_silent(monkeypatch):
+    monkeypatch.setattr(winmove, "QUIET_S", 0.5)
+    p = Pair(plain=True)
+    p.start("away")
+    home = p.home.ch
+    try:
+        home.send(winmove.pack({"t": "meta", "title": "Notepad", "w": 96, "h": 64}))
+        assert winmove.unpack(home.recv())[0]["t"] == "ready"
+        said = time.monotonic()
+        p.wait(lambda: "away" in p.why, "away to give up", timeout=5)
+        took = time.monotonic() - said
+    finally:
+        p.stop()
+    assert p.why["away"] == winmove.DROPPED
+    assert p.frame.closed == winmove.DROPPED
+    assert 0.4 <= took < 3.0, f"gave up after {took:.2f}s"
+
+
+def test_home_waits_for_a_slow_frame_whatever_its_socket_was_left_with(monkeypatch):
+    """Nothing comes while the frame opens, and READY_S says how long that may
+    take - not a timeout left on the socket. A moved window's own process
+    connected with 15 s on its socket, and the frame was given 20: one
+    slower than 15 s to open was taken for a dropped channel."""
+    monkeypatch.setattr(winmove, "QUIET_S", 0.3)
+    p = Pair(plain=True)
+    p.home.ch.sock.settimeout(0.3)              # as connecting left it
+    try:
+        p.start("home")
+        time.sleep(1.0)                         # the frame takes its time
+        p.start("away")
+        p.wait(lambda: p.frame.drawn, "the first picture")
+        assert "home" not in p.why, p.logs["home"]
+    finally:
+        p.stop()
+
+
+def test_a_window_channel_to_another_computer_is_left_as_it_is():
+    """That one waits as long as it takes, and the link says whether the
+    other end is there (node._window_channel): only a moved window's own
+    channel to its service is given the quiet limit."""
+    p = Pair()                                  # sealed, computer to computer
+    try:
+        p.start()
+        p.wait(lambda: p.frame.drawn, "the first picture")
+        assert not hasattr(p.home.ch, "patience")
+        assert p.home.ch.sock.gettimeout() is None
+        assert p.away.ch.sock.gettimeout() is None
+    finally:
+        p.stop()
 
 
 # ----------------------------------------------------------------- the pacing

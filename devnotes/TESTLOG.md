@@ -4,6 +4,46 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (night) - a moved window's quiet limit, on purpose (#63)
+
+- **#60-#62 on CI:** #60 15 of 15 after its second fix (4a3bbe3), #61
+  15 of 15 (e2f4273), #62 15 of 15 (3888aa1). #62's two Linux jobs with
+  their own Python had no warnings at all - the four GTK ones gone - and
+  its GTK tests ran: 2811 passed, 99 skipped, the one more skip than
+  before the Windows-only PowerShell test.
+- **Found reading:** a moved window's own channel to its service kept
+  the 15 s it was connected with, and it is the only thing that brings a
+  window home from a computer gone silent - a dropped link closes no
+  window channel, and the one between the computers waits as long as it
+  takes. It also cut the frame's 20 s to open (`READY_S`) to 15: home
+  hears nothing while the frame opens, and a slower one ended "dropped".
+- **The change:** `winmove.QUIET_S` (15 s), set by each session on that
+  channel alone (`PlainChannel.patience`): home none while the frame
+  opens, then 15 s from "ready"; away 15 s from the start. A quiet read
+  now says "nothing came for 15 s".
+- **Tests:** home gives up on an away that falls silent after one
+  acknowledgement, in 0.4-3 s with `QUIET_S` at 0.5; away the same; home
+  waits 1 s for a frame with `QUIET_S` at 0.3 and 0.3 s left on its
+  socket; a channel between computers is left with no limit; `QUIET_S`
+  at least a keyframe and 5 s; and through `one_window`, a lent window
+  hidden, shown again after the silence, and the helper's log saying
+  why.
+- **The first version** had `patience` on every window channel. The
+  window-link tests run sessions straight on the channel between two
+  computers, and there it reset the timeout their quiet-spell test looks
+  for: with the dial timeout put back, that test passed (run, not
+  reasoned). Hence `PlainChannel`, and the test above.
+- **Breaks:** 11 of 11 caught - home's opening left to the socket, no
+  limit once ready, away with none, `_patience` doing nothing, the
+  channel's doing nothing, a quiet read not said as such, `patience` on
+  a channel between computers, the limit no longer than a keyframe, the
+  program as it was; and the dial timeout left on, by the quiet-spell
+  test and by the direct one, each on its own.
+- **Faster:** the quiet-spell test 7.1 s -> 1.6 s, its dial timeout half
+  a second there (`Node.WINDOW_DIAL_S`).
+- **On the laptop:** the moved-window files, 233 passed, 2 skipped,
+  thread exceptions as errors. Ruff clean.
+
 ## 2026-12-25 (night) - small tidies (#62)
 
 - **`give_secret` twice:** a new test gives a started helper a second

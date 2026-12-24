@@ -35,6 +35,8 @@ import time
 
 from . import picture, winmove
 
+# For connecting to the service, and the few words before a moved window's
+# session; the session sets its own limits (winmove.QUIET_S and READY_S).
 CONNECT_TIMEOUT = 15.0
 
 
