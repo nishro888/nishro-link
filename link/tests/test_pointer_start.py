@@ -283,15 +283,21 @@ def test_a_desktop_starting_is_put_in_step_within_half_a_second(aio, monkeypatch
 
 def test_a_desktop_started_during_a_look_counts_too(aio, monkeypatch):
     """Against the last check, whenever it was: started while the displays
-    were being looked at (2 s in), it is not taken for one already there."""
+    were being looked at (2 s in), it is not taken for one already there -
+    logind, asked from its cache, still said the login screen."""
     aio.at_screen.up = False
+    aio.at_screen.now = None
 
     def look():
         if not aio.at_screen.up:
             aio.at_screen.up = True
             aio.at_screen.running = frozenset({SOCKET})
 
+    def forget():
+        aio.at_screen.now = person()
+
     aio.detect_desktop = look
+    aio.at_screen.forget = forget
     clock = run_looks(aio, monkeypatch, until=10.0)
     assert clock.steps == [aio.STEP_AFTER_S + aio.DESKTOPS_EVERY_S]   # not at 5 s
 
@@ -348,9 +354,9 @@ def test_the_main_monitor_is_kept_in_the_desktops_terms():
 
 
 def test_another_main_monitor_is_kept_but_not_told(aio, monkeypatch):
-    """A new main monitor changes no size: the group is not told - and on
-    Linux the log would ask for a restart nothing needs - but the next
-    desktop's start is worked out on it."""
+    """A new main monitor changes no size: the group is not told, nor the
+    pointer's edges moved, but the next desktop's start is worked out on
+    it."""
     aio.desktop_now = desktop.from_monitors(TWO, primary=TWO[0])
     aio.detect_desktop = lambda: desktop.from_monitors(TWO, primary=TWO[1])
     told = []
