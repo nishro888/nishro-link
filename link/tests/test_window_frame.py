@@ -307,12 +307,28 @@ def test_the_close_button_asks_for_the_programs_window_to_close(frame):
 
 def test_resizing_is_sent_once_it_has_settled(frame):
     """A corner being dragged makes many events; the far window must be
-    resized once, not forty times."""
+    resized once, not forty times.
+
+    The drag is made on Tk's own thread, in one go. Made from here, a step
+    every 50 ms, two steps once came further apart than the frame waits
+    (250 ms) on a busy CI runner: a pause it rightly took for the end of
+    the drag, and two sizes were sent (Windows, Python 3.8, 2026-12-25)."""
     opened(frame, "x", 200, 150)
     drained(frame.events, 0.3)
-    for w in range(240, 300, 10):
-        on_tk(lambda w=w: frame._top.geometry(f"{w}x170"))
-        time.sleep(0.05)
+    seen = []
+
+    def drag():
+        import _tkinter
+        frame._canvas.bind("<Configure>", lambda e: seen.append(e.width), add="+")
+        for w in range(240, 300, 10):
+            frame._top.geometry(f"{w}x170")
+            # The step's resize and its events, there and then - but no
+            # timer: the frame's own wait cannot run out between two steps.
+            while frame._top.tk.dooneevent(_tkinter.WINDOW_EVENTS | _tkinter.IDLE_EVENTS
+                                           | _tkinter.DONT_WAIT):
+                pass
+    on_tk(drag)
+    assert len(seen) >= 6, f"the drag made {len(seen)} events, not one a step"
     time.sleep(window_frame.RESIZE_SETTLE_MS / 1000 + 0.6)
     sizes = [e for e in drained(frame.events, 1.0) if e.get("t") == "size"]
     assert len(sizes) == 1, f"sent {len(sizes)} sizes: {sizes}"

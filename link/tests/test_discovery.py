@@ -150,6 +150,52 @@ def test_a_second_responder_cannot_take_the_port(aio):
     assert other.start() is False
 
 
+def test_a_tests_responder_listens_on_loopback_only(aio):
+    """conftest.py: nothing in the suite listens on the real network."""
+    assert aio._sock.getsockname()[0] == "127.0.0.1"
+
+
+class Bound:
+    """A UDP socket that keeps where it is bound and the interfaces it joins
+    the group on, and gets nothing: the receiving thread ends at once."""
+
+    type = socket.SOCK_DGRAM            # runtime.exclusive asks, on Linux
+
+    def __init__(self, *args):
+        self.at, self.joined = None, []
+
+    def setsockopt(self, level, option, value):
+        if option == socket.IP_ADD_MEMBERSHIP:
+            self.joined.append(socket.inet_ntoa(value[4:8]))
+
+    def bind(self, at):
+        self.at = at
+
+    def settimeout(self, seconds):
+        pass
+
+    def recvfrom(self, size):
+        raise OSError("closed")
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("listen_on, joined", [("", ["0.0.0.0", "192.168.1.20"]),
+                                               ("127.0.0.1", [])])
+def test_the_group_is_joined_only_listening_on_every_network(monkeypatch, listen_on,
+                                                             joined):
+    """Bound to one address - loopback, in the tests - a socket gets nothing
+    sent to the group, and joining it would tell the network all the same."""
+    monkeypatch.setattr(discovery.Responder, "LISTEN_ON", listen_on)
+    monkeypatch.setattr(discovery, "local_ipv4s", lambda: ["192.168.1.20"])
+    made = []
+    r = discovery.Responder(8770, lambda: {})
+    assert r.start(make=lambda *a: made.append(Bound()) or made[-1])
+    r.stop()
+    assert (made[0].at, made[0].joined) == ((listen_on, 8770), joined)
+
+
 def test_local_addresses_exclude_loopback_and_link_local():
     for a in discovery.local_ipv4s():
         assert not a.startswith(("127.", "169.254.", "0."))
