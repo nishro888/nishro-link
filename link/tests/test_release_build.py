@@ -5,9 +5,14 @@ would show only as a setup that antivirus programs flag again.
 What it must keep doing: compile PyInstaller's bootloader here instead of
 using the prebuilt one, and - once SignPath is set up - sign the program
 before the setup packs it, then sign the setup, checking each signature."""
+import os
 import pathlib
 import re
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PACKAGING = ROOT / "link" / "packaging"
@@ -103,6 +108,46 @@ def test_build_windows_runs_one_step_at_a_time_or_all():
     script = (PACKAGING / "build-windows.ps1").read_text(encoding="utf-8")
     assert '[ValidateSet("all", "app", "smoke", "setup")]' in script
     assert '[string]$Step = "all"' in script, "run by hand, it still builds everything"
+
+
+def test_build_windows_asks_python_for_a_module_only_through_test_import():
+    """Asked any other way, with its errors sent nowhere, a missing module
+    stopped the whole script under Windows PowerShell 5.1 - which the release
+    build runs - before the script could install it (a freshly reset laptop,
+    2026-11-18)."""
+    script = (PACKAGING / "build-windows.ps1").read_text(encoding="utf-8")
+    quiet = [line.strip() for line in script.splitlines()
+             if "python" in line and "2>" in line]
+    assert quiet == ['python -c "import $module" 2>$null | Out-Null']
+    for module in ("PyInstaller", "cryptography.hazmat.primitives.ciphers.aead",
+                   "tkinter"):
+        assert f'Test-Import "{module}"' in script
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell 5.1")
+def test_a_missing_module_is_an_answer_not_a_stop(tmp_path):
+    """The script's Test-Import, run the way the script runs it: in Windows
+    PowerShell 5.1, under "Stop". A missing module is False, and the script
+    goes on with its own "Stop" as it was."""
+    script = (PACKAGING / "build-windows.ps1").read_text(encoding="utf-8")
+    found = re.search(r"^function Test-Import\b.*?^}$", script, re.S | re.M)
+    assert found, "Test-Import is in the script"
+    probe = tmp_path / "probe.ps1"
+    probe.write_text(
+        '$ErrorActionPreference = "Stop"\n' + found.group(0) + "\n"
+        'foreach ($m in "json", "no_module_by_this_name") {\n'
+        '    try { "$m=$(Test-Import $m)" } catch { "$m=stopped" }\n'
+        "}\n"
+        '"after=$ErrorActionPreference"\n', encoding="utf-8")
+    env = dict(os.environ)
+    # The Python running the tests, not whichever one the PATH finds first.
+    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+    run = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive",
+         "-ExecutionPolicy", "Bypass", "-File", str(probe)],
+        capture_output=True, text=True, env=env, timeout=120)
+    assert run.stdout.split() == [
+        "json=True", "no_module_by_this_name=False", "after=Stop"], run.stderr
 
 
 def test_signed_files_carry_the_name_and_version_signpath_checks():
