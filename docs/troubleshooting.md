@@ -99,10 +99,6 @@ bright lines. Two boxes that only touch at a corner, or have a gap between
 them, have no crossing. If the editor lists a problem under the arrangement,
 fix that first: the arrangement is not applied until it is right.
 
-On Linux, after a monitor is plugged in or out, restart Nishro Link on that
-computer (`sudo systemctl restart nishro-link`) for the pointer to use the new
-screen size. The arrangement itself updates on its own.
-
 ## A key seems stuck, or input went to the wrong computer
 
 Press **both Ctrl keys** together. That releases all input on every computer
