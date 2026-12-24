@@ -4,6 +4,62 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-24 (midday) - the pointer put in step at a start and a login (#41); #40 live on the AIO
+
+- **#40 live on the AIO** (its assistant, with the maintainer's yes and
+  hand, 11:25-11:26): the probe sent in the morning had a slip that ended
+  its reader at the first frame (its sink wired to itself; LESSONS); the
+  assistant found it, fixed the one word in a copy of its own and fed it
+  fake frames before the run. Then the capture from c6fba32 against the
+  real pointer (a full-screen Tk window): a 1,546 px move between pauses,
+  0.06 px apart at the end; 7,300 px of travel in 3.3 s with no hand-over
+  and no edge, within 0.31 px of where it started (median; 90% 0.56, 0.75
+  at worst). The probe's own "67 px" is a move with two hand-overs inside
+  it, which the probe does not hear of - the service's capture does
+  (`note_injected`): the replay's finding, seen live. Its capture started
+  at the screen's centre, (914, 423) from the pointer: what #41 is for. A
+  second *find the pointer* 1.5 s after the first was dropped again (#42).
+- **#41, where:** Mutter's source, read at each version (GNOME/mutter on
+  GitHub, by tag): a new desktop's pointer starts nine tenths of the way
+  across and down the primary monitor - in 3.36, 3.38, 42, 43 and 44
+  (`reset_pointer_position`, a warp) and in 45, 46, 50.0 and 50.1
+  (`init_pointer_position`); under X11 too (46: the X11 seat's
+  `init_pointer_position` is an XIWarpPointer; 42: the warp). Not the
+  middle, as first assumed (LESSONS). The primary: under Wayland, Mutter
+  sets XWayland's RandR primary to its own primary monitor
+  (`meta_xwayland_set_primary_output`, at start and on every change), so
+  xrandr's "*" is that one.
+- **#41, when:** Mutter 50.1's `meta_context_setup` makes the backend, and
+  its initialisation (`meta_backend_initable_init`) places the pointer;
+  `meta_context_start` then makes the Wayland compositor - XWayland's X
+  socket (`meta_xwayland_init`), then `wayland-0` - and the display after
+  it. logind's session is made before any of it (PAM). So the step waits
+  for the session's `wayland-0`, watched every 0.5 s between the
+  displays' looks, with logind asked again then (its answer is cached for
+  3 s).
+- **Tests, written first:** `test_pointer_start.py`, 26; on f8e4e57 (#40,
+  without this) 25 fail - the 26th checks that a logout triggers nothing.
+  Each guard taken out once, in a copy of the tree (the real files never
+  written), 21 in all, every one caught: the drag; the driver; once per
+  session; the pixel-off move; GNOME's spot; the first look at 2 s; the
+  remote cursor; the wait for the desktop; the watch between looks; a
+  start never seen; logind asked again; the baseline across a look; a
+  logout taken for a start; the wait cut short; the main display; the
+  newest desktop kept; the main monitor not compared; the login screen's
+  socket; `forget`; xrandr's "*"; the box's coordinates.
+- **Caught on the way:** the new attribute was first named `sessions`,
+  which the hub's link sessions already are, set later in `__init__`
+  (LESSONS). And the loop scan (`test_features`) finds a loop by its
+  sleep: the displays' loop keeps its own, in half-second slices on Linux,
+  with a check (`_desktop_started`) rather than a loop inside it.
+- **The laptop:** ruff clean; the related files (node, live, signs, multi,
+  features, clipboard, capture, find, reconnect, arrangement, service, cli,
+  agent): 552 passed, 1 skipped. The full suite:
+  2,844 passed, 7 skipped, in 16 minutes.
+- **Not yet on the AIO:** the step itself, with the next builds - after an
+  update made while working, one jump and then the sign at the pointer; at
+  a login, nothing visibly moving and the sign at the pointer.
+
 ## 2026-12-24 (late morning) - the sign far from the pointer on the AIO: cause, fix, measured
 
 - **Reported** by the maintainer after the morning's installs: on the AIO,

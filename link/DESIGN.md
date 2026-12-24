@@ -834,12 +834,18 @@ an *additional* backend, never the only one.
   mouse's counts, a frame at a time, accelerated as libinput accelerates
   them (`pointer_accel.py`), with GNOME's speed and profile (read with
   gsettings when the person's dconf file changes) and the mouse's MOUSE_DPI
-  from udev. A touchpad's or a pen's movement, a trackpoint's own curve,
-  another program moving the pointer, or another desktop's speed setting
-  leave it out of step until the pointer is next pushed against an edge or
-  put in place from another computer. So does the service starting while
-  the pointer is somewhere else - after an update, say: the place starts
-  at the screen's centre.
+  from udev. With nowhere to read a start from, the pointer is put at one:
+  where GNOME starts it, nine tenths of the way across and down the main
+  display (`Node._pointer_in_step`), two seconds after the service starts
+  and in each new session once its desktop has started - its Wayland
+  socket, watched for every half second, there before the desktop is
+  drawn. So after an update it jumps there once, and at a login nothing
+  visibly moves. Not while the cursor is on another computer or another
+  computer drives this one; during a drag, at the next look. A touchpad's
+  or a pen's movement, a trackpoint's own curve, another program moving the
+  pointer, or another desktop's speed setting leave it out of step until
+  the pointer is next pushed against an edge or put in place from another
+  computer.
 
 ---
 

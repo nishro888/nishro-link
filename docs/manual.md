@@ -490,9 +490,12 @@ or a paste has worked, for about a second:
 It shows on the screen the pointer is on, whichever keyboard you typed on,
 and only while the computers are connected. On Linux it goes where Nishro
 Link has worked out the pointer to be, from the mouse: after the pointer was
-moved with a touchpad or a pen, or just after Nishro Link started (an update,
-say), it can show away from it until the pointer next goes to another
-computer or against an edge of the screen. It follows the keys: a copy
+moved with a touchpad or a pen, it can show away from it until the pointer
+next goes to another computer or against an edge of the screen. To start
+from where the pointer really is, Nishro Link puts it near the bottom right
+of the main screen - where Ubuntu puts it when you log in - a moment after
+it starts and each time someone logs in; after an update, you see it jump
+there once. It follows the keys: a copy
 from a menu has no sign. On Ubuntu, copying exactly the same thing again
 has none either - nothing there says it was copied again. Switch it off in
 **Settings → Developer options**.
