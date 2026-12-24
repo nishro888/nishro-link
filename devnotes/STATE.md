@@ -164,10 +164,14 @@
     listed, the route's always, and a VPN's after the cards' (TESTLOG
     2026-12-25, after midnight). Both builds change; Windows behaves as
     before.
+  - **And CI names its slowest tests** (the maintainer's choice,
+    2026-12-25): `chore/ci-durations` (#57), a pull request on #56 -
+    each of CI's three test runs ends with its ten slowest
+    (`--durations=10`), and `test_ci.py` holds it (TESTLOG 2026-12-25,
+    after midnight). Nothing built changes.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
-    the one before: the test run's slowest tests named in CI
-    (`--durations`); the tests' own flakes (a Tk variable freed off its
+    the one before: the tests' own flakes (a Tk variable freed off its
     thread on Debian 11, two 2-second waits in `test_ui_tk`, a paste
     test's broker log, fixtures that leave channels open, test hubs on
     every interface, and a stand-in helper in `test_helper_tokens` that
