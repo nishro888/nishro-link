@@ -4,6 +4,63 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - network cards only: no bridge for virtual machines (#56)
+
+- **Seen on the AIO** (its check of #53, below): `local_ipv4s()` gave its
+  Wi-Fi's address, then 192.168.122.1 (`virbr0`, libvirt's) and 172.17.0.1
+  (`docker0`) - the same twice, 5 s apart. Details would have shown all
+  three, and the search for devices joined the group and broadcast on
+  both bridges. No other computer can reach either.
+- **The fix:** `discovery._interfaces` sorts the interfaces' addresses into
+  a network card's - a device behind it, `/sys/class/net/<name>/device` -
+  and the others'. `local_ipv4s` lists the cards' after the route's, and
+  leaves out the others' and a name's address on one, unless the route
+  uses it: then after the cards' (a VPN: the card's address is the one to
+  type), or alone (a card joined to a bridge, `br0`).
+- **Tests:** 14 fail without the fix - the bridges listed, the VPN's
+  address first: six of the seven new ones (a computer as the kernel
+  describes it - interfaces, addresses, a sysfs folder - its addresses,
+  the search's broadcast and group, setup through a VPN), and eight
+  changed for the interfaces' new answer, two lists. The seventh new one,
+  a bridge holding the network, passes either way. The three files:
+  179 passed, 1 skipped (the kernel's own, Linux only: the loopback has no
+  device behind it). Ten changes to the fix, each caught (every interface
+  a card, none, the two swapped, the folder instead of its device, the
+  name's bridge kept, the VPN's address first or dropped, the cards always
+  first, asked on Windows, the list ended at an interface with no
+  address).
+
+## 2026-12-25 (after midnight) - the AIO's check of #47-#54, from a source copy of 94155ea
+
+- **The copy:** its sha256 matched; only plain files and folders. Its
+  `.py` files came with CRLF again (LESSONS): no matter to the tests.
+- **Its tests**, from that copy: the seven changed files 255 passed; the
+  kernel's own pass there (an interface's address, the route, the
+  signs), and `test_it_listens_on_loopback_only` now runs - it finds an
+  address. The whole suite without a display: 2,526 passed, 343 skipped,
+  none failed, in 281 s (70 s less than the copy before #52); with xvfb:
+  2,777 passed, 98 skipped, none failed, in 344 s (76 s less: #54).
+- **A warning, once:** in the first xvfb run only, an exception in a
+  thread - the stand-in helper of `test_helper_tokens.py`'s
+  windows-list test was handed a program run without `--list-windows`.
+  No test failed, and a second run, which logged that thread, saw it
+  started by the test's own call. Read as another thread's program started
+  while that test had the launch replaced: for the tests' own fixes
+  (STATE).
+- **What #52 reads there:** every connector's `status` and `enabled` (one
+  connected, two not), and no `monitors.xml` for the one session - nothing
+  saved in GNOME's Settings yet, so that sign starts with the first saved
+  change. `desktop.signs()` 0.41 ms a call, twice a second; `local_ipv4s()`
+  0.29 ms. Its addresses: above (#56).
+- **The journal before #52,** with the builds of 5c8596a installed: 101
+  `runuser` sessions opened in 5 minutes, one every 3.0 s - the "about
+  100" the check by hand compares with.
+- **Memory**, the service of 5c8596a's `.deb` after 1 h 51 min: 68.1 MB in
+  its unit, 71.8 MB at most, no swap; since 13 s after its start, the
+  service's own +280 kB and the tray's +108 kB, the paste helper, the drag
+  picture and `runuser` unchanged; 25 minutes later, +8 kB. A morning
+  reading follows.
+
 ## 2026-12-25 (after midnight) - the touchpad and an update on a public network, in the docs (#55)
 
 - What the docs now say, read from the code: a Linux touchpad has

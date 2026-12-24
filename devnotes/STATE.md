@@ -155,13 +155,24 @@
     update on Windows puts back the setup's own firewall rule, for private
     networks, so an allowance Windows' own question gave on a public
     network goes (CHANGELOG; manual sections 19 and 20). Docs only.
+  - **And network cards only** (the AIO's check of #53, which it ran from
+    a source copy of `94155ea`: none failing): `fix/linux-virtual-interfaces`
+    (#56), a pull request on #55. With libvirt and Docker installed, the
+    AIO listed its own address and then 192.168.122.1 and 172.17.0.1 -
+    bridges no other computer can reach - in Details and as networks to
+    search on. Now only an interface with a device behind it (sysfs) is
+    listed, the route's always, and a VPN's after the cards' (TESTLOG
+    2026-12-25, after midnight). Both builds change; Windows behaves as
+    before.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
     every item raised, none left for later), one pull request each, on
     the one before: the test run's slowest tests named in CI
     (`--durations`); the tests' own flakes (a Tk variable freed off its
     thread on Debian 11, two 2-second waits in `test_ui_tk`, a paste
     test's broker log, fixtures that leave channels open, test hubs on
-    every interface); small tidies (`give_secret` safe twice, two GTK 3
+    every interface, and a stand-in helper in `test_helper_tokens` that
+    once took a program another thread started, seen on the AIO); small
+    tidies (`give_secret` safe twice, two GTK 3
     calls marked deprecated in `dragpic_gtk`, `find_spec` in
     `build-windows.ps1`); the moved window's loopback timeout and the
     Overview's 50 ms (Open, below); and the Linux virtual pointer seen as

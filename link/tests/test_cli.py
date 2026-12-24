@@ -191,16 +191,29 @@ def test_setup_with_no_default_route_prints_the_cables_address(monkeypatch, tmp_
     address is the one to type."""
     assert "  IP       10.0.0.1\n" in hub_setup(
         monkeypatch, tmp_path, capsys, route=None,
-        interfaces=["127.0.0.1", "10.0.0.1"], name=["127.0.1.1"])
+        interfaces=["10.0.0.1"], virtual=["127.0.0.1"], name=["127.0.1.1"])
 
 
-def hub_setup(monkeypatch, tmp_path, capsys, route, interfaces=(), name=()) -> str:
+def test_setup_through_a_vpn_prints_the_networks_own_address(monkeypatch, tmp_path,
+                                                            capsys):
+    """Everything sent through a VPN: the route's address is the tunnel's,
+    which the other computer cannot reach - the network card's is the one
+    to type."""
+    out = hub_setup(monkeypatch, tmp_path, capsys, route="10.8.0.2",
+                    interfaces=["192.168.1.20"], virtual=["127.0.0.1", "10.8.0.2"],
+                    name=["127.0.1.1"])
+    assert "  IP       192.168.1.20   (also: 10.8.0.2)\n" in out
+
+
+def hub_setup(monkeypatch, tmp_path, capsys, route, interfaces=(), name=(),
+              virtual=()) -> str:
     """What setup prints on a computer that listens, with its addresses as
-    the route, the interfaces and the name give them."""
+    the route, the interfaces (a network card's, and the others') and the
+    name give them."""
     from link import discovery, nishro_link
     monkeypatch.setattr(discovery, "_route_address", lambda: route)
-    monkeypatch.setattr(discovery, "_interface_addresses", lambda: list(interfaces),
-                        raising=False)
+    monkeypatch.setattr(discovery, "_interfaces", raising=False,
+                        value=lambda: (list(interfaces), list(virtual)))
     monkeypatch.setattr(discovery, "_name_addresses", lambda: list(name))
     monkeypatch.setattr(nishro_link, "detect_screen", lambda: (1920, 1080))
     answers = iter(["y", "left", "2468"])          # listen; the other's side; a PIN
