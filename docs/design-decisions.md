@@ -536,6 +536,25 @@ each crossing: every path that moves the pointer would need one (a
 crossing, a grant, a lost link, coming home), and only the injector knows
 what the kernel already has.
 
+**The same position again is put only when something may have moved the
+pointer.** That step has a price, noted in the AIO's check of it
+(2026-12-24): a move to exactly the values last sent cost two frames where
+the kernel used to drop it. And such moves come in a stream: while the
+mouse driving another computer pushes against an edge of it with nothing
+beyond, the driving computer sends the same position at every mouse report
+- it cannot know whether anything moved the pointer over there - so the
+desktop got two frames for each. The node can know: the capture reports
+every frame of the computer's own mice. So a position of that stream, the
+same as the one last put, is left out while none of those mice has moved
+the pointer since; and it is put all the same once a second has gone by,
+for what moves the pointer unseen (a touchscreen, another program, the
+desktop itself). Only the stream is thinned, in the node, where both the
+stream and the computer's own mice are seen: a handover, a lost link, the
+drop pad put the pointer whatever came before, and the injector still
+makes every move it is given count. Not in the driving computer: a full
+send queue lets a position go, since the next one replaces it (P1), and a
+repeat left unsent there would leave such a loss standing.
+
 **In one sentence:** low-level hooks and SendInput on Windows; evdev with a
 grab and uinput on Linux, because that is the one mechanism that works the
 same on Wayland, X11 and the login screen, at the price of the `input` group.
@@ -1054,6 +1073,7 @@ bug".
 | **Windows Defender called the setup a trojan** ("Bearfoos.A!ml") | A machine-learning guess, not a signature: an unsigned installer carrying a one-file program that unpacks itself into %TEMP% at every start, and stops and re-creates a service. It flagged some builds and not others. | Package the way the scanners expect a program to look: a folder, nothing unpacked at run time. A code signature is the lasting answer. |
 | **The installer said the service failed when it hadn't** | Its clean-up killed the one-file exe's own launcher process. | Know your packaging's process tree. |
 | **An update had the service started again in the middle of the copy** | The setup asked the service to stop and closed it at once, still stopping. Windows took that for a crash, and the service's recovery started it again 2 s later, while the files were being replaced. Seen in the service's own log (a service that ran for 2 s) and the System log ("terminated unexpectedly"). | `sc stop` only asks: wait until the service says it has stopped, as the program's own service install did all along. Before closing a service the hard way, clear what starts it again. |
+| **Pushing against an edge cost the other computer two frames a report** | To make every move of the Linux pointer count, a move to the values last sent stepped one value off first - and while the driving mouse pushes against an edge with nothing beyond, the same position comes at every report. Noted in the computer's own check of that fix. | A fix that makes every repeat count makes every repeat cost: look for what sends repeats. Thin them where it can be known that nothing changed - here, where the computer's own mice are seen. |
 
 ---
 

@@ -61,13 +61,18 @@ SIGN_ASKS = ("_copy", "_cut", "_paste")
 # with a real value silently drops the change.
 KEEP = object()
 
+# The fourth part of a ("move_abs", x, y, DRIVEN): a position from the
+# computer driving this one, one of a stream. The same one again finds the
+# pointer there, unless something has moved it since (Node._put_already).
+DRIVEN = "driven"
+
 
 @dataclass
 class Actions:
     """What the shell should do about whatever just happened.
 
-    `inject` entries are ("move_abs", x, y) | ("button", name, down)
-    | ("key", code, down) | ("wheel", dx, dy).
+    `inject` entries are ("move_abs", x, y) | ("move_abs", x, y, DRIVEN)
+    | ("button", name, down) | ("key", code, down) | ("wheel", dx, dy).
     """
     send: list = field(default_factory=list)
     inject: list = field(default_factory=list)
@@ -606,7 +611,7 @@ class NodeCore:
             x, y = to_pixels(msg["x"], msg["y"], s.w, s.h)
             self.cursor.warp(msg["s"], x, y)
             if self.layout.is_local(msg["s"]) and self.may_be_driven():
-                a.inject.append(("move_abs", x, y))
+                a.inject.append(("move_abs", x, y, DRIVEN))
             return
 
         if not self.may_be_driven():
@@ -1217,6 +1222,14 @@ class Node:
         self._pin_flip = 0
         self._mice_open = False         # capture_linux.open_mice, as we last set it
         self._abs_at = None             # where we last put the pointer ourselves
+        self._abs_put_at = 0.0          # ...when (time.monotonic)
+        # This computer's own mice moved the pointer since it was put: the
+        # capture reports each of their frames (on_pointer, on_motion). Set
+        # on its thread, cleared before each move is put (_inject).
+        self._own_moved = False
+        # The same position again from the computer driving this one is put
+        # again after this long all the same, for what moves the pointer unseen.
+        self.REPUT_AFTER_S = 1.0
         # Can files be dragged from here over the edge (features.py)? As in
         # force, and as set: taken up only between drags (_drag_follows) - one
         # that began with a drop pad has to end with it, and one that began
@@ -2338,6 +2351,7 @@ class Node:
     # These run on the capture's hook thread. Nothing here may block: no
     # sendall, no print, no clipboard, no config write. See P1.
     def on_pointer(self, x, y, dx, dy):
+        self._own_moved = True              # a flag: safe on the hook thread
         self._act(self.core.local_pointer, self.core.local_screen(), x, y, dx, dy)
         if self._picture_from is not None and self.picture_at is not None:
             # Another computer's drag pictured here, and this computer's own
@@ -2350,6 +2364,7 @@ class Node:
                 self._picture_moved(*spot)
 
     def on_motion(self, dx, dy):
+        self._own_moved = True              # held off the desktop, or left with it
         self._act(self.core.local_motion, dx, dy)
         if self._pin is not None:
             # The mice are with the desktop, which has moved the pointer too:
@@ -2892,12 +2907,34 @@ class Node:
         self._act(self.core.arrange, boxes)
         return None
 
+    def _put_already(self, x, y) -> bool:
+        """The same position again, from the computer driving this one: the
+        pointer is there already if this computer's own mice have not moved
+        it since it was put there - and it is put again all the same once
+        REPUT_AFTER_S has gone by, for what moves it unseen (a touchscreen,
+        another program, the desktop itself).
+
+        Noted in the AIO's check of #46 (2026-12-24): pushing against an edge
+        with nothing beyond, the driving computer sends the same position at
+        every mouse report (NodeCore._advance). The kernel used to drop such
+        a move; since every move of the Linux pointer counts, each one cost
+        the desktop two frames. Only that stream is thinned: a handover, a
+        lost link, the drop pad put the pointer whatever came before."""
+        return ((x, y) == self._abs_at and not self._own_moved
+                and time.monotonic() - self._abs_put_at < self.REPUT_AFTER_S)
+
     def _inject(self, what) -> None:
         kind = what[0]
         try:
             if kind == "move_abs":
+                if what[3:] == (DRIVEN,) and self._put_already(what[1], what[2]):
+                    return
+                # Cleared before the move, so a frame of our own mice that
+                # comes while it is put counts as moving it afterwards.
+                self._own_moved = False
                 self.injector.move_abs(what[1], what[2])
                 self._abs_at = (what[1], what[2])
+                self._abs_put_at = time.monotonic()
                 if self._picture_from is not None:
                     self._picture_moved(what[1], what[2])
                 # The capture measures real movement against where it last saw

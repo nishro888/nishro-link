@@ -843,6 +843,14 @@ an *additional* backend, never the only one.
   pointer. `LinuxInjector.move_abs` keeps what it last sent (0,0 for a new
   device) and, for such a move, changes one axis by one value first: a
   fraction of a pixel, in the same pixel, so nothing visibly moves.
+- **...and the same position again is put only when it may have moved.**
+  The computer driving this one sends its position at every report of its
+  mouse, the same one while it pushes against an edge. A position of that
+  stream (`DRIVEN`) that is where the pointer was last put is left out
+  while none of this computer's own mice has moved the pointer since (the
+  capture reports every frame of theirs), and put each `REPUT_AFTER_S`
+  (1 s) all the same, for what moves it unseen (`Node._put_already`). Any
+  other move - a handover, a lost link, the drop pad - is always put.
 - **Where the Linux pointer is, is worked out, not read.** Wayland gives no
   program the pointer's position, so `capture_linux.py` keeps it from the
   mouse's counts, a frame at a time, accelerated as libinput accelerates
