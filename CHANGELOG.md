@@ -452,6 +452,12 @@ manual's section 20). 1.0.1's setup did the same.
   installed as a snap, for one), Nishro Link could fail at once with a
   `symbol lookup error`: the snap's library and module paths leaked into it,
   and GTK loaded the snap's copies. The launcher now clears them first.
+- **A moved window whose frame took more than 15 seconds to open came
+  straight back**, as if its connection had dropped: the 20 seconds the
+  frame is given were cut short by a timeout left over from connecting.
+  That timeout was also what brought a window home from a computer that
+  went to sleep or off the network - and it still does, now on purpose: 15
+  seconds of nothing at all, and the log says so.
 - **Building on Windows from source stopped before it could install
   PyInstaller** or `cryptography`, under Windows PowerShell 5.1 - the one
   Windows comes with. The script asked Python whether each was there, and

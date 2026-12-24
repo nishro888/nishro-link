@@ -1062,6 +1062,10 @@ class Node:
     # frozen - and the AIO noticed only when Linux gave up on the connection,
     # 16 minutes after the laptop woke. Dropped, the link dials again at once.
     LINK_DEAD_S = 8.0
+    # How long a member's connection for one moved window may take to
+    # connect - and no more than that: the channel itself then waits as long
+    # as it takes (_window_channel).
+    WINDOW_DIAL_S = 5.0
     # While the pointer is on another machine's screen: a tiny frame this
     # often, from BOTH ends. Wi-Fi power saving lets a radio that has been
     # quiet doze, and what crosses it then waits for it - measured between the
@@ -2167,7 +2171,7 @@ class Node:
             link = self.links.get(hub)
         if link is None or not isinstance(link.addr, tuple):
             raise winmove.ChannelError("not connected")
-        sock = socket.create_connection(link.addr, timeout=5)
+        sock = socket.create_connection(link.addr, timeout=self.WINDOW_DIAL_S)
         # The five seconds were for CONNECTING. Left on the socket they
         # become a read timeout, and a moved window that nobody is touching
         # sends nothing for far longer than that - so every window came home
