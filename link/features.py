@@ -66,12 +66,17 @@ KEYS = tuple(f.key for f in FEATURES)
 class Limits(NamedTuple):
     windows: int            # on another screen, or shown here, at once
     fps: float              # pictures a second of each, at most
-    displays_s: float       # Linux: how often to look for a change of monitors
+    # Linux, where asking for the monitors runs a program: how often while
+    # they may be changing (a sign of it seen: Node._watch_displays) - and
+    # otherwise, for what no sign shows.
+    displays_s: float
+    displays_quiet_s: float
 
 
 LIMITS = {
-    FULL: Limits(windows=winmove.MOST_AWAY, fps=winmove.MAX_FPS, displays_s=3.0),
-    LITE: Limits(windows=1, fps=10.0, displays_s=15.0),
+    FULL: Limits(windows=winmove.MOST_AWAY, fps=winmove.MAX_FPS, displays_s=3.0,
+                 displays_quiet_s=30.0),
+    LITE: Limits(windows=1, fps=10.0, displays_s=15.0, displays_quiet_s=60.0),
 }
 
 
@@ -107,9 +112,10 @@ LOOPS = {                   # module.function: one that pauses and looks again
     "node.Node._keep_awake": ALWAYS,
     "node.Node._clipboard": ALWAYS,
     "node.Node._log_worker": ALWAYS,
-    # On Linux less often in Lite; and between its looks, a person's desktop
-    # starting, for the pointer's start (the edges, the copy sign) - a
-    # directory read every half second, logind only when one has started.
+    # Linux: small files every half second - the kernel's connectors, GNOME's
+    # monitors.xml, a person's desktop starting (for the pointer's start, the
+    # edges and the copy sign: logind only when one has) - and xrandr only
+    # when one changed, or twice a minute; less often in Lite.
     "node.Node._watch_displays": ALWAYS,
     "service.follow_person": ALWAYS,
     "tray.Tray.loop": ALWAYS,

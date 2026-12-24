@@ -670,6 +670,8 @@ def _engine(args, cfg, stop=None) -> int:
              peer_name=None if cfg["hub"] else cfg["peer"],
              peer_id=None if cfg["hub"] else cfg.get("peer_id"))
     n.detect_desktop = desktop.detect          # notice monitors plugged in or out
+    if sys.platform.startswith("linux"):
+        n.monitor_signs = desktop.signs        # ...asked when a sign says so
     n.desktop_now = here
 
     # Moving windows between computers (docs/moving-windows.md). The window
