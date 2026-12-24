@@ -176,7 +176,10 @@ def test_a_helper_that_will_not_start_is_reported():
     near.close()
 
 
-def test_each_window_gets_a_token_of_its_own():
+def test_each_window_gets_a_token_of_its_own(monkeypatch):
+    # These helpers never turn up: each attach waited the whole 25 s for
+    # them, 75 s of the suite's run for three tokens read at the launch.
+    monkeypatch.setattr(window_service, "ACCEPT_TIMEOUT", 0.2)
     tokens = []
     for _ in range(3):
         far, near = net_pair()
