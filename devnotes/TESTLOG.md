@@ -4,6 +4,14 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (after midnight) - CI names its slowest tests (#57)
+
+- `--durations=10` on CI's three test runs (Windows, Linux, the old
+  systems): each log ends with its ten slowest tests, so one like #54's,
+  75 s waiting for nothing, shows without a run timed by hand.
+- `test_ci.py` reads `ci.yml`: three test runs, each with the flag. It
+  fails on the workflow before (`python -m pytest`), and passes after.
+
 ## 2026-12-25 (after midnight) - network cards only: no bridge for virtual machines (#56)
 
 - **Seen on the AIO** (its check of #53, below): `local_ipv4s()` gave its
