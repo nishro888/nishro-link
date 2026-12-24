@@ -24,6 +24,17 @@
     `.deb` checked on the AIO (TESTLOG 2026-12-24, before dawn); in the
     morning installed on both, as a user would, and connected (TESTLOG
     2026-12-24, morning). Waiting for the checks by hand ("Next", item 1).
+  - **A fix after those builds** (2026-12-24, the maintainer's report that
+    morning): on the AIO the sign after a copy showed far from the
+    pointer. The Linux capture added up the mouse's counts; GNOME moves the
+    pointer by libinput's acceleration. Fixed on
+    `fix/linux-pointer-acceleration`, a pull request on `docs/release-builds`
+    (#39): the same acceleration, ported from libinput 1.31.1
+    (`pointer_accel.py`), with GNOME's settings. The AIO's recording
+    replayed through the capture follows the real pointer within 1.4 px,
+    hand-overs included (TESTLOG 2026-12-24, late morning). **So the builds
+    are made again once it is merged**, and installed on both for the
+    checks by hand.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -67,8 +78,10 @@
    both ways and with either mouse: plain; over, home and over again; let
    go at home; Esc; a flick at the edge; clicks over there raising no pad.
    The picture on the AIO: under the pointer, or drifting? (The AIO's own
-   mouse moves it from a position Nishro tracks from raw movement, without
-   GNOME's acceleration.) Pastes: copied files with one deleted, a folder
+   mouse moves it from a position Nishro works out; since 2026-12-24 with
+   GNOME's acceleration - and the sign after a copy, made with the AIO's
+   own mouse after quick and slow moves, should come by the pointer's
+   tail.) Pastes: copied files with one deleted, a folder
    with one deleted, AIO -> laptop in Explorer. On Ubuntu, Files reads the
    clipboard on every change, so a copy comes when the pointer arrives:
    kept for 1.2.0 and said in the manual (the maintainer's choice,
@@ -152,6 +165,19 @@
   already in the session; or look at `/sys/class/drm`'s connectors first
   and run `xrandr` only when one changes; or start it without a PAM
   session. Each needs its own tests; the maintainer's choice.
+- **A Linux laptop's touchpad moves nothing Nishro Link sees** (found
+  reading the code, 2026-12-24): a touchpad reports positions, which the
+  capture does not read, so on such a laptop the pointer crosses to another
+  computer only with a mouse, and the sign shows where the mouse last left
+  the pointer. In every version; the AIO has no touchpad. A fix reads the
+  touchpad as libinput does (its own acceleration too): after 1.2.0, the
+  maintainer's choice.
+- **A second *find the pointer* within about 2 s shows nothing** (the AIO's
+  journal, TESTLOG 2026-12-24, late morning): `locate_gnome` keeps its lock
+  until GNOME's Locate Pointer setting is put back, 1.6 s after the ripple,
+  and one asked for meanwhile is dropped - logged as "not GNOME, or no one
+  logged in", which it was not. A fix: press Ctrl again while the setting
+  is still on, and log the true reason. Small; the maintainer's choice.
 - **A computer's own address is not found on a usual Ubuntu** (the AIO's
   run, TESTLOG 2026-12-24): `my_addresses()` asks for the addresses of
   the computer's name, which Debian and Ubuntu map to 127.0.1.1 only. So

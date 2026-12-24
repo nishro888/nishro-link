@@ -129,6 +129,18 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **`os.path.join` in code for Linux makes backslashes when its tests run
+  on Windows.** A dconf path built with it was never among a test's fake
+  files, so a change to that file went unseen (2026-12-24) - caught by the
+  test, on the laptop. **Works:** join a Linux path with "/".
+- **The journal's time is not when the service acted.** Lines are written
+  from a queue, after the fact: a recording replayed with the pointer put
+  in place at each "cursor=aio" line's time lost the first 10 ms of the
+  move back and came out 164 px wrong (2026-12-24). The service puts the
+  pointer there, then lets go of the mouse; the line comes after both.
+  **Works:** place such an event by what the recording itself shows - here,
+  just before the first mouse frame after the hand-over.
+
 - **A test that fails now and then, in a way the code says cannot happen,
   is a report about the code.** `BinChannel` said "one thread sends, one
   receives"; a test sent a frame from its own thread while its session
@@ -578,8 +590,32 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 - **Measured, to tell network from code**: laptop -> router 2-3 ms steady;
   laptop -> AIO 5-143 ms at 1 s intervals; AIO -> router 2-3 ms at 0.2 s.
   Ping the router from each side before touching code.
+- **The desktop does not move the pointer by the mouse's counts**, and
+  Wayland tells no program where it is. libinput accelerates the counts -
+  GNOME's default, "adaptive": up to twice them on a quick move, down to a
+  third on a crawl - a whole frame at a time (every count up to the
+  SYN_REPORT, at that event's time), with one filter per mouse. A position
+  added up from the counts drifted far from the pointer: the sign after a
+  copy showed away from it (2026-12-24). **Works:** the same arithmetic on
+  the same frames (`pointer_accel.py`), fed only with the frames the desktop
+  saw (none while the mouse is grabbed), with GNOME's speed and profile and
+  udev's MOUSE_DPI.
+- **libinput keeps a mouse's last speed across a pause.** The first frame
+  after a second's pause is measured over the second, then averaged by
+  Simpson's rule with the frame before it: after a quick move, 1.733 of its
+  counts, not the 0.35 a first move ever gets. A test's hand-worked number
+  had it wrong, not the port (2026-12-24). **Works:** when a port and a
+  hand-worked number disagree, work the number again from the source first.
 
 ## The tools used to do the work
+
+- **A shallow clone is the newest code, not the version installed.**
+  `git clone --depth 1` of libinput gave its main, 1.33.1; the AIO runs
+  1.31.1 (2026-12-24). **Works:** `git fetch --depth 1 origin tag 1.31.1`,
+  then `git diff 1.31.1 HEAD -- <the files>` before porting from it - the
+  filters were the same, `evdev.c` and `evdev-fallback.c` were not.
+- **gitlab.freedesktop.org refuses scripted page reads** (an Anubis
+  check, 2026-12-24). **Works:** clone the repository instead.
 
 - **Git Bash rewrites a `revision:path` argument as Windows paths.**
   `git show origin/main:.github/workflows/release.yml` reached git as

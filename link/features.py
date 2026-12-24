@@ -95,6 +95,10 @@ LOOPS = {                   # module.function: one that pauses and looks again
     "agent.AgentHub._supervise": ALWAYS,
     "agent.run": ALWAYS,
     "bangla_gate.Gate._run": ALWAYS,    # looks only while another computer drives
+    # Linux: the desktop's mouse settings, which the pointer's place (edges,
+    # the copy sign) is worked out with - a stat every 10 s, gsettings only
+    # when that file changed.
+    "capture_linux.LinuxCapture._watch_settings": ALWAYS,
     "control_api.ControlAPI.watch_network": ALWAYS,
     "node.Node.run": ALWAYS,
     "node.Node._serve": ALWAYS,
