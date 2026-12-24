@@ -49,6 +49,14 @@ MAX_FPS = 25.0                  # pictures a second, at most
 IDLE_S = 0.2                    # how often to look again while nothing changes
 KEYFRAME_S = 10.0               # the whole picture again this often, regardless
 READY_S = 20.0                  # how long home waits for the frame to appear
+# How long either end of a moved window hears nothing before it takes the
+# other end for gone: that computer asleep or off the network, or a part of
+# Nishro Link hung, its connection still open. Nothing else would notice:
+# a window channel waits as long as it takes (node._window_channel), and a
+# link that drops leaves the window channels be. A live session is never
+# this quiet - a still window's whole picture goes every KEYFRAME_S, and is
+# acknowledged. While the frame opens, nothing comes, and READY_S decides.
+QUIET_S = 15.0
 
 # Why a moved window stopped being away - what the node logs and the tray says.
 HOME = "home"                   # asked for, by either side
@@ -392,9 +400,18 @@ class _Plain:
         return bytes(raw)
 
 
-def plain_channel(sock) -> "BinChannel":
+def plain_channel(sock) -> "PlainChannel":
     """A window channel between two of this computer's own processes."""
-    return BinChannel(sock, _Plain(), _Plain())
+    return PlainChannel(sock, _Plain(), _Plain())
+
+
+def _patience(ch, seconds) -> None:
+    """A session's own limit on its channel (QUIET_S), where it has one: a
+    moved window's own process, to its service. A window channel to another
+    computer has none to set - it waits as long as it takes."""
+    set_it = getattr(ch, "patience", None)
+    if set_it is not None:
+        set_it(seconds)
 
 
 # A frame from the part in the session that is a line for the log, not
@@ -632,6 +649,9 @@ class HomeSession:
         frame is up (`wait_ready`), and shows it again when this returns - so
         a session that never gets a frame cannot leave an invisible window.
         """
+        # Nothing comes while the frame opens: READY_S decides that wait, not
+        # QUIET_S - which takes over with "ready" (_on).
+        _patience(self.ch, None)
         reader = threading.Thread(target=self._read, daemon=True,
                                   name="window-home-read")
         reader.start()
@@ -749,6 +769,7 @@ class HomeSession:
         if t == "ready":
             self.codecs = _codecs(header.get("codecs"))
             self.fps = min(self.fps, _fps(header.get("fps")))
+            _patience(self.ch, QUIET_S)    # set here, before the next read
             self._ready.set()
         elif t == "ack":
             self.pacer.acked(header.get("n"))
@@ -895,6 +916,9 @@ class AwaySession:
 
     def run(self) -> str:
         """Show the window until it goes home. Returns why it ended."""
+        # The window's size and title are already waiting, and its pictures
+        # come from then on: QUIET_S from the start.
+        _patience(self.ch, QUIET_S)
         sender = threading.Thread(target=self._send_events, daemon=True,
                                   name="window-away-send")
         sender.start()
@@ -1048,6 +1072,9 @@ class BinChannel:
             sealed = self._sealer.seal_bytes(payload)
             try:
                 self.sock.sendall(_LEN.pack(len(sealed)) + sealed)
+            except socket.timeout:
+                raise ChannelError(f"the window channel took nothing for "
+                                   f"{_waited(self.sock)}") from None
             except OSError as e:
                 raise ChannelError(f"the window channel could not send: {e}") from None
 
@@ -1056,6 +1083,8 @@ class BinChannel:
         while len(self._buf) < n:
             try:
                 chunk = self.sock.recv(65536)
+            except socket.timeout:
+                raise ChannelError(f"nothing came for {_waited(self.sock)}") from None
             except OSError as e:
                 raise ChannelError(f"the window channel dropped: {e}") from None
             if not chunk:
@@ -1091,3 +1120,20 @@ class BinChannel:
                 step()
             except OSError:
                 pass
+
+
+def _waited(sock) -> str:
+    """How long a read or a send waited before it gave up, for the log."""
+    t = sock.gettimeout()
+    return f"{t:g} s" if t else "too long"
+
+
+class PlainChannel(BinChannel):
+    """A window channel between two of this computer's own processes: the
+    one where a moved window's session decides how long it will hear
+    nothing (QUIET_S)."""
+
+    def patience(self, seconds) -> None:
+        """How long one read, or sending one frame, may wait before the
+        channel counts as dropped; None, as long as it takes."""
+        self.sock.settimeout(seconds)

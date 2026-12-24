@@ -5,6 +5,9 @@ On GNOME, opening the window is where the person answers GNOME's dialog. A
 passes it to both computers' trays, as any refusal is. Once the service is
 passing frames along, all anyone could learn is that the window "came home".
 
+And a window lent and then never heard of again comes home (R6) - with
+nothing closed, the other computer asleep or a part of Nishro Link hung.
+
 Every system: the windows module is a stand-in, and so is the service - a
 loopback socket that reads what the helper says.
 """
@@ -40,6 +43,82 @@ class Numbered:
     def why_not(which, own_pid=None):
         Numbered.seen.append(which)
         return "no, for the test"
+
+
+class Lendable:
+    """A windows module with a window that can be lent: always the same
+    small picture, and a record of being hidden and shown."""
+    made = []
+
+    @staticmethod
+    def ref(which):
+        return str(which)
+
+    @staticmethod
+    def why_not(which, own_pid=None):
+        return ""
+
+    class Window:
+        def __init__(self, which, rescue=None, log=None):
+            self.hidden = self.shown = 0
+            Lendable.made.append(self)
+
+        def alive(self):
+            return True
+
+        def title(self):
+            return "Notepad"
+
+        def size(self):
+            return (16, 8)
+
+        def capture(self):
+            return bytes(16 * 8 * 4)
+
+        def hide(self):
+            self.hidden += 1
+            return True
+
+        def show(self):
+            self.shown += 1
+
+
+def falls_silent():
+    """(port, its thread, what it saw, its release): the service and the
+    other computer in one. It lets the helper in, opens the frame,
+    acknowledges the first picture, and then says nothing - its connection
+    left open - until released."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    saw, release = [], threading.Event()
+
+    def heard(ch):
+        while True:
+            header, _ = winmove.unpack(ch.recv())
+            if header.get("t") != "host_log":
+                saw.append(header.get("t"))
+                return header
+
+    def run():
+        conn, _ = srv.accept()
+        srv.close()
+        ch = winmove.plain_channel(conn)
+        try:
+            heard(ch)                                   # the token
+            ch.send(winmove.pack({"t": "host_ok"}))
+            if heard(ch).get("t") == "host_ready" and heard(ch).get("t") == "meta":
+                ch.send(winmove.pack({"t": "ready"}))
+                pic = heard(ch)
+                ch.send(winmove.pack({"t": "ack", "n": pic.get("n")}))
+            release.wait(15)
+        except winmove.ChannelError:
+            pass
+        finally:
+            ch.close()
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return srv.getsockname()[1], t, saw, release
 
 
 def service_stand_in():
@@ -88,6 +167,33 @@ def test_a_no_in_gnomes_dialog_is_the_reason_the_service_is_given(monkeypatch,
     assert ready and ready[0]["ok"] is False, said
     assert "cancelled" in ready[0]["why"]
     assert "cancelled" in why
+
+
+def test_a_lent_window_comes_home_when_the_other_end_falls_silent(monkeypatch,
+                                                                  tmp_path):
+    """R6 when nothing closes: no word, no hang-up, only silence. The
+    helper hears nothing for QUIET_S, brings the window home, and its log
+    says why."""
+    isolated(monkeypatch, tmp_path, Lendable)
+    monkeypatch.setattr(winmove, "QUIET_S", 0.5)
+    port, t, saw, release = falls_silent()
+    Lendable.made.clear()
+    ended = []
+    helper = threading.Thread(target=lambda: ended.append(window_host.one_window(
+        port, "token", "lend", "7", "aio", log=lambda m: None)), daemon=True)
+    helper.start()
+    try:
+        helper.join(10)
+        assert ended == [""], "the helper is still waiting on a silent channel"
+    finally:
+        release.set()
+        t.join(5)
+    assert saw[:4] == ["host", "host_ready", "meta", "pic"]
+    window = Lendable.made[-1]
+    assert window.hidden == 1 and window.shown >= 1, "hidden while away, then shown"
+    log = (tmp_path / "host.log").read_text(encoding="utf-8")
+    assert "nothing came for 0.5 s" in log
+    assert "came back from aio (dropped)" in log
 
 
 def test_a_window_handle_still_reaches_windows_as_a_number(monkeypatch, tmp_path):
