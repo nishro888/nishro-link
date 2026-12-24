@@ -32,9 +32,17 @@
     (#39): the same acceleration, ported from libinput 1.31.1
     (`pointer_accel.py`), with GNOME's settings. The AIO's recording
     replayed through the capture follows the real pointer within 1.4 px,
-    hand-overs included (TESTLOG 2026-12-24, late morning). **So the builds
-    are made again once it is merged**, and installed on both for the
-    checks by hand.
+    hand-overs included (TESTLOG 2026-12-24, late morning); and live on the
+    AIO, 0.3 px over 7,300 px of travel (TESTLOG 2026-12-24, midday).
+  - **Then the pointer's start** (found checking that fix; the maintainer's
+    choice, 2026-12-24): `fix/linux-pointer-start` (#41), a pull request on
+    #40. On Linux the pointer is put where GNOME starts it - nine tenths of
+    the way across and down the main monitor - two seconds after the
+    service starts, and in each new session as soon as its desktop has
+    started (its Wayland socket, watched for every half second), so the
+    capture counts from where the pointer is (TESTLOG 2026-12-24, midday).
+    **So the builds are made again once #39-#41 are merged**, and
+    installed on both for the checks by hand.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -176,8 +184,10 @@
   journal, TESTLOG 2026-12-24, late morning): `locate_gnome` keeps its lock
   until GNOME's Locate Pointer setting is put back, 1.6 s after the ripple,
   and one asked for meanwhile is dropped - logged as "not GNOME, or no one
-  logged in", which it was not. A fix: press Ctrl again while the setting
-  is still on, and log the true reason. Small; the maintainer's choice.
+  logged in", which it was not - seen again in the live run (TESTLOG
+  2026-12-24, midday). A fix: press Ctrl again while the setting is still
+  on, and log the true reason. The maintainer's choice (2026-12-24): in
+  1.2.0, a pull request after #41.
 - **A computer's own address is not found on a usual Ubuntu** (the AIO's
   run, TESTLOG 2026-12-24): `my_addresses()` asks for the addresses of
   the computer's name, which Debian and Ubuntu map to 127.0.1.1 only. So

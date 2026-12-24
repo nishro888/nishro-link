@@ -141,6 +141,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   **Works:** place such an event by what the recording itself shows - here,
   just before the first mouse frame after the hand-over.
 
+- **`Node` is a big class: a new attribute's name can already be taken.**
+  `self.sessions` was the hub's resumable link sessions, set a few lines
+  further down `__init__`, and the new one was silently overwritten
+  (2026-12-24); a test asserting what the attribute holds caught it.
+  **Works:** `grep -n "self\.<name>\b" link/node.py` before naming one.
+
 - **A test that fails now and then, in a way the code says cannot happen,
   is a report about the code.** `BinChannel` said "one thread sends, one
   receives"; a test sent a frame from its own thread while its session
@@ -606,8 +612,29 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   counts, not the 0.35 a first move ever gets. A test's hand-worked number
   had it wrong, not the port (2026-12-24). **Works:** when a port and a
   hand-worked number disagree, work the number again from the source first.
+- **GNOME starts a new desktop's pointer near the bottom right, not in the
+  middle** - remembered wrong, and the first design would have moved the
+  pointer at every login (2026-12-24). Mutter's source: nine tenths across
+  and down the main monitor, from 3.36 to 50.1, on X11 and Wayland; and in
+  50.1 it places the pointer, then makes the desktop's Wayland socket, then
+  draws the desktop - while logind lists the session before any of
+  it. **Works:** read the other program's source at the version installed
+  (`gh api -H "Accept: application/vnd.github.raw"
+  "repos/GNOME/mutter/contents/<path>?ref=50.1"`, into a folder of its own),
+  and wait for the sign it gives (the socket), not for logind.
 
 ## The tools used to do the work
+
+- **`grep -c $'\r'` in Git Bash counts every line, CR or not**: a commit
+  stored with LF only looked like CRLF throughout (2026-12-24). **Works:**
+  count the bytes of the stored blob -
+  `git cat-file blob <rev>:<path>` read in Python, `.count(b"\r")`.
+- **A probe sent to the AIO is a program too: run it here first, on fake
+  input.** One wired its sink to itself (`sink.cap, cap.sink = sink, sink`)
+  and died at the first frame, which cost a run of the maintainer's hand
+  (2026-12-24); the AIO's assistant found it by feeding five fake frames
+  through it. **Works:** before sending, feed the probe a few fake events
+  through the same code path, and check that it prints numbers.
 
 - **A shallow clone is the newest code, not the version installed.**
   `git clone --depth 1` of libinput gave its main, 1.33.1; the AIO runs

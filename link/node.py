@@ -173,6 +173,30 @@ class NodeCore:
         """Is the shared cursor somewhere other than one of OUR screens?"""
         return not self.layout.is_local(self.cursor.screen)
 
+    def pointer_to_start(self, main=()):
+        """The cursor put where GNOME starts its pointer in a new desktop -
+        nine tenths of the way across and down the main display, out of the
+        way of the login screen's list of people (Mutter's
+        init_pointer_position; the same spot from GNOME 3.36 to 50, on X11
+        and Wayland) - and that spot (x, y) to put the real pointer on. So at
+        a login nothing visibly moves. None while the cursor is on another
+        machine, which puts it in place as it comes back.
+
+        `main` is the main display as a part of this screen (Desktop.primary);
+        not given or not one of the displays, the first. Always one display,
+        never the whole desktop: with displays of different sizes, a spot
+        worked out from the whole can be on none of them, and the desktop
+        would stop the pointer elsewhere."""
+        if self.cursor_is_remote():
+            return None
+        screen = self.local_screen()
+        shown = self.layout.get(screen).displays()
+        want = tuple(main or ())
+        d = next((r for r in shown if (r.x, r.y, r.w, r.h) == want), shown[0])
+        x, y = d.x + d.w * 9 // 10, d.y + d.h * 9 // 10
+        self.cursor.warp(screen, x, y)
+        return x, y
+
     # ------------------------------------------------- learning the layout
     def adopt_layout(self, lay: Desk, keep_cursor: bool = False) -> None:
         """Replace the screen graph.
@@ -1085,6 +1109,17 @@ class Node:
         self.detect_desktop = None
         self.desktop_now = None
         self.DISPLAYS_EVERY_S = 3.0
+        # On Linux, the session module (active, desktop_up, desktops, forget):
+        # the pointer is put in step at a start and in each new desktop
+        # (_pointer_in_step). None elsewhere. The first look is STEP_AFTER_S
+        # after the start, for the desktop to have seen the new virtual device
+        # (a move sent before that goes nowhere); between looks, a desktop
+        # starting is watched for every DESKTOPS_EVERY_S (_desktop_started).
+        self.at_screen = _linux_sessions()
+        self.STEP_AFTER_S = 2.0
+        self.DESKTOPS_EVERY_S = 0.5
+        self._in_step_for = None      # the session the pointer was put in step in
+        self._desktops_seen = None    # session.desktops() at the last check
         self.on_devices = None        # (event, name, info) - a device joined or left
         self.session = None
         # Two misses at the remembered address and we look for the peer by name
@@ -2941,22 +2976,112 @@ class Node:
         return max(self.DISPLAYS_EVERY_S, self.limits.displays_s)
 
     def _watch_displays(self) -> None:
-        """Notice a monitor plugged in or unplugged, and tell the group.
+        """Notice a monitor plugged in or unplugged, and tell the group - and on
+        Linux a new session, to put the pointer in step (_pointer_in_step).
 
         Every few seconds: enumerating monitors is a millisecond on Windows and
         one small xrandr call on Linux, and nobody minds the arrangement taking
-        three seconds to catch up with a cable.
+        three seconds to catch up with a cable. The first look comes sooner
+        (STEP_AFTER_S): after an update, the pointer is put in step then, not
+        after Lite's fifteen seconds. On Linux the wait is cut short when a
+        person's desktop starts (_desktop_started, every DESKTOPS_EVERY_S).
         """
+        due = time.monotonic() + self.STEP_AFTER_S
+        between = self.DESKTOPS_EVERY_S if self.at_screen is not None else float("inf")
         while not self._stop:
-            time.sleep(self._displays_every())
+            time.sleep(max(0.0, min(due - time.monotonic(), between)))
+            started = self._desktop_started()
+            if not started and time.monotonic() < due:
+                continue
+            due = time.monotonic() + self._displays_every()
+            # First: a desktop that has just started is not in front of the
+            # person yet, and xrandr can take a moment there.
+            self._pointer_in_step()
             try:
                 d = self.detect_desktop()
             except Exception:
-                continue
-            if d is None or d == self.desktop_now:
-                continue
-            self.desktop_now = d
-            self._displays_changed(d)
+                d = None
+            if d is not None:
+                changed = d != self.desktop_now
+                self.desktop_now = d        # the newest: its main display too
+                if changed:
+                    self._displays_changed(d)
+
+    def _desktop_started(self) -> bool:
+        """Linux: has a person's desktop started since the last check
+        (session.desktops, a directory read)? Then logind is asked again
+        (session.forget): cached, its answer could still be the login
+        screen's for three seconds.
+
+        GNOME puts its pointer at its start as its desktop sets itself up, and
+        only later draws the desktop: the moment to put the pointer in
+        step, before the person has the desktop in front of them.
+        A look every three seconds (fifteen in Lite) would often come after
+        they had moved it, and the pointer would jump back. Against the last
+        check, whenever it was: one started during a look counts too.
+        """
+        logins = self.at_screen
+        if logins is None:
+            return False
+        try:
+            now = logins.desktops()
+        except Exception:
+            return False
+        seen, self._desktops_seen = self._desktops_seen, now
+        if seen is None or not now - seen:
+            return False                 # the first check; or none started
+        logins.forget()
+        return True
+
+    def _pointer_in_step(self) -> None:
+        """Linux: put the pointer where this computer starts working it out
+        from, once in each session, as soon as its desktop has started.
+
+        Wayland tells no program where the pointer is, so the capture works it
+        out from the mouse (capture_linux), and it has nowhere to read a start
+        from. Seen on the AIO (2026-12-24): after an update made while someone
+        worked, or in a new session, the pointer was somewhere else than the
+        capture's start, and the sign after a copy - and the pointer's
+        crossing to the next computer - stayed off until it next went over or
+        met an edge. The maintainer's choice: put the pointer at the start,
+        which is where GNOME starts it (NodeCore.pointer_to_start), so in a
+        new session nothing visibly moves. Not before the session's desktop
+        has started (session.desktop_up): logind lists the session before
+        it starts, and the mouse moved in between would be counted here and
+        lost there, as GNOME starts its pointer afresh. Not while the cursor
+        is on another computer (it comes back put in place) or another
+        computer drives this one (its moves put it in place); not in the
+        middle of a drag, which would take whatever it holds along - the next
+        look then.
+        """
+        logins = self.at_screen
+        if logins is None:
+            return
+        try:
+            s = logins.active()
+            if not s:
+                return                   # the login screen: nobody's session yet
+            which = (s.get("id"), s.get("user"))
+            if which == self._in_step_for or not logins.desktop_up(s):
+                return                   # done; or GNOME has not put its pointer yet
+        except Exception:
+            return
+        if self.driven_from() is not None:
+            self._in_step_for = which    # its moves put the pointer in place
+            return
+        main = getattr(self.desktop_now, "primary", ())
+        with self._lock:
+            if self._left_held:
+                return                   # a drag: at the next look
+            self._in_step_for = which
+            spot = self.core.pointer_to_start(main)
+            if spot is None:
+                return                   # the cursor is on another computer
+            x, y = spot
+            self._inject(("move_abs", x, y + 1))   # a change, or it is no movement
+            self._inject(("move_abs", x, y))
+        self._log_async(f"the pointer put at {x},{y}, where the desktop starts it: "
+                        f"this computer works it out from there")
 
     def _displays_changed(self, d) -> None:
         n = len(d.parts) or 1
@@ -4424,3 +4549,12 @@ def _drag_info(paths) -> dict:
 
 def _grant_msg(g: Grant) -> dict:
     return protocol.baton(g.holder, g.epoch, g.screen, g.x, g.y, g.held)
+
+
+def _linux_sessions():
+    """The session module on Linux, where the pointer is worked out and so is
+    put in step (Node._pointer_in_step); None elsewhere, where it is read."""
+    if not sys.platform.startswith("linux"):
+        return None
+    from . import session
+    return session
