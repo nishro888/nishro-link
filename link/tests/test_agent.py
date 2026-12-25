@@ -36,6 +36,12 @@ class FakeCapture:
 class FakeInjector:
     def __init__(self):
         self.calls = []
+        self.caps_lock = None         # what capslock_now says: None, cannot tell
+
+    def capslock_now(self):
+        """Read by the agent a few times a second: an answer, not a call
+        played, so it is not kept with them."""
+        return self.caps_lock
 
     def __getattr__(self, name):
         if name.startswith("_"):

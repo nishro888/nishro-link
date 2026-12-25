@@ -4,6 +4,51 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (afternoon) - Caps Lock one for every computer (#66)
+
+- **What Linux does with the lights**, from each one's code: Mutter sets
+  Caps Lock and Num Lock on every keyboard it takes, a new one too
+  (`meta_seat_impl_take_device` -> `meta_seat_impl_sync_leds_in_impl`), so
+  a virtual device that declares `EV_LED` has the desktop's own lights,
+  read with `EVIOCGLED` (python-evdev's `leds()`; its UInput declares
+  them with `UI_SET_LEDBIT`). While a device is held (`EVIOCGRAB`), the
+  kernel takes lights only from the holder (`input_inject_event`), so a
+  keyboard held for another computer kept what it showed when taken. The
+  kernel names a keyboard's lights `inputN::capslock` (`input-leds.c`),
+  the fallback when the device cannot be read. udev's `input_id` and
+  X.Org's old evdev driver use no lights.
+- **A trap found on paper, writing the design notes:** a press made to
+  match is not seen for a moment, and the keeper made no second press on
+  top of it. Caps Lock pressed on the laptop by mistake and at once again,
+  the hub's two words reaching the AIO together (Wi-Fi power saving
+  bunches them): the AIO pressed once, ended on, and its reading then told
+  everyone - every computer on. And a press landing between two words was
+  read as the AIO's own change, two words more. Now the presses on their
+  way are counted, an ask that undoes one is a second press, and the
+  reading is "cannot tell" until they land. The four tests for it fail on
+  the code before (with the heartbeat reading the raw state, as it did):
+  every computer on, two `capsnow` too many, no second press.
+- **And Bangla typing** counted Caps Lock presses itself, which no longer
+  sees them all: it is told each reading (`Composer.caps_is`).
+- **Tests:** `test_caps_lock.py`, 45 - the group on paper (with real
+  keepers where presses land late), the keeper, each system's reading and
+  press, the desk agent, three live nodes, the lamps of a held keyboard;
+  one more each in `test_bangla.py` and `test_capture_linux.py`, and
+  `test_protocol.py`'s baton test holds that `toggles` is gone. Broken one
+  at a time on purpose, on the final code, each caught: 17
+  in the group's rules, the readings and the device; 13 in the keeper's
+  count, its reading, both injectors' wiring and Bangla; 7 in the lamps.
+- **On the laptop:** 18 suites (the Caps Lock, agent, node, live, inject,
+  protocol, Linux fakes, capture, Bangla and arrangement tests) - 599
+  passed, 1 skipped (Linux's light names: a colon in a file name);
+  `test_build_deb` 26 passed; Ruff clean; the 16 changed files parse as
+  Python 3.8. No window or clipboard test: the laptop was in use.
+- **Still to see:** CI; on the laptop, that `GetKeyState` in the desk
+  agent follows a Caps Lock pressed in another program (RELEASING's Caps
+  Lock item); on the AIO, the virtual device's lights
+  (`/sys/class/leds/inputN::capslock` for it), a press made there, and a
+  held keyboard's lamps.
+
 ## 2026-12-25 (noon) - #65: the Linux virtual pointer no joystick
 
 - **What Linux makes of the device**, from each reader's code: the
@@ -34,6 +79,8 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   fakes (moves count, monitors, driven repeats, capture) and
   `test_release_build` - 194 passed; Ruff clean. CI, and the AIO's check
   of the device itself, to come.
+- **CI:** 15 of 15 on `9467d8e`, as on #64's head below it (`414fa9f`).
+  The AIO's check: asked, no answer yet.
 
 ## 2026-12-25 (late morning) - #64 again: the page's scroll bar
 

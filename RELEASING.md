@@ -108,6 +108,13 @@ Install over the previous version, as a user would.
       other computer's Num Lock light unchanged; Print Screen; Win+L from
       the Linux keyboard locks Windows; Ctrl held while the pointer crosses
       is let go where it was pressed (no zooming after).
+- [ ] **Caps Lock is one:** press it on each keyboard, with the pointer on
+      each computer in turn: within a moment every computer's follows, and
+      letters typed on each come out in the same case. The lamps on both
+      keyboards agree - the Linux keyboard's too while its keys go to
+      Windows. Pressed twice quickly, all are as they were before. (On
+      Windows it is read by the desk agent, not the program typed in:
+      DESIGN.md section 10.)
 - [ ] **Back and forward** mouse buttons act on the computer the pointer is
       on (a browser's history).
 - [ ] Copy text on each, paste on the other.

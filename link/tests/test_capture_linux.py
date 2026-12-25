@@ -206,6 +206,16 @@ def test_mice_left_open_are_not_taken_by_the_next_grab_and_given_back_after(cap)
     assert not any(d.grabbed for d in cap._devs), "nothing taken while input stays here"
 
 
+def test_a_keyboards_lamps_are_known_from_when_it_is_opened(cap):
+    """Caps Lock's and Num Lock's, for show_lights - and gone with it."""
+    plug("/dev/input/event7", ("Wireless Keyboard", {1: [KEY_A, 29], 0x11: [0, 1, 2]}), 7)
+    plug("/dev/input/event3", MSE, 3)
+    cap._open_devices()
+    assert cap._lamps == {"/dev/input/event7": {0, 1}}
+    cap._drop(cap._paths["/dev/input/event7"])
+    assert cap._lamps == {}
+
+
 def test_a_device_that_is_not_ours_is_looked_at_once_not_every_time(cap):
     plug("/dev/input/event0", LID, 100)
     cap._open_devices()
