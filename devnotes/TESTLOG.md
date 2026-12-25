@@ -4,6 +4,152 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (evening) - the fifth builds installed on both
+
+- **The laptop**, with the maintainer at the screen: the setup of
+  6406db8 (the sha256 as built, no mark of the web; the Wi-Fi a Private
+  network) over the build of 5c8596a. The prompt answered in 15 s, the
+  wizard through, 17:05-17:06.
+  - The old service stopped at 17:06:14 and let the AIO go; the new one,
+    the desk agent and the tray started at 17:06:31.
+  - The AIO connected again at 17:06:37, the password checked both ways.
+  - Windows lists 1.2.0, installed 2026-12-25. `install.log`: all 0 but
+    the old firewall rule's removal (1: none to remove), as before.
+- **The AIO**, with the maintainer's yes and password there: `pkexec
+  apt-get install --reinstall` of the checked `.deb`, once,
+  17:11:18-17:11:38.
+  - `dpkg --verify` silent. The service new, never restarted, nothing
+    at warning or worse in its journal; the tray again, a new process, as
+    the person; the X.Org file in its new folder.
+  - **No joystick** (RELEASING section 3): the device's handlers are
+    `sysrq kbd mouse2 event13 leds` - `leds` for the lights it declares,
+    no `js` - and `/dev/input/js0` is gone. udev: `ID_INPUT_MOUSE`,
+    `_KEY` and `_KEYBOARD` only.
+  - **Its lights** (#66): Caps Lock and Num Lock both off, as the
+    desktop's and the keyboard's.
+  - The laptop connected again one second after the new service started.
+  - **The session's short `runuser` logins** (#52): about 20 a minute
+    with the build before; now one every 30 s once started, as RELEASING
+    section 3 expects (about 10 in five minutes).
+  - Memory 16 s after the start: the unit 68.3 MB; resident, the service
+    43.9 MB, the tray 61.2, the paste helper 33.0, the drag picture's
+    helper 57.1. The old unit ended with 50 min 57 s of CPU in 18 h 29
+    min, and a 75.5 MB peak.
+
+## 2026-12-25 (late afternoon) - #66 on the AIO: the desktop sets the virtual device's lights
+
+- **From a source copy of 6406db8** (#66), with the build of 5c8596a
+  installed and running there, untouched throughout.
+- **Read-only first.** The tests of Caps Lock, the capture, the injector,
+  Bangla typing, the protocol, the node, the live links and the agent,
+  headless: 392 passed, 7 skipped (Windows only). Among them: the Linux
+  device's lights and press, and three computers keeping one Caps Lock
+  over real links. The desktop has one input source and no XKB options,
+  so Caps Lock is Caps Lock. Of the input devices only the physical
+  keyboard has lights; the installed build's device declares none, as
+  before #66.
+- **Live, once, with the maintainer's yes there** (`aio_caps_check.py`,
+  16:51:04-16:51:07, as the person, no root). It waited for the pointer
+  on the AIO's screen, the keyboard not held and no input for 10 s. It
+  made a second device with #66's `LinuxInjector`, relative, and named so
+  that the service leaves it alone.
+  - It declares Num Lock and Caps Lock, and the kernel gives it both
+    lights. None lit: the desktop's were both off.
+  - One press through the keeper: it reads "cannot tell" at once (the
+    press on its way). Its own light is on within about 5 ms (the check
+    looks every 5 ms); then it reads on, and the physical keyboard's
+    light is on too.
+  - And back the same way: off within about 5 ms, both lights off.
+  - After: the check device gone, Caps Lock off, the service the same
+    process, never restarted.
+- **So GNOME's compositor sets a virtual device's lights**, and every
+  keyboard's, from a press made through it: the reading #66 counts on,
+  far inside the keeper's half second (`SETTLE_S`).
+- **Not seen:** a device made while a light is on (both were off).
+  Mutter's source sets a device's lights as it takes it
+  (`meta_seat_impl_take_device` calls the same sync), so the reading is
+  right from the start. Nor a held keyboard's lamps (`show_lights`): by
+  hand, with the build installed (RELEASING section 3).
+- The pointer crossed between the screens around the run. The AIO held
+  the baton throughout, so its own mouse drove (one epoch in the laptop's
+  log). Both presses landed before its keyboard was held: the physical
+  keyboard's light followed both.
+
+## 2026-12-25 (late afternoon) - the fifth `.deb` checked on the AIO
+
+- **Read-only, nothing installed**, against the build installed there (of
+  5c8596a) and a source copy of 6406db8:
+  - Fetched into a new folder: 569,232 bytes, the sha256 as built.
+  - Control: the same but Installed-Size, 1599 -> 1646.
+  - 147 entries against 144: the X.Org file and its two folders added,
+    nothing gone. All root:root, 101 files and 46 folders, no links or
+    special files.
+  - Every md5sum right. The maintainer scripts byte for byte the
+    installed ones. 20 md5sums lines differ, exactly those expected: 18
+    `link/*.py`, the changelog and the X.Org file.
+  - Its 66 `link/*.py`, `launch.py` and the X.Org file byte for byte the
+    source copy's.
+- **Seen there:** `/usr/share/X11/xorg.conf.d/` does not exist on the AIO
+  (no X.Org server), so the install makes it, the package's own.
+
+## 2026-12-25 (late afternoon) - #65 live on the AIO: no joystick
+
+- **From a source copy of 9467d8e** (#65), with the maintainer's yes there
+  (15:23:58-15:24:06): one absolute device made with that code's
+  `LinuxInjector`, read by `libinput debug-events` while the tool held it.
+  The script plays nothing unless a grab of its own is refused, so nothing
+  reached the desktop.
+  - **The new device:** handlers `sysrq kbd mouse3 event14` - no `js`.
+    udev: `ID_INPUT`, `_MOUSE`, `_KEY` and `_KEYBOARD`, and no `_JOYSTICK`,
+    `_TOUCHPAD`, `_TABLET` or `_TOUCHSCREEN`. Its key mask has one word
+    more than the installed device's: `BTN_TOUCH`.
+  - **libinput:** `cap:kp left scroll-nat calib`, the installed device's
+    line. Absolute moves 0/0 (twice: the one-step nudge), 50/50,
+    99.95/99.91 and 25/25 per cent; left, right, middle, back and forward
+    pressed and released; the wheel -120, +120, then across +120; `KEY_A`;
+    Ctrl, a left click, Ctrl let go - in that order. No touch event.
+  - After: the device gone, the service's alone left; the service
+    untouched.
+- **The installed device** (the build of 5c8596a): `js0` among its
+  handlers, as before #65 - until the package is updated.
+- **No X.Org input driver on the AIO** (neither `xserver-xorg-input-evdev`
+  nor `-libinput`): GNOME on Wayland, so #65's X.Org file is unused there.
+- **Tests from that source there:** `test_inject.py`, `test_build_deb.py`,
+  `test_ports.py` and `test_ci.py`, 71 passed, 4 skipped (Windows only).
+- **Memory, the installed service at 16 h 42 min:** the unit 71.2 MiB
+  (MemoryCurrent), peak 75.6 MiB, no swap. Resident: the service 43.1 MB,
+  the tray 61.1 MB, the paste helper 32.7 MB, flat since the first hours.
+  The drag picture's helper stepped once in the night, 56.6 -> 70.2 MB
+  (24.7 MB of it its own, the rest shared libraries), flat since; it used
+  no CPU second in the 16 h. The old units at 14 h had up to 50 MB in
+  swap.
+
+## 2026-12-25 (afternoon, later) - 1.2.0's builds made a fifth time, of the stack's top
+
+- **The Release workflow by hand** on `feat/caps-lock-everywhere` at
+  6406db8 (#47-#66 on 5c8596a; run 51746943921, 13:24 BST): windows and
+  linux built, publish skipped - no tag, nothing published.
+  - `NishroLink-Setup-1.2.0.exe`: 14,306,332 bytes, sha256
+    `fdf4f4842a07423b5046c0e5620c71fc3a83c0575d816fa89757411bd63d3f54`,
+    version 1.2.0, not code-signed.
+  - `nishro-link_1.2.0_all.deb`: 569,232 bytes, sha256
+    `f9452fb26258193327846e3f5bfc4ab716f7d16af58d8aafe93f9ab3500fda46`.
+  - Windows Defender (signatures 1.467.162.0): no threats in either.
+  - The `.deb`, read on the laptop: its 67 Python files (`link/*.py` and
+    `launch.py`) byte for byte 6406db8's stored blobs; 147 entries, all
+    root:root, files and folders only; `60-nishro-link.conf` in
+    `/usr/share/X11/xorg.conf.d/` (#65). Against 94155ea's: agent, bangla,
+    capture_linux, discovery, dragpic_gtk, inject, keymap, nishro_link,
+    node, protocol, ui_kit, ui_tk, window_host, window_service and winmove
+    changed, with the X.Org file, the changelog's build time and
+    Installed-Size (1608 -> 1646).
+- #66 was amended after, for DESIGN.md's wording alone (`b36e20b`: Windows'
+  desk agent reads Caps Lock four times a second, not five), and neither
+  build holds DESIGN.md: they are still the branch's code.
+- Not installed yet: the AIO's checks of #65 and #66 come first, and a fix
+  after them would mean new builds. The AIO is asked to check this `.deb`
+  too, read-only, against the one installed there and the source.
+
 ## 2026-12-25 (afternoon) - Caps Lock one for every computer (#66)
 
 - **What Linux does with the lights**, from each one's code: Mutter sets
@@ -43,11 +189,15 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   passed, 1 skipped (Linux's light names: a colon in a file name);
   `test_build_deb` 26 passed; Ruff clean; the 16 changed files parse as
   Python 3.8. No window or clipboard test: the laptop was in use.
-- **Still to see:** CI; on the laptop, that `GetKeyState` in the desk
-  agent follows a Caps Lock pressed in another program (RELEASING's Caps
-  Lock item); on the AIO, the virtual device's lights
-  (`/sys/class/leds/inputN::capslock` for it), a press made there, and a
-  held keyboard's lamps.
+- **CI:** 15 of 15 on 6406db8, and again on b36e20b - the same commit with
+  DESIGN.md's wording amended (Windows' desk agent reads Caps Lock four
+  times a second, not five).
+- **Still to see:** on the laptop, that `GetKeyState` in the desk agent
+  follows a Caps Lock pressed in another program (RELEASING's Caps Lock
+  item); on the AIO, the virtual device's lights
+  (`/sys/class/leds/inputN::capslock` for it) and a press made there -
+  asked of the AIO's assistant - and a held keyboard's lamps, in
+  RELEASING's Caps Lock check.
 
 ## 2026-12-25 (noon) - #65: the Linux virtual pointer no joystick
 
