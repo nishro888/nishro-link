@@ -206,6 +206,10 @@ class Card(tk.Frame):
                      fg=C["ink"]).pack(side="left")
             self.head = head
         self.body.pack(fill="both", expand=True, padx=pad, pady=pad)
+        # What the card adds to its body's width - its padding and hairline -
+        # so a page can work out what a card of a given width holds.
+        self.edge = 2 * (pad + self.winfo_pixels(self.cget("highlightthickness"))
+                         + self.winfo_pixels(self.cget("borderwidth")))
 
 
 class Metric(tk.Frame):
@@ -291,6 +295,16 @@ class Scroll(tk.Frame):
                           lambda e: self._canvas.itemconfigure(self._win, width=e.width))
         self._canvas.bind("<Enter>", lambda _e: self._wheel(True))
         self._canvas.bind("<Leave>", lambda _e: self._wheel(False))
+
+    def steady_width(self) -> int:
+        """The width the page's contents have with the scroll bar shown -
+        whether it is or not. The bar comes and goes with the page's height,
+        and the height can follow what the page says: laid out for this
+        width, the page is laid out the same either way."""
+        inner = self.inner
+        edge = 2 * sum(inner.winfo_pixels(inner.cget(o))
+                       for o in ("padx", "borderwidth", "highlightthickness"))
+        return self.winfo_width() - self._bar.winfo_reqwidth() - edge
 
     def _on_scroll(self, lo, hi):
         if float(lo) <= 0.0 and float(hi) >= 1.0:
