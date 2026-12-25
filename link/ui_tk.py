@@ -42,6 +42,17 @@ WM_CLASS = "nishro-link"      # Tk shows the class as "Nishro-link"
 MIN_W, MIN_H = 560, 440            # small enough for a netbook
 WANT_W, WANT_H = 1040, 700         # clamped to the display before use
 NARROW = 820                       # below this the sidebar folds to icons
+# The Overview's Status values: a column this many characters wide (of its
+# font's "0"), and they wrap in it. 26 holds the usual ones on one line -
+# "Connecting to workstation…". Beside Control the card is never more than
+# half the row, and narrower its values wrap sooner: with wide fonts - Linux's
+# DejaVu Sans is a quarter wider than Segoe UI - it would leave Control too
+# little on the window most people open.
+STATUS_CHARS = 26
+SIDE_BY_SIDE = 780        # Control and Status side by side from this wide (the page)
+CARD_GAP = 12             # between them, either way
+PILL_GAP, BUTTON_GAP = 12, 8          # in Control: around its pill, between its buttons
+DOT_GAP, TIP_GAP = 12, 8              # in Status: after a light, before an (i)
 
 THEMES = (("system", "System"), ("light", "Light"), ("dark", "Dark"))
 
@@ -354,21 +365,71 @@ class App:
                     lb.configure(wraplength=width)
                 except tk.TclError:
                     pass
-        wide = self.main.winfo_width() >= 780
+        cols = 2 if self.main.winfo_width() >= 760 else 1
+        if getattr(self, "_dev_cols", None) != cols:
+            self._dev_cols = cols
+            self._dev_sig = None          # rebuild the grid at the new width
+
+    def _fit_overview(self, _e=None) -> None:
+        """Control and Status side by side when the row has room for both, one
+        above the other when not - each at a width from the window alone.
+
+        Side by side, Status has its full width up to half the row and Control
+        the rest. What they say fits what they are given - Status's values
+        wrap, Control's lines are cut short - so it moves nothing. Status is
+        packed first all the same: the card packed second gets only what is
+        left, and Control's lines are fitted to a width just after it.
+        Seen on Linux (CI, DejaVu Sans): side by side from a fixed width, the
+        Status card got 329 of the 446 pixels it needs, cut off at its edge.
+
+        The row is taken as it is with the page's scroll bar, shown or not:
+        the bar comes and goes with the page's height, and the height with
+        what Status says. Taken as it was, a card held to its share of the
+        row narrowed when long values brought the bar - seen on CI's Linux,
+        382 px against 388 - and the window's width alone did not set it."""
+        room = self._ov_page.steady_width()
+        if room <= 1:
+            return                                  # not laid out yet
+        half = (room - CARD_GAP) // 2
+        fixed, edge = self._stat_fixed, self._value_edge
+        wide = (self.main.winfo_width() >= SIDE_BY_SIDE
+                and half >= self._control_min
+                and half >= fixed + self._value_full // 2 + edge)
+        value = max(1, min(self._value_full, (half if wide else room) - fixed - edge))
+        if value != self._value_w:
+            self._value_w = value
+            self._stat_table.columnconfigure(2, minsize=value + edge + self._tip_w)
+            for _dot, lb, _tip in self.status_rows.values():
+                lb.configure(wraplength=value)
         if wide != self._ov_wide:
             self._ov_wide = wide
             self.hero_card.pack_forget()
             self.stat_card.pack_forget()
             if wide:
+                self.stat_card.pack(side="right", fill="y", padx=(CARD_GAP, 0))
                 self.hero_card.pack(side="left", fill="both", expand=True)
-                self.stat_card.pack(side="left", fill="y", padx=(12, 0))
             else:
                 self.hero_card.pack(fill="x")
-                self.stat_card.pack(fill="x", pady=(12, 0))
-        cols = 2 if self.main.winfo_width() >= 760 else 1
-        if getattr(self, "_dev_cols", None) != cols:
-            self._dev_cols = cols
-            self._dev_sig = None          # rebuild the grid at the new width
+                self.stat_card.pack(fill="x", pady=(CARD_GAP, 0))
+        hero = room - CARD_GAP - (fixed + value + edge) if wide else room
+        self._hero_room = hero - self.hero_card.edge
+        self._fit_hero()
+
+    def _fit_hero(self) -> None:
+        """Control's name and the line under it: as they are, or cut short with
+        an ellipsis where the card is narrower - each on one line."""
+        name, sub = self._hero_words
+        room = self._hero_room
+        pill = self.hero_pill.winfo_reqwidth() + 2 * PILL_GAP
+        key = (name, sub, room, pill)
+        if key == self._hero_fitted:
+            return                      # each look at the status, as a rule
+        self._hero_fitted = key
+        if room:
+            name = _cut(self.hero_name, name, room - pill)
+            sub = _cut(self.hero_sub, sub, room)
+        put(self.hero_name, text=name)
+        put(self.hero_sub, text=sub)
 
     def _page(self):
         s = Scroll(self.stack, self.kit)
@@ -399,20 +460,33 @@ class App:
                kind="primary").pack(side="right", padx=(14, 0))
         self.overview_box = box
 
+        # Control and Status: beside each other on a wide window, one above
+        # the other on a narrow one - at widths from the window alone
+        # (_fit_overview), so what they say never moves them. Fitted as the
+        # page changes size, not the row: the row's width comes and goes
+        # with the scroll bar, which _fit_overview leaves out.
         self.top_row = tk.Frame(box, bg=C["panel"])
         self.top_row.pack(fill="x")
+        self._ov_page = page
+        page.bind("<Configure>", self._fit_overview, add="+")
         hero = Card(self.top_row, kit, "Control")
         self.hero_card = hero
         top = tk.Frame(hero.body, bg=C["card"])
         top.pack(fill="x")
+        # Its name and the line under it are one line each, cut short to the
+        # card where they are longer (_fit_hero): wrapped, they made the card
+        # taller, and moved all that is under it.
         self.hero_name = tk.Label(top, text="—", font=F["hero"], bg=C["card"],
                                   fg=C["accent"], anchor="w")
         self.hero_name.pack(side="left")
         self.hero_pill = Pill(top, kit, "")
-        self.hero_pill.pack(side="left", padx=12)
-        self.hero_sub = self._wrap(label(hero.body, kit, "", "body", "dim"))
+        self.hero_pill.pack(side="left", padx=PILL_GAP)
+        self.hero_sub = label(hero.body, kit, "", "body", "dim")
         self.hero_sub.configure(bg=C["card"])
         self.hero_sub.pack(anchor="w", pady=(4, 0))
+        self._hero_words = ("—", "")       # as they would be, uncut
+        self._hero_room = None             # the card's inside width; None: not known yet
+        self._hero_fitted = None
         acts = tk.Frame(hero.body, bg=C["card"])
         acts.pack(anchor="w", pady=(14, 0))
         self.btn_find = Button(acts, kit, "Find the pointer", self._find_pointer,
@@ -421,9 +495,12 @@ class App:
         Tooltip(self.btn_find, kit, "Show where the pointer is - or shake the mouse")
         self.btn_release = Button(acts, kit, "Release input", self._release,
                                   kind="secondary", small=True)
-        self.btn_release.pack(side="left", padx=(8, 0))
+        self.btn_release.pack(side="left", padx=(BUTTON_GAP, 0))
         Tooltip(self.btn_release, kit, "Give this computer back its own mouse "
                                        "and keyboard - or press both Ctrl keys")
+        # The least it may be: its buttons, which are never cut.
+        self._control_min = (self.btn_find.winfo_reqwidth() + BUTTON_GAP
+                             + self.btn_release.winfo_reqwidth() + hero.edge)
 
         grid = tk.Frame(box, bg=C["panel"])
         self._metrics = grid
@@ -443,25 +520,51 @@ class App:
                                            height=150, readonly=True)
 
         # Status as a few labelled values - the reasons are one hover away.
-        # Beside Control on a wide window, under it on a narrow one (_reflow).
+        # One width whatever it says: the values have a column of one width
+        # and wrap in it, with room kept in it for a hint's (i), shown or not,
+        # just after its value. Sized to its words, the card grew and shrank
+        # as they changed - a
+        # device coming online, an error and back - and each time moved the
+        # Control card beside it, and every widget in both: a device coming
+        # online cost the open window 54 ms on the laptop (2026-12-25), 14 with
+        # the card at one width.
         stat = Card(self.top_row, kit, "Status")
         self.stat_card = stat
         self._ov_wide = None
         self.status_rows = {}
-        for key, name in (("sharing", "Sharing"), ("connection", "Connection"),
-                          ("security", "Security"), ("control", "Control")):
-            row = tk.Frame(stat.body, bg=C["card"])
-            row.pack(fill="x", pady=4)
-            dot = Dot(row, kit, size=8)
-            dot.pack(side="left", padx=(0, 12))
-            tk.Label(row, text=name, font=F["body"], bg=C["card"], fg=C["dim"],
-                     width=12, anchor="w").pack(side="left")
-            value = tk.Label(row, text="", font=F["h3"], bg=C["card"], fg=C["ink"],
-                             anchor="w", justify="left", wraplength=230)
+        table = tk.Frame(stat.body, bg=C["card"])
+        table.pack(fill="x")
+        self._stat_table = table
+        wrap = STATUS_CHARS * int(self.root.tk.call("font", "measure", F["h3"], "0"))
+        for i, (key, name) in enumerate((("sharing", "Sharing"),
+                                         ("connection", "Connection"),
+                                         ("security", "Security"),
+                                         ("control", "Control"))):
+            dot = Dot(table, kit, size=8)
+            dot.grid(row=i, column=0, padx=(0, DOT_GAP), pady=4)
+            title = tk.Label(table, text=name, font=F["body"], bg=C["card"],
+                             fg=C["dim"], width=12, anchor="w")
+            title.grid(row=i, column=1, sticky="w", pady=4)
+            cell = tk.Frame(table, bg=C["card"])
+            cell.grid(row=i, column=2, sticky="w", pady=4)
+            value = tk.Label(cell, text="", font=F["h3"], bg=C["card"], fg=C["ink"],
+                             wraplength=wrap, anchor="w", justify="left")
             value.pack(side="left")
-            tip = info(row, kit, "")
-            tip.pack(side="left", padx=(8, 0))
+            tip = info(cell, kit, "")
+            tip.pack(side="left", padx=(TIP_GAP, 0))
             self.status_rows[key] = (dot, value, tip)
+        # In pixels: a value is never wider than it wraps, with its padding and
+        # border. Not the label's own width in characters - on Windows Tk
+        # counts a character of this font as 8 pixels where its "0" measures 7.
+        edge = _edge(value)
+        self._tip_w = tip.winfo_reqwidth() + TIP_GAP
+        table.columnconfigure(2, minsize=wrap + edge + self._tip_w)
+        self._value_full, self._value_edge, self._value_w = wrap, edge, wrap
+        # All of the card but its values - the same on every row. From the
+        # widgets' own sizes, which a label knows at once; a frame's only once
+        # it is laid out, which _fit_overview may be in the middle of.
+        self._stat_fixed = (dot.winfo_reqwidth() + DOT_GAP + title.winfo_reqwidth()
+                            + self._tip_w + stat.edge)
         self._metrics.pack(fill="x", pady=12)
         self._prev_card.pack(fill="x")
         return page
@@ -1083,16 +1186,15 @@ class App:
             self.net_box.pack_forget()
 
         # ---- overview
-        put(self.hero_name, text=s["node"] if s["holds"] else
-            (s["holder"] or "nobody"),
-            fg=C["accent"] if s["holder"] else C["faint"])
+        put(self.hero_name, fg=C["accent"] if s["holder"] else C["faint"])
         self.hero_pill.set("YOU" if s["holds"] else
                            ("DRIVING" if s["holder"] else "IDLE"),
                            "accent" if s["holds"] else "dim")
         cur = s["cursor"]
-        put(self.hero_sub, text=(
-            f"Pointer on {cur['screen']}"
-            + ("  ·  keyboard follows it" if cur["remote"] else "")))
+        self._hero_words = (s["node"] if s["holds"] else (s["holder"] or "nobody"),
+                            f"Pointer on {cur['screen']}"
+                            + ("  ·  keyboard follows it" if cur["remote"] else ""))
+        self._fit_hero()                # after the pill: the name has what it leaves
         self.m_online.set(f"{online} / {len(devs)}",
                           "ok" if online > 1 else "dim")
         rtts = [p["rtt_ms"] for p in s.get("peers") or [] if p.get("rtt_ms")]
@@ -1107,7 +1209,7 @@ class App:
             put(lb, text=value)
             tipw.tip.set(tip or "")
             if tip and not tipw.winfo_manager():
-                tipw.pack(side="left", padx=(8, 0))
+                tipw.pack(side="left", padx=(TIP_GAP, 0))   # in the room kept for it
             elif not tip and tipw.winfo_manager():
                 tipw.pack_forget()
         live = [d["name"] for d in devs if d["online"]] or [s["node"]]
@@ -2087,6 +2189,33 @@ def _connection_problem(s: dict):
         return (f"{g} isn't responding",
                 "Is it switched on, with Nishro Link open? Still trying.", False)
     return None, None, False
+
+
+def _edge(lb) -> int:
+    """What a label adds to the width of its text: padding, border, focus ring."""
+    return 2 * sum(lb.winfo_pixels(lb.cget(o))
+                   for o in ("padx", "borderwidth", "highlightthickness"))
+
+
+def _cut(lb, text: str, width: int) -> str:
+    """text, or as much of it as label lb can show in width pixels, ending
+    in an ellipsis."""
+    width -= _edge(lb)
+    font = lb.cget("font")
+
+    def px(t):
+        return int(lb.tk.call("font", "measure", font, t))
+
+    if px(text) <= width:
+        return text
+    lo, hi = 0, len(text) - 1               # the most characters kept that fit
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if px(text[:mid].rstrip() + "…") <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "…"
 
 
 def _status(s: dict) -> dict:
