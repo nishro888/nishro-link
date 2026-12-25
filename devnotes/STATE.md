@@ -253,15 +253,18 @@
     Ctrl and a click). X.Org's old evdev driver would take it for a
     touchpad and move it by distances, so the `.deb` ships
     `60-nishro-link.conf`, `"Mode" "Absolute"` for this device alone (by
-    hand from source). To check on the AIO: no `js` in its handlers, the
-    same udev names, and every button and key as before.
+    hand from source). **Seen on the AIO** from a source copy (2026-12-25,
+    the maintainer's yes there): no `js` in its handlers, the same udev
+    names and libinput line, and every move, button, key and Ctrl+click as
+    before (TESTLOG, late afternoon). Still to see with the build
+    installed: RELEASING section 3's "No joystick".
   - **And Caps Lock one for every computer** (the maintainer's choice,
     2026-12-25: "caps lock change should affect all connected device, and
     states should be same everywhere"; in 1.2.0 under his "fix all"):
     `feat/caps-lock-everywhere` (#66), a pull request on #65. The key
-    still goes where the pointer is. Each computer reads its own five
-    times a second - Windows' `GetKeyState` in the desk agent, Linux's
-    virtual device's own light (it now declares lights) - a member's
+    still goes where the pointer is. Each computer reads its own -
+    Windows' `GetKeyState` in the desk agent, four times a second; Linux's
+    virtual device's own light (it now declares lights), five - a member's
     change goes to the hub (`capsnow`), the hub decides in the order they
     come and tells everyone (`caps`), and the others press Caps Lock
     where theirs differs (`inject.CapsKeeper`). Its presses on their way
@@ -270,11 +273,26 @@
     together over Wi-Fi, had left every computer on. Where Caps Lock is
     another key, one press and no more. On Linux a held keyboard's lamps
     are set from the virtual device's; Bangla typing takes the reading;
-    the baton's never-sent `toggles` is gone. To check by hand: RELEASING
-    section 3's Caps Lock item - on the laptop that also shows whether
-    `GetKeyState` follows in the agent, which the design counts on - and
-    on the AIO the virtual device's lights (TESTLOG 2026-12-25,
-    afternoon). Both builds change.
+    the baton's never-sent `toggles` is gone. **Seen on the AIO** from a
+    source copy (2026-12-25, the maintainer's yes there): the desktop sets
+    the virtual device's lights, and every keyboard's, within about 5 ms
+    of a press through it, and the tests pass there (TESTLOG, late
+    afternoon). Still to check by hand, with the builds installed:
+    RELEASING section 3's Caps Lock item - on the laptop that also shows
+    whether `GetKeyState` follows in the agent, which the design counts
+    on. Both builds change. CI 15 of 15, on `6406db8` and on `b36e20b`
+    (DESIGN.md's wording amended).
+  - **The builds made a fifth time**, of the stack's top (`6406db8`:
+    #47-#66 on `5c8596a`): the Release workflow by hand, published
+    nowhere; both scanned clean, and the `.deb` holds the branch's code
+    and the X.Org file (TESTLOG 2026-12-25, afternoon, later). #66 was
+    amended after, for DESIGN.md's wording alone (`b36e20b`), so they are
+    still its code. The `.deb` checked on the AIO, read-only: as built,
+    and only the files expected changed (TESTLOG, late afternoon). **Installed
+    on both** that evening, with the maintainer's yes, after the AIO's
+    checks of #65 and #66 had passed: the AIO's device has no joystick and
+    has its lights, and the two connected again at once (TESTLOG
+    2026-12-25, evening). Next, RELEASING section 3 by hand.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -285,10 +303,14 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run 1.2.0, the Release workflow's builds, installed on 2026-12-24
-  as a user would. The laptop: the setup from #48's branch (`3094d9d`,
-  the code of `5c8596a`), installed at night over those of `5c8596a`,
-  which went over those of `9b1ddc1` an hour earlier. The AIO: the
+- Both run 1.2.0, the Release workflow's builds of the stack's top
+  (`6406db8`, #47-#66), installed on 2026-12-25 as a user would: the
+  laptop's setup and the AIO's `.deb` (`--reinstall`) over those of
+  `5c8596a` (TESTLOG 2026-12-25, evening).
+- Before them, installed on 2026-12-24. The laptop: the setup from #48's
+  branch (`3094d9d`, the code of `5c8596a`), installed at night over
+  those of `5c8596a`, which went over those of `9b1ddc1` an hour
+  earlier. The AIO: the
   `.deb` of `5c8596a`, checked there and installed at night over that of
   `3afa871` (the install of `9b1ddc1`'s was withdrawn for it).
   In the morning: the laptop's setup over the 1.0.1 setup's
@@ -429,6 +451,10 @@
   three 21-23 MB each, at 01:03 on 2026-11-30. With `fe891c7` on the laptop
   since 06:34 on 2026-12-01, compare with its own figures instead (06:56, in
   Full: service 25.2 MB, tray 17.0, paste helper 14.4, desk agent 13.9).
+  The AIO, with the build of 5c8596a: 71.2 MiB for the whole unit at
+  16 h 42 min, no swap, flat but for one step of the drag picture's helper
+  in the night (56.6 -> 70.2 MB, no CPU used; TESTLOG 2026-12-25, late
+  afternoon) - unexplained; to read again with 1.2.0 installed.
 - **The AIO once refused a window** (2026-10-15), cause unknown. Refusals
   now carry their reason - watch for it.
 - **Windows programs that will not hide** this way (their own per-pixel
