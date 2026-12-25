@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import glob
 import os
+import sys
 
 # --- evdev KEY_ codes we care about (from linux/input-event-codes.h) ---
 E = {
@@ -119,16 +120,43 @@ EXTENDED_CODES = frozenset({E["KPENTER"]})
 
 # Where Linux shows the keyboards' lights: input<N>::numlock and its kin.
 LEDS = "/sys/class/leds"
+VK_CAPITAL = 0x14               # Windows' Caps Lock
 
 
 def numlock_now():
     """Is Num Lock on here - True, False, or None for cannot tell? Read from
-    the keyboards' lights, which the desktop keeps alike on every keyboard;
-    Windows has none of these files, and a computer with no keyboard
-    attached has nothing to read. Cheap, and asked only at a number-pad
-    key's press."""
+    the keyboards' lights, which the desktop keeps alike on every keyboard -
+    Nishro Link's own virtual one too, which has lights for this
+    (LinuxInjector), so a computer with no keyboard plugged in can tell as
+    well. Windows has none of these files. Cheap, and asked only at a
+    number-pad key's press."""
+    return _lit(_numlock_lights())
+
+
+def capslock_now():
+    """Is Caps Lock on here - True, False, or None for cannot tell? On
+    Windows, Windows' own word (GetKeyState), counted on to be the same for
+    every program in a session (checked by hand: RELEASING.md) - read in the
+    person's, by the desk agent, since the service's own session is not
+    where anyone types. On Linux, the keyboards' own lights
+    (input*::capslock), which the desktop sets; a light named otherwise is
+    not one of them, and can follow the text console instead. Nishro Link's
+    own device reads its own light first (LinuxInjector._caps_light). Asked
+    a few times a second (NodeCore.local_caps)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            return bool(ctypes.windll.user32.GetKeyState(VK_CAPITAL) & 1)
+        except Exception:
+            return None
+    return _lit(_capslock_lights())
+
+
+def _lit(paths):
+    """True if any of these lights is lit, False if none is but one could be
+    read, None if none could be."""
     seen = None
-    for path in _numlock_lights():
+    for path in paths:
         try:
             with open(path, encoding="ascii") as f:
                 lit = int(f.read().strip() or 0) > 0
@@ -142,6 +170,10 @@ def numlock_now():
 
 def _numlock_lights() -> list:
     return glob.glob(os.path.join(LEDS, "*::numlock", "brightness"))
+
+
+def _capslock_lights() -> list:
+    return glob.glob(os.path.join(LEDS, "input*::capslock", "brightness"))
 
 
 class NumpadDigits:
