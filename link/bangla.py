@@ -227,6 +227,14 @@ class Composer:
         sets a flag, which the next key reads. It never waits (P1)."""
         self._stale = True
 
+    def caps_is(self, on: bool) -> None:
+        """This computer's Caps Lock, as read (Node.on_caps). It changes with
+        no key passing here as well - the group's, pressed here to match
+        (NodeCore.local_caps), or this computer's own keyboard - and a
+        letter's case is Avro's to read. Like interrupted, a flag set and
+        never a wait: the reader is not held up by a word being typed."""
+        self._caps = bool(on)
+
     # ---------------------------------------------------------- the inside
     def _wanted(self) -> bool:
         try:
