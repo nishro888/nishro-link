@@ -230,6 +230,18 @@ manual's section 20). 1.0.1's setup did the same.
   Windows laptop. Now only that card's picture and its state line change:
   0.03-0.05 s. The picture also follows the device's displays when they are
   moved; before, it showed them where they had been.
+- **The Home page no longer shifts as the status changes.** The Status card
+  was as wide as its words, so when its widest value changed - a device
+  coming online, the pointer moving to another computer, an error and back -
+  it grew or shrank, moved the Control card beside it, and the window laid
+  out and drew both cards again: about 40 ms on a Windows laptop. Now both
+  cards take their widths from the window alone. Status's values have a
+  column of their own and wrap in it, and each (i) a place kept for it;
+  Control's name and the line under it stay on one line each, cut short
+  with "…" where the card is narrower. A device coming or going costs the
+  Home page 14 ms instead of 54. The two stand side by side only when both
+  fit, and Status takes at most half the row, so with Linux's wider fonts
+  neither is cut off at its edge.
 
 ### Fixed
 - **Ubuntu: the sign after a copy showed far from the pointer**, and a

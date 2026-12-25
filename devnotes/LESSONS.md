@@ -596,6 +596,55 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   once at load (`sv_tiled`, `link/theme/sv.tcl`), and give the element
   `-width`/`-height` of the original picture - ttk sizes an element by its
   picture, and would make every button as big as the tiled one.
+- **A widget sized to its words moves its neighbours, and on Windows that
+  is most of what a change costs.** The Home page's Status card was as
+  wide as its widest value, so a device coming online moved the Control
+  card beside it, and Tk laid out and painted every widget in both, each
+  a window of its own: 40 ms for one value changed, 0.2 ms with the card
+  at one width (the laptop, 2026-12-25). Counting the calls a look made
+  pointed elsewhere - the arrangement's two canvases, drawn afresh, 2 ms -
+  and so did the root's `<Configure>` handler, run for every widget (13
+  calls a change, 0.7 ms in all); the profiler put 0.65 of 0.67 s inside
+  Tk. What found it: Tk's `update()` timed after each change made on its
+  own. **Works:** a card beside another gets one width whatever it says
+  (`STATUS_CHARS`); `test_the_status_card_is_one_width_whatever_it_says`.
+- **A Tk label's width in characters is not its font's "0".** On Windows
+  Tk counted a character of Segoe UI Semibold 10 as 8 pixels, where
+  `font measure` gives its "0" 7 (the regular face: 7 both ways), so a
+  column sized in characters came out 26 px wider than meant (2026-12-25).
+  **Works:** size a column in pixels (`grid columnconfigure ... -minsize`):
+  the wrap length, and the label's padding, border and highlight on both
+  sides.
+- **A layout rule in pixels is not a rule for fonts.** The Home page set
+  Control and Status side by side from a fixed window width, chosen on
+  Windows. With Linux's DejaVu Sans, a quarter wider than Segoe UI, the
+  Status card - one width since #64 - got 329 of the 446 px it needed and
+  was cut off at its edge, on all five Linux CI jobs (2026-12-25); the
+  laptop's tests could not show it. **Works:** widths from the window
+  alone, and words that fit them (Status's values wrap, Control's lines
+  are cut short with "…"); side by side only while each card has the
+  least it needs; the card that must not be cut packed first
+  (`_fit_overview`). The width tests run on CI's fonts as well.
+- **A frame knows the size it asks for only once it is laid out.** Before
+  Tk's next idle pass a frame's `winfo_reqwidth()` is 1, or the size of
+  what it held before; a label's, a canvas's and a ttk button's is right
+  as soon as it is configured (measured, 2026-12-25). Tk delivers
+  `<Configure>` while it is laying a window out, so a handler that reads a
+  frame's size can read an old one. **Works:** work out a card's fixed
+  parts once, from its labels' and buttons' own sizes (`_stat_fixed`,
+  `_control_min`).
+- **A scroll bar that comes when needed takes its width from the page.**
+  The Home page's cards took their widths from their row, and the row
+  loses the bar's width when the page grows past the window - with what
+  Status says, too. On CI's Linux, values long enough to bring the bar
+  narrowed the Status card, held to half the row, from 388 to 382 px, and
+  the test that it is one width failed (2026-12-25). The laptop's page
+  had its bar at the default size whatever it said, and the half-row test
+  had been given a tall window and 20 px of slack because a bar coming
+  changed its result: the bug, taken for the test's setup. **Works:** lay
+  out for the page's width with the bar, shown or not
+  (`Scroll.steady_width`), on the page's own `<Configure>`. When a test
+  passes only with slack or a special window, find out what they hide.
 - **A connection closed with something unread loses the last thing sent.**
   Windows resets it, and the other end throws away what it had not read
   yet. It took a refusal's reason (2026-12-01), as it once took the end of
