@@ -12,7 +12,7 @@ import shutil
 
 import pytest
 
-from link import access, autostart
+from link import access, autostart, inject
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location(
@@ -124,6 +124,19 @@ def test_uinput_is_given_to_the_input_group_and_loaded_at_boot(deb):
     rule = deb["data"]["./usr/lib/udev/rules.d/60-nishro-link.rules"][1].decode()
     assert 'KERNEL=="uinput", GROUP="input", MODE="0660"' in rule
     assert deb["data"]["./usr/lib/modules-load.d/nishro-link.conf"][1] == b"uinput\n"
+
+
+def test_x_orgs_evdev_driver_is_told_the_pointer_goes_to_a_place(deb):
+    """The virtual pointer declares BTN_TOUCH, so that the kernel does not
+    take it for a joystick, and X.Org's old evdev driver would take it for a
+    touchpad and move it by distances (test_inject). The package tells that
+    driver otherwise, for this device alone."""
+    conf = deb["data"]["./usr/share/X11/xorg.conf.d/60-nishro-link.conf"][1].decode()
+    assert f'MatchProduct "{inject.VIRTUAL_DEVICE_NAME}"' in conf
+    assert 'Option "Mode" "Absolute"' in conf
+    assert not re.search(r"^\s*Driver\b", conf, re.M), \
+        "which driver is the person's choice, not ours"
+    assert "\r" not in conf
 
 
 def test_the_setup_helper_only_sets_up_whoever_asked(deb):

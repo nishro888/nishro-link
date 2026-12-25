@@ -442,7 +442,21 @@ class LinuxInjector(Injector):
         if self.abs:
             self.set_screen(*screen)
             cap = {
-                e.EV_KEY: keys,
+                # BTN_TOUCH declared, never sent. The kernel's joystick driver
+                # takes any device with an X axis for a joystick unless it is
+                # a plain absolute mouse - three buttons and nothing more - and
+                # gave this one /dev/input/js0: to a program reading joysticks
+                # there, a second controller with its stick wherever the
+                # pointer was. It leaves alone a device with BTN_TOUCH ("Avoid
+                # touchpads and touchscreens"); udev comes to the mouse buttons
+                # before touch, so to libinput and the desktops this is still a
+                # mouse and a keyboard. X.Org's old evdev driver would take it
+                # for a touchpad and move it by distances: the package tells
+                # it otherwise (packaging/deb/nishro-link-xorg.conf). One
+                # device, not a pointer beside a keyboard: libinput takes each
+                # device's waiting events in a run, one device after another,
+                # so Ctrl and then a click could come out as the click first.
+                e.EV_KEY: keys + [e.BTN_TOUCH],
                 e.EV_ABS: [(e.ABS_X, AbsInfo(0, 0, ABS_STEPS - 1, 0, 0, 0)),
                            (e.ABS_Y, AbsInfo(0, 0, ABS_STEPS - 1, 0, 0, 0))],
                 e.EV_REL: [e.REL_WHEEL, e.REL_HWHEEL],

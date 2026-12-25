@@ -35,6 +35,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 | **Program** | `/usr/lib/nishro-link`, started by `/usr/bin/nishro-link` |
 | **Service** | `nishro-link.service`, a systemd system service, enabled and started. It runs from boot, so another computer's mouse and keyboard also work on the login and lock screens. |
 | **Input access** | reads the mouse and keyboard through `/dev/input` and plays input through `/dev/uinput` (the kernel's `uinput` module, loaded now and at every boot). A udev rule gives `/dev/uinput` to the `input` group, and **the person installing is added to the `input` group** - the window reaches the service through a file only that group can read. |
+| **X.Org setting** | `/usr/share/X11/xorg.conf.d/60-nishro-link.conf`, for X.Org's old evdev driver alone: that driver would take Nishro Link's virtual pointer for a touchpad, and this tells it to put that pointer where it is sent. Wayland, and X.Org's default libinput driver, do not use it. |
 | **Polkit action** | lets the window's *Set up permissions* button add you to the `input` group, after asking for your password |
 | **Polkit rule** | lets the person at the desktop, if in the `input` group, stop and start the service - **Quit**, and opening it again - without a password (polkit 0.106 and later; older ones ask) |
 | **Settings** | `/var/lib/nishro-link/config.json`, readable by root only (it holds the group's password). The first install copies your own settings from `~/.config/nishro-link/` if you had run it before. |
@@ -135,6 +136,16 @@ are logged in, but not on the login screen. The tray icon, the dock's
 right-click menu and the `--sharing` / `--find-pointer` / `--release-input`
 commands come with the `.deb`; here, the window has the same controls.
 
+On an X11 session whose mouse is driven by X.Org's old evdev driver
+(`xf86-input-evdev`; libinput is the default everywhere now), the pointer
+another computer moves here jumps about: that driver takes Nishro Link's
+virtual pointer for a touchpad. Add the setting the `.deb` installs, then
+log out and back in:
+
+```bash
+sudo cp link/packaging/deb/nishro-link-xorg.conf /etc/X11/xorg.conf.d/60-nishro-link.conf
+```
+
 To uninstall:
 
 ```bash
@@ -142,6 +153,8 @@ systemctl --user disable --now nishro-link
 rm -rf ~/.local/share/nishro-link ~/.local/bin/nishro-link \
        ~/.config/systemd/user/nishro-link.service
 ```
+
+and `/etc/X11/xorg.conf.d/60-nishro-link.conf`, if you added it.
 
 ## Build the .deb yourself
 

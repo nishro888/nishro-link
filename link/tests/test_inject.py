@@ -427,8 +427,9 @@ def test_linux_plays_back_and_forward_as_a_mouse_does():
     assert (EV_KEY, None, 1) not in ui.writes
 
 
-def test_linuxs_own_device_declares_the_side_buttons(monkeypatch):
-    """uinput drops a key or button its device did not declare."""
+def _fake_evdev(monkeypatch):
+    """evdev without a kernel: what LinuxInjector asks uinput for, kept in
+    the dict returned - its capabilities under "cap", its name under "name"."""
     made = {}
 
     class UInput:
@@ -436,11 +437,18 @@ def test_linuxs_own_device_declares_the_side_buttons(monkeypatch):
             made["cap"], made["name"] = cap, name
 
     ecodes = types.SimpleNamespace(
-        EV_KEY=1, EV_REL=2, EV_ABS=3, ABS_X=0, ABS_Y=1, REL_X=0, REL_Y=1,
-        REL_WHEEL=8, REL_HWHEEL=6, BTN_LEFT=272, BTN_RIGHT=273, BTN_MIDDLE=274,
-        BTN_SIDE=275, BTN_EXTRA=276)
+        EV_KEY=EV_KEY, EV_REL=EV_REL, EV_ABS=EV_ABS, ABS_X=ABS_X, ABS_Y=ABS_Y,
+        REL_X=REL_X, REL_Y=REL_Y, REL_WHEEL=REL_WHEEL, REL_HWHEEL=REL_HWHEEL,
+        BTN_LEFT=BTN_LEFT, BTN_RIGHT=BTN_RIGHT, BTN_MIDDLE=BTN_MIDDLE,
+        BTN_SIDE=BTN_SIDE, BTN_EXTRA=BTN_EXTRA, BTN_TOUCH=BTN_TOUCH)
     monkeypatch.setitem(sys.modules, "evdev", types.SimpleNamespace(
         UInput=UInput, ecodes=ecodes, AbsInfo=lambda *a: a))
+    return made
+
+
+def test_linuxs_own_device_declares_the_side_buttons(monkeypatch):
+    """uinput drops a key or button its device did not declare."""
+    made = _fake_evdev(monkeypatch)
     for screen in ((1920, 1080), None):
         inj = LinuxInjector(screen=screen)
         assert {275, 276} <= set(made["cap"][1]), screen
@@ -459,3 +467,150 @@ def test_windows_plays_back_and_forward_as_x_buttons():
     inj.button("left", True)
     assert sent == [(WindowsInjector.XDOWN, 0, 0, 1, 7), (WindowsInjector.XUP, 0, 0, 2, 7),
                     (WindowsInjector.LDOWN, 0, 0, 0, 7)]
+
+
+# ======================= what Linux makes of its own device (2026-12-25)
+# Three readings of what a device declares, cut down to the codes here: the
+# kernel's joystick driver (drivers/input/joydev.c: joydev_match, its
+# blacklist and its exception for an absolute mouse), which gives a device a
+# joystick node, /dev/input/jsN; udev's input_id (systemd,
+# src/udev/udev-builtin-input_id.c), which names what it is - libinput, and
+# so every Wayland desktop, goes by those names; and X.Org's old evdev driver
+# (xf86-input-evdev, EvdevProbe), which looks for itself.
+EV_SYN, EV_REL, EV_ABS, EV_MSC = 0, 2, 3, 4
+ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_THROTTLE, ABS_WHEEL, ABS_PRESSURE = 0, 1, 2, 3, 6, 8, 0x18
+REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
+BTN_MISC, BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA = (
+    0x100, 0x110, 0x111, 0x112, 0x113, 0x114)
+BTN_JOYSTICK, BTN_GAMEPAD, BTN_DIGI, BTN_TOOL_PEN = 0x120, 0x130, 0x140, 0x140
+BTN_TOOL_FINGER, BTN_TOUCH, BTN_STYLUS, BTN_STYLUS2 = 0x145, 0x14a, 0x14b, 0x14c
+BTN_DPAD_UP, BTN_DPAD_RIGHT, BTN_TRIGGER_HAPPY, BTN_TRIGGER_HAPPY40 = 0x220, 0x223, 0x2c0, 0x2e7
+
+
+def _codes(cap, ev):
+    return {c[0] if isinstance(c, tuple) else c for c in cap.get(ev, ())}
+
+
+def _gets_a_joystick_node(cap):
+    """joydev_match: any X, Z, wheel or throttle axis, or joystick buttons -
+    unless the device has BTN_TOUCH or BTN_DIGI ("Avoid touchpads and
+    touchscreens"), or is an absolute mouse and nothing more."""
+    ev = {EV_SYN} | set(cap)                    # the kernel sets EV_SYN itself
+    keys, axes = _codes(cap, EV_KEY), _codes(cap, EV_ABS)
+    if not (axes & {ABS_X, ABS_Z, ABS_WHEEL, ABS_THROTTLE}
+            or keys & {BTN_JOYSTICK, BTN_GAMEPAD, BTN_TRIGGER_HAPPY}):
+        return False
+    if keys & {BTN_TOUCH, BTN_DIGI}:
+        return False
+    just_a_mouse = (ev in ({EV_SYN, EV_KEY, EV_ABS}, {EV_SYN, EV_KEY, EV_ABS, EV_MSC},
+                           {EV_SYN, EV_KEY, EV_ABS, EV_MSC, EV_REL})
+                    and axes == {ABS_X, ABS_Y}
+                    and keys == {BTN_LEFT, BTN_RIGHT, BTN_MIDDLE})
+    return not just_a_mouse
+
+
+def _what_udev_calls_it(cap):
+    """input_id's ID_INPUT_* names for the device."""
+    keys, axes, rel = _codes(cap, EV_KEY), _codes(cap, EV_ABS), _codes(cap, EV_REL)
+    pen = BTN_STYLUS in keys or BTN_TOOL_PEN in keys
+    finger = BTN_TOOL_FINGER in keys and BTN_TOOL_PEN not in keys
+    mouse_button = any(BTN_LEFT <= k < BTN_JOYSTICK for k in keys)
+    buttons = 0 if (BTN_JOYSTICK - 1) in keys else sum(
+        1 for k in keys if BTN_JOYSTICK <= k < BTN_DIGI
+        or BTN_TRIGGER_HAPPY <= k <= BTN_TRIGGER_HAPPY40 or BTN_DPAD_UP <= k <= BTN_DPAD_RIGHT)
+    sticks = sum(1 for a in axes if ABS_RX <= a < ABS_PRESSURE)
+    names = set()
+    if {ABS_X, ABS_Y} <= axes:
+        if pen:
+            names.add("TABLET")
+        elif finger:
+            names.add("TOUCHPAD")
+        elif mouse_button:
+            names.add("MOUSE")                  # an absolute one: VMware's, ours
+        elif BTN_TOUCH in keys:
+            names.add("TOUCHSCREEN")
+        elif buttons or sticks:
+            names.add("JOYSTICK")
+    elif buttons or sticks:
+        names.add("JOYSTICK")
+    if (not names & {"TABLET", "TOUCHPAD", "JOYSTICK"} and mouse_button
+            and ({REL_X, REL_Y} <= rel or not {ABS_X, ABS_Y} <= axes)):
+        names.add("MOUSE")
+    if "JOYSTICK" in names:
+        known = {29, 58, 69, 110, 113, 140, 144, 155, 164, 224}   # a keyboard's
+        if len(keys & known) >= 4 or buttons + sticks < 2:
+            names.discard("JOYSTICK")
+    if any(k < BTN_MISC for k in keys):
+        names.add("KEY")
+    if set(range(1, 32)) <= keys:
+        names.add("KEYBOARD")
+    return names
+
+
+def _what_x_evdev_takes_it_for(cap):
+    """What X.Org's evdev driver takes a device with absolute X and Y for -
+    and a touchpad's pointer it moves by distances ("Mode", relative by
+    default for a touchpad); anything else, to the place the axes say."""
+    keys, axes, rel = _codes(cap, EV_KEY), _codes(cap, EV_ABS), _codes(cap, EV_REL)
+    if not {ABS_X, ABS_Y} <= axes:
+        return None
+    lmr = bool(keys & {BTN_LEFT, BTN_RIGHT, BTN_MIDDLE})
+    if keys & {BTN_TOOL_PEN, BTN_STYLUS, BTN_STYLUS2}:
+        return "tablet"
+    if ABS_PRESSURE in axes or BTN_TOUCH in keys:
+        return "touchpad" if lmr or BTN_TOOL_FINGER in keys else "touchscreen"
+    if lmr and not {REL_X, REL_Y} <= rel:
+        return "touchscreen"                    # "some use BTN_LEFT, not BTN_TOUCH"
+    return None
+
+
+def test_the_readings_of_a_device_are_linuxs():
+    """The readings above, on devices whose names are known."""
+    qemu_tablet = {EV_KEY: [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE],
+                   EV_ABS: [ABS_X, ABS_Y], EV_REL: [REL_WHEEL], EV_MSC: [4]}
+    gamepad = {EV_KEY: list(range(BTN_GAMEPAD, BTN_GAMEPAD + 11)),
+               EV_ABS: [ABS_X, ABS_Y, ABS_Z, ABS_RX, 4, 5]}
+    touchscreen = {EV_KEY: [BTN_TOUCH], EV_ABS: [ABS_X, ABS_Y]}
+    touchpad = {EV_KEY: [BTN_LEFT, BTN_TOOL_FINGER, BTN_TOUCH],
+                EV_ABS: [ABS_X, ABS_Y, ABS_PRESSURE]}
+    mouse = {EV_KEY: [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE], EV_REL: [REL_X, REL_Y, REL_WHEEL]}
+    keyboard = {EV_KEY: list(range(1, 128))}
+    seen = {name: (_gets_a_joystick_node(cap), _what_udev_calls_it(cap),
+                   _what_x_evdev_takes_it_for(cap))
+            for name, cap in (("qemu tablet", qemu_tablet), ("gamepad", gamepad),
+                              ("touchscreen", touchscreen), ("touchpad", touchpad),
+                              ("mouse", mouse), ("keyboard", keyboard))}
+    assert seen == {
+        "qemu tablet": (False, {"MOUSE"}, "touchscreen"),
+        "gamepad": (True, {"JOYSTICK"}, None),
+        "touchscreen": (False, {"TOUCHSCREEN"}, "touchscreen"),
+        "touchpad": (False, {"TOUCHPAD"}, "touchpad"),
+        "mouse": (False, {"MOUSE"}, None),
+        "keyboard": (False, {"KEY", "KEYBOARD"}, None),
+    }
+
+
+def test_linuxs_own_device_is_no_joystick(monkeypatch):
+    """Absolute, it had a joystick node: the kernel's joystick driver takes
+    any device with an X axis for one unless it is a plain absolute mouse -
+    three buttons and nothing more - so to a program reading joysticks
+    there it was /dev/input/js0, a second controller with its stick wherever
+    the pointer was (seen on the AIO, 2026-12-25). Declaring BTN_TOUCH keeps
+    the driver off it, and udev still calls it what it is: a mouse and a
+    keyboard."""
+    made = _fake_evdev(monkeypatch)
+    for screen in ((1920, 1080), None):
+        LinuxInjector(screen=screen)
+        assert not _gets_a_joystick_node(made["cap"]), screen
+        assert _what_udev_calls_it(made["cap"]) == {"MOUSE", "KEY", "KEYBOARD"}, screen
+
+
+def test_x_orgs_evdev_driver_would_take_it_for_a_touchpad(monkeypatch):
+    """Where X.Org drives pointers with its old evdev driver, BTN_TOUCH and
+    mouse buttons make a touchpad, whose pointer it moves by distances: an
+    axis step, 1/34 of a pixel on a 1920-pixel desktop, would move it a
+    pixel or more. The package tells that driver "Mode" "Absolute" for this
+    device alone (test_build_deb)."""
+    made = _fake_evdev(monkeypatch)
+    LinuxInjector(screen=(1920, 1080))
+    assert _what_x_evdev_takes_it_for(made["cap"]) == "touchpad"

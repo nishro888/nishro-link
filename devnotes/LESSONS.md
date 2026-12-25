@@ -808,6 +808,15 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   stream is left out while the computer's own mice have not moved the
   pointer, and put each second all the same (`test_driven_repeats.py`
   counts the frames).
+- **A code a device declares is read by everything that reads the device.**
+  To keep the kernel's joystick driver off the virtual pointer, `BTN_TOUCH`
+  was enough, and udev, libinput, SDL and the kernel's mouse driver read
+  the device as before. But X.Org's old evdev driver reads `BTN_TOUCH` with
+  mouse buttons as a touchpad, and moves a touchpad's pointer by distances:
+  found in its source before the change went anywhere (2026-12-25).
+  **Works:** list everything that reads what a device declares - the
+  kernel's handlers, udev, libinput, X.Org's drivers, SDL - and read each
+  one's code for the codes added (`test_inject.py` models three).
 - **`close()` on a socket does not wake a thread blocked in `recv()` on
   Linux** (on Windows it does). A link closed because the far side went
   silent stayed blocked; `shutdown(SHUT_RDWR)` first wakes it. The link tests
