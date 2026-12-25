@@ -455,9 +455,20 @@ whichever computer the pointer is: with that keyboard's Num Lock on, digits;
 off, Home, End and the arrows. The other computer's Num Lock makes no
 difference, and **Num Lock itself stays with its keyboard**: pressed with the
 pointer on another computer, it switches the Num Lock of the computer the
-keyboard is plugged into, the one its light shows. Caps Lock is not like
-that: it acts on the computer the pointer is on, as letters do. Print Screen,
-Pause, the Menu key and F13-F24 go across like every other key.
+keyboard is plugged into, the one its light shows. Print Screen, Pause, the
+Menu key and F13-F24 go across like every other key.
+
+**Caps Lock is one for all the computers.** Switch it on or off on one -
+with its own keyboard, or with another's while the pointer is there - and it
+switches on every computer connected, so letters come out the same wherever
+the pointer goes. A computer that joins takes the others' Caps Lock; one
+switched while its connection was down tells the others when it is back. A
+computer with **Can be controlled** switched off keeps its own, and one with
+**Can control other devices** switched off changes only its own
+([§14](#details)). Every computer needs 1.2.0 for this; an older one keeps
+its own Caps Lock. Where Caps Lock has been made another key in the keyboard
+settings (Ctrl or Escape, say), Nishro Link's first press there acts as that
+key; it sees that Caps Lock did not change, and presses it there no more.
 
 **Copy and paste.** Copy text or an image (a screenshot, a photo, an image
 from a web page) on one computer, move to another, paste. Images up to 16 MB.
