@@ -67,6 +67,11 @@ Install over the previous version, as a user would.
 - [ ] **Right-click in the dock**: Release input, Pause and
       Resume sharing all work.
 - [ ] Open it again from a terminal inside VS Code (a snap): it still starts.
+- [ ] **No joystick:** in `/proc/bus/input/devices`, the *Nishro Link Virtual
+      Input* entry's `Handlers=` line has no `js`, and
+      `udevadm info /dev/input/eventN` (its `eventN`) says `ID_INPUT_MOUSE`,
+      `ID_INPUT_KEY` and `ID_INPUT_KEYBOARD`, not `ID_INPUT_JOYSTICK` or
+      `ID_INPUT_TOUCHSCREEN`.
 - [ ] **Quit** from the tray, then open it from the app menu: the service stops
       and starts again (no password on 24.04+), and the tray comes back.
 - [ ] **The pointer's start:** with Nishro Link quit on the other computer,
