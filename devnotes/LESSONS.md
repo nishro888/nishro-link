@@ -30,6 +30,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 - **The local dev install has a tool:** `tools/dev-install-windows.ps1`
   (elevated), then `NishroLink.exe --tray` as the person. A copy of it
   written in a session's scratch folder is lost with the folder.
+- **`build-deb.py` has no options: its one argument is where the package
+  goes.** `python link/packaging/build-deb.py --help`, run to see its
+  usage, built a whole package named `--help` in the repository's top
+  folder (2026-12-25; moved to the Recycle Bin). **Works:** read `main()`
+  at the bottom of the script; run it with no argument (`dist/`) or with
+  the path of the `.deb` to write.
 - **A setup compiled on the developer's laptop is blocked by Windows Defender**
   ("Trojan:Win32/Bearfoos.A!ml", a machine-learning false positive). Not the
   code: a dummy payload with the same name was blocked, the real program under
