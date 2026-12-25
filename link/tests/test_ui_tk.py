@@ -172,7 +172,8 @@ def test_text_wraps_to_the_window_at_any_size(app, size):
     app.root.geometry(f"{w}x{h}")
     app.root.update()
     app._reflow()
-    for lb in (app.hero_sub, app.arr_info):
+    assert app.arr_info in app._wrapped
+    for lb in app._wrapped:
         wl = int(lb.cget("wraplength"))
         assert 0 < wl <= w, f"{wl} does not fit {w}"
 
@@ -375,7 +376,8 @@ def _widget_changes():
             spy(cls, "insert")
             spy(cls, "delete")
         for cls, names in ((tk.Pack, ("pack", "pack_configure", "pack_forget")),
-                           (tk.Grid, ("grid", "grid_configure", "grid_forget")),
+                           (tk.Grid, ("grid", "grid_configure", "grid_forget",
+                                      "grid_remove")),
                            (tk.Place, ("place", "place_configure", "place_forget"))):
             for name in names:                  # pack names the same function as
                 spy(cls, name)                  # pack_configure: each is spied
@@ -508,6 +510,259 @@ def test_a_cards_picture_follows_its_displays_as_they_are_moved(app):
     app._render(copy.deepcopy(s))
     app.root.update()
     assert got == _looks(_card_of(app, "aio")), "as a card built afresh"
+
+
+def test_the_status_card_is_one_width_whatever_it_says(app, monkeypatch):
+    """Sized to its words, the Status card grew and shrank as they changed -
+    a device coming online, the pointer going to another computer, an error
+    and back - and each time moved the Control card beside it, and every
+    widget in both: a device coming online cost the open window 54 ms on the
+    laptop (2026-12-25), 14 with the card at one width. Its values have a
+    column of one width, and wrap in it, with room kept in it for each
+    hint's (i), shown or not."""
+    app.root.after_cancel(app._poll_id)     # every look here is the test's own
+    app._search_nearby = lambda force=False: None   # on its own 8 s clock
+    app.show_page("overview")
+    plain = app.api.status()
+    widths = {}
+    for words in ("", "On", "Waiting for devices", "Connecting to desktop-1…",
+                  "a-computer-with-a-long-name isn't accepting connections",
+                  # a name as long as one may be, with no space to wrap at:
+                  # its lines fill the column, to the last pixel
+                  "Can't reach the-longest-name-a-device-can-be"):
+        for hint in (None, "Why, in a few more words."):
+            said = {k: (words, "ok", hint) for k in app.status_rows}
+            monkeypatch.setattr(ui_tk, "_status", lambda _s, said=said: said)
+            app._render(copy.deepcopy(plain))
+            app.root.update_idletasks()         # the rows' layout, and the card's
+            widths[(words, hint)] = app.stat_card.winfo_reqwidth()
+            for key, (_dot, _value, tip) in app.status_rows.items():
+                assert bool(tip.winfo_manager()) == bool(hint), \
+                    f"{key}: its (i) shows only when there is more to say"
+    assert len(set(widths.values())) == 1, \
+        "\n".join(f"{w} px: {k}" for k, w in widths.items())
+
+
+def _changes_of_state(plain):
+    """The status as it often changes - a device coming online, the pointer
+    going to it, sharing switched off - and in the rarer states whose words
+    are longest: a member refused, or not let in by a hub with a long name."""
+    online = copy.deepcopy(plain)
+    for d in online["devices"]:
+        if not d["me"]:
+            d["online"], d["rtt_ms"] = True, 3.2
+    online.update(peers=[{"name": "aio", "rtt_ms": 3.2}], connected=True)
+    away = copy.deepcopy(online)
+    away.update(holds=False, holder="aio", cursor={"screen": "aio", "remote": True})
+    off = copy.deepcopy(plain)
+    off["enabled"] = False
+    shut = copy.deepcopy(plain)
+    shut.update(role="member", group="a-computer-with-a-long-name", connected=False,
+                dial={"phase": "retrying", "attempts": 3, "reason": "not_waiting"})
+    return [plain, online, away, online, plain, off, _member(plain), shut, plain]
+
+
+def test_nothing_on_the_overview_moves_as_the_status_changes(app):
+    """As it looks: Control and Status side by side, and neither moves as a
+    device comes and goes, the pointer goes to another computer and back,
+    or a hub turns this device away."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("overview")
+    app.root.maxsize(4000, 4000)        # a small test screen would hold it in
+    app.root.geometry("1000x900")
+    app.root.update()
+    assert app._ov_wide, "a window this wide has them side by side"
+    seen = []
+    for s in _changes_of_state(app.api.status()):
+        app._render(copy.deepcopy(s))
+        app.root.update()
+        seen.append((app.status_rows["connection"][1].cget("text"),
+                     [(c.winfo_x(), c.winfo_width())
+                      for c in (app.hero_card, app.stat_card)]))
+    assert len({str(where) for _, where in seen}) == 1, \
+        "\n".join(f"{where}: {text}" for text, where in seen)
+
+
+LONGEST = "the-longest-name-a-device-can-be"       # 32 characters, the most
+
+
+def _driven_by(app, name):
+    s = copy.deepcopy(app.api.status())
+    s.update(holds=False, holder=name, cursor={"screen": name, "remote": True})
+    app._render(s)
+
+
+def test_control_and_status_both_fit_at_any_width(app):
+    """Neither card is cut off at its edge, side by side or one above the
+    other. Status is one width whatever it says, so the narrowest window
+    that sets it beside Control must have room for both: seen on Linux (CI,
+    DejaVu Sans), side by side from a fixed width, Status got 329 of the 446
+    pixels it needs. Driven by a computer with as long a name as there is."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("overview")
+    app.root.maxsize(4000, 4000)
+    _driven_by(app, LONGEST)
+    ways = set()
+    for w in [1400, 1200, 1040] + list(range(1000, 950, -2)) + [900, 700, 560]:
+        app.root.geometry(f"{w}x700")
+        app.root.update()
+        (hero, hero_wants), (stat, stat_wants) = [
+            (c.winfo_width(), c.winfo_reqwidth()) for c in (app.hero_card, app.stat_card)]
+        way = "side by side" if app._ov_wide else "stacked"
+        ways.add(way)
+        assert hero >= hero_wants and stat >= stat_wants, \
+            f"at {w} px, {way}: Control {hero} of {hero_wants}, Status {stat} of {stat_wants}"
+        if app._ov_wide:
+            assert hero >= stat, f"at {w} px: Control {hero}, Status {stat}"
+    assert ways == {"side by side", "stacked"}
+
+
+def test_beside_control_status_takes_at_most_half_the_row(app, monkeypatch):
+    """With fonts a quarter wider than Segoe UI - Linux's DejaVu Sans - the
+    Status card at its full width is wider than half the row on the window
+    most people open, and left Control too little for a name: beside
+    Control it takes at most half, and its values wrap sooner - in a column
+    still of one width, whatever they say. Here its values' column is made
+    as much wider than half the row as such fonts make it, on any fonts -
+    on a window tall enough that no scroll bar comes, so Control too is of
+    one width."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("overview")
+    app.root.maxsize(4000, 4000)
+    app.root.geometry("1040x1000")
+    app.root.update()
+    half = (app._ov_page.steady_width() - ui_tk.CARD_GAP) // 2
+    full = 2 * (half - app._stat_fixed - app._value_edge)       # side by side still
+    for key, value in (("_value_full", full), ("_value_w", full)):
+        monkeypatch.setattr(app, key, value)        # the card as such fonts build it
+    app._stat_table.columnconfigure(2, minsize=full + app._value_edge + app._tip_w)
+    for _dot, lb, _tip in app.status_rows.values():
+        lb.configure(wraplength=full)
+    plain = app.api.status()
+    seen = set()
+    for words in ("On", "Connecting to desktop-1…",
+                  "a-computer-with-a-long-name isn't accepting connections"):
+        said = {k: (words, "ok", None) for k in app.status_rows}
+        monkeypatch.setattr(ui_tk, "_status", lambda _s, said=said: said)
+        app._render(copy.deepcopy(plain))
+        app._fit_overview()
+        app.root.update()
+        assert app._ov_wide
+        (hero, hero_wants), (stat, stat_wants) = [
+            (c.winfo_width(), c.winfo_reqwidth()) for c in (app.hero_card, app.stat_card)]
+        assert stat <= half <= hero, (words, hero, stat)
+        assert hero >= hero_wants and stat >= stat_wants, (words, hero_wants, stat_wants)
+        seen.add((hero, stat, stat_wants))
+    assert len(seen) == 1, seen
+
+
+def test_the_cards_are_the_same_with_the_pages_scroll_bar_or_without(app, monkeypatch):
+    """The page's scroll bar comes and goes with its height, and the height
+    with what Status says. Laid out for the row as it is with the bar, shown
+    or not, the cards are the same either way. Seen on CI's Linux
+    (2026-12-25): on DejaVu Sans the Status card is held to what the row
+    gives it, and values long enough to bring the bar made it 382 px wide,
+    388 with short ones. Here a page made taller brings the bar, with the
+    values' column as wide as such fonts make it: side by side, and one
+    above the other."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("overview")
+    app.root.maxsize(4000, 4000)
+    page = app._ov_page
+    for size, side_by_side in (("1040x1000", True), ("700x1400", False)):
+        app.root.geometry(size)
+        app.root.update()
+        room = page.steady_width()
+        half = (room - ui_tk.CARD_GAP) // 2
+        # More than the row gives it: beside Control held to half the row,
+        # under it to the row.
+        full = 2 * (half - app._stat_fixed - app._value_edge) if side_by_side else room
+        monkeypatch.setattr(app, "_value_full", full)
+        app._fit_overview()
+        app.root.update()
+        seen = {}
+        for height in (1, 3000):
+            spacer = tk.Frame(page.inner, height=height, width=1)
+            spacer.pack()
+            app.root.update()
+            seen[bool(page._bar.winfo_manager())] = (
+                app._ov_wide, app._value_w, app._hero_room, app.stat_card.winfo_reqwidth())
+            spacer.destroy()
+            app.root.update()
+        assert set(seen) == {False, True}, f"{size}: the bar comes with the page's height"
+        assert seen[False][0] is side_by_side, size
+        assert seen[False] == seen[True], size
+
+
+def test_side_by_side_only_while_each_has_the_least_it_needs(app, monkeypatch):
+    """Larger fonts - a bigger text size, a high-resolution screen - widen both
+    cards, while the width that sets them side by side is in pixels: they
+    stand side by side only while Control has room for its buttons and
+    Status for half its values' column, not squeezed past them."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("overview")
+    app.root.maxsize(4000, 4000)
+    app.root.geometry("1400x700")
+    app.root.update()
+    assert app._ov_wide
+    half = (app._ov_page.steady_width() - ui_tk.CARD_GAP) // 2
+    for least, more in (("_control_min", half + 1),
+                        ("_stat_fixed", half - app._value_full // 2 - app._value_edge + 1)):
+        with monkeypatch.context() as m:
+            m.setattr(app, least, more)
+            app._fit_overview()
+            assert not app._ov_wide, least
+        app._fit_overview()
+        assert app._ov_wide, least
+
+
+@pytest.mark.parametrize("size", [(600, 460), (1040, 700), (1400, 800)])
+def test_controls_name_and_the_line_under_it_fit_it_at_any_size(app, size):
+    """One line each, and cut short where the card is narrower: wrapped, they
+    made the card taller as the pointer went to a computer with a longer
+    name, and moved everything under it. A short name is never cut."""
+    app.root.after_cancel(app._poll_id)
+    app._search_nearby = lambda force=False: None
+    app.show_page("overview")
+    app.root.maxsize(4000, 4000)
+    app.root.geometry("%dx%d" % size)
+    heights = set()
+    for name in ("aio", LONGEST, "aio"):
+        _driven_by(app, name)
+        app.root.update()
+        room = app.hero_card.body.winfo_width()
+        assert app.hero_name.master.winfo_reqwidth() <= room, "the name and its pill"
+        assert app.hero_sub.winfo_reqwidth() <= room
+        heights.add(app.hero_card.winfo_reqheight())
+        shown, under = app.hero_name.cget("text"), app.hero_sub.cget("text")
+        if name == "aio":
+            assert (shown, under) == ("aio", "Pointer on aio  ·  keyboard follows it")
+        for line, whole in ((shown, name),
+                            (under, f"Pointer on {name}  ·  keyboard follows it")):
+            assert line == whole or (line.endswith("…")
+                                     and whole.startswith(line[:-1])), line
+    assert len(heights) == 1, heights
+
+
+def test_a_line_cut_short_is_as_much_as_fits(tk_root):
+    lb = tk.Label(tk_root, font=("TkDefaultFont", 10))
+    edge = ui_tk._edge(lb)
+    px = lambda t: int(lb.tk.call("font", "measure", lb.cget("font"), t))   # noqa: E731
+    text = "Pointer on workstation-12  ·  keyboard follows it"
+    assert ui_tk._cut(lb, text, px(text) + edge) == text
+    for width in (px(text) + edge - 1, 200, 120, 60):
+        cut = ui_tk._cut(lb, text, width)
+        assert px(cut) + edge <= width, (width, cut)
+        fits = [text[:k].rstrip() + "…" for k in range(len(text))
+                if px(text[:k].rstrip() + "…") + edge <= width]
+        assert cut == fits[-1], (width, cut, "the most that fits")
+    assert ui_tk._cut(lb, text, 3) == "…"
+    lb.destroy()
 
 
 # ------------------------------------------------------------ arrangement

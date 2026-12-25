@@ -4,6 +4,143 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (late morning) - #64 again: the page's scroll bar
+
+- **#64 on CI (bcfd7d5):** 10 of 15 again; all five Linux test jobs
+  failed, on `test_the_status_card_is_one_width_whatever_it_says`: the
+  card 388 px with short values, 382 with values long enough to wrap.
+- **Why:** the cards took their widths from their row, and the row loses
+  the scroll bar's width when the page grows past the window - here,
+  with what Status said. On DejaVu Sans the card is held to what the row
+  gives it, so it narrowed with the row. The laptop could not show it:
+  at its default window the page has its bar whatever Status says (page
+  540 px, canvas 534). Reproduced here with the values' column as wide as
+  DejaVu makes it, side by side at 1040 px: 388 and 382, CI's numbers -
+  the theme's bar is 12 px, and Status had half of it.
+- **The change:** the cards are laid out for the page's width with the
+  bar, shown or not (`Scroll.steady_width`), fitted as the page changes
+  size rather than the row. Without the bar, Control has its width to
+  spare. On the laptop's default window nothing changes: the bar is
+  always there.
+- **Tests:** new, a page made taller brings the bar and the cards stay
+  the same, side by side and one above the other - it fails on the code
+  before (216 against 210 px). The half-row test no longer needs its
+  20 px of slack (the bar's doing), and it and the side-by-side test take
+  half the row as the code does.
+- **Breaks:** the code before (the row's width, fitted on the row's
+  `<Configure>`) is caught by the new test; the row's width fitted on the
+  page's `<Configure>` - the row not yet resized when the page is - by
+  four tests.
+- **On the laptop:** the window tests - `test_ui_tk` and the device,
+  help, pairing and theme pages' - 196 passed (11 min 18 s); Ruff clean.
+- **The pictures,** made again with the laptop idle 3.8 h: the manual's
+  Home ones and the README's overview came out byte for byte as they
+  were; the rest differed by the usual time, hover or caret, and were left.
+
+## 2026-12-25 (morning) - #64 on Linux's fonts: the cards' widths from the window
+
+- **#64 on CI (a3d0166):** 10 of 15. Windows, lint, the package and the
+  five install jobs passed; all five Linux test jobs failed, on one test:
+  `test_control_and_status_both_fit_on_the_narrowest_window_that_has_them`,
+  "at 980 px: Control 387 of 387, Status 329 of 446". CI's Linux font is
+  DejaVu Sans, a quarter wider than Segoe UI: the Status card, one width
+  since #64, needs 446 px there (354 on the laptop), and side by side came
+  from a fixed 780 px of page, so the card packed second was cut off at
+  its edge - by 57 px on the window most people open (1040 px).
+- **The change:** both cards take their widths from the window alone
+  (`_fit_overview`, on the row's own `<Configure>`). Side by side from
+  780 px as before, and only while Control has room for its buttons and
+  Status for half its values' column. Status packed first, at its full
+  width up to half the row - narrower, its values wrap sooner, in a
+  column still of one width. Control the rest: its name and the line
+  under it one line each, cut short with "…" (`_cut`) where the card is
+  narrower - wrapped, they made it taller as the pointer moved. Each (i)
+  back just after its value, in room kept for it in the values' column:
+  in a column of its own at the card's edge it stood far from a short
+  value ("Encrypted", then 140 px of nothing). The fixed parts come from
+  the labels' and buttons' own sizes - a frame's is 1 until it is laid
+  out (measured).
+- **On Windows' fonts the look is as before:** Status 354 px, Control the
+  rest; the half-the-row limit starts below 720 px of row. Measured with
+  the laptop idle and its screen off - everything about 2.5 times slower
+  than in the early morning, alike for each version: a device coming or
+  going 130.9 ms before #64, 37.9 with its first version, 38.0 now; the
+  pointer moving 21.1 / 17.6 / 16.8 ms.
+- **Tests:** at every width from 1400 to 560 px, a 32-character name
+  driving, neither card cut off, and side by side Control never the
+  narrower; with a values' column as much wider than half the row as
+  DejaVu makes it, Status takes half and keeps one width whatever it
+  says; side by side only while each has its least; Control's lines fit
+  at three sizes, one line each, a short name never cut, the card's
+  height the same; `_cut` keeps the most that fits. One test changed: the
+  line under Control's name no longer wraps to the window - it is cut to
+  fit - so the window's other wrapped labels are checked in its place.
+- **Breaks** (the laptop, Windows' fonts, real windows): 15 of 16 caught -
+  values sized to their words, no room for a value's border, no room
+  kept for a hint, wrapped past the column, a hint never taken away or
+  never shown again, Control's lines never cut, Status not held to half
+  the row, side by side from a fixed width only, the pill or either
+  card's padding not counted, values not wrapped narrower, the values'
+  column not narrowed, a cut measured without the label's edge. Missed:
+  Status packed second - with Control's lines fitted, the order changes
+  nothing that can be measured; it guards the moment before a fit. A
+  first run had missed four, all needing wider fonts than the laptop's;
+  the half-the-row test, made for them, catches three.
+- **On the laptop:** the window tests - `test_ui_tk` and the device,
+  help, pairing and theme pages' - 195 passed (9 min 54 s); Ruff clean.
+- **The pictures,** with the laptop idle 2.6-3 h (the maintainer's
+  rule): the manual's Home ones made again - home, spotlight, narrow,
+  sharing off, the four banners - and the README's overview. The
+  others differed only by a time, a pointer's hover, a caret or a
+  spinner, and were left as they were.
+
+## 2026-12-25 (early morning) - the Home page steady as the status changes (#64)
+
+- **#63 on CI:** 15 of 15 (fe6b7bd).
+- **Measured on the laptop**, idle (Tk's `update()` after `_render`, the
+  window 1040 x 648, the median of 16-20 changes): the 50 ms a device
+  coming online cost the open Home page were not the arrangement's two
+  canvases drawn afresh (2 ms, where counting the calls a look made had
+  pointed), nor the root's `<Configure>` handler, run for every widget
+  (13 calls a change, 0.7 ms). One Status value changed cost 40 ms, even
+  to words of as many letters, and its (i) taken away 38: the card was as
+  wide as its widest value, and its width moved the Control card and
+  every widget in both - 0.65 of 0.67 s inside Tk, by the profiler. The
+  Control row cost 3 ms only because Connection was the wider. In a card
+  of one width a value changes in 0.2 ms.
+- **The change:** the rows a grid; the values a column 26 of their font's
+  "0" wide (182 px), wrapped in it, the column sized in pixels with the
+  label's own edge; the hints a column kept for them (`grid_remove`). The
+  first version gave the labels a width in characters, and Tk counts a
+  character of that font as 8 px where its "0" measures 7: a 380 px card
+  where 354 was meant, found measuring it in a window never shown.
+- **Before -> after:** a device coming or going 53.3 -> 13.6 ms; the
+  pointer moving to the other computer 8.7 -> 5.6; a member losing its
+  hub 66.6 -> 28.4; a member refused, its value on two lines, 122.4 ->
+  95.0 - the card taller, so what is under it moves, once as that state
+  starts and once as it ends. The card 354 px (288 in the same state
+  before); at the narrowest window that sets the cards side by side,
+  Control keeps its 349 px for a 17-character name, with 13 to spare.
+- **Tests:** the card one width whatever it says - empty to three lines,
+  a 32-character name filling the column, every (i) shown or none, each
+  only with a hint; through the real status - a device online, the
+  pointer away, sharing off, a member refused, a hub with a long name not
+  letting it in - neither card moves on a wide window; and at the
+  narrowest window that has them side by side, both get the width they
+  ask for. The first two fail on the code before (the card 252-386 px,
+  Control 350-484).
+- **Breaks:** the first version's, 6 of 6 caught by the window tests -
+  among them a card too wide for Control (40 characters), by the last
+  test. This version's, with the laptop in use by then, in a window never
+  shown, by the first test's own steps: 6 of 6 - the values sized to
+  their words, no room for a value's edge, no column kept for the hints,
+  wrapped past the column, a hint never taken away, a hint never shown
+  again.
+- **On the laptop:** the first version's new tests and their neighbours,
+  5 passed; Ruff clean. The whole of `test_ui_tk` is CI's to run.
+- **Still to do:** the manual's Home pictures and the README's, made
+  again with the tools (they show the card narrower).
+
 ## 2026-12-25 (night) - a moved window's quiet limit, on purpose (#63)
 
 - **#60-#62 on CI:** #60 15 of 15 after its second fix (4a3bbe3), #61
