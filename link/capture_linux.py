@@ -52,7 +52,10 @@ MEDIA_KEYS = frozenset({113, 114, 115, 163, 164, 165, 166})
 # computer anyway (NodeCore.local_key presses them here again).
 SYSTEM_KEYS = keymap.SYSTEM
 RESCAN_S = 2.0      # how often to look for a keyboard or mouse that has just appeared
+EV_SYN, EV_LED = 0, 0x11
 SYN_REPORT = 0      # the end of a frame: the desktop moves the pointer once per frame
+LED_NUML, LED_CAPSL = 0, 1
+LAMPS = frozenset({LED_NUML, LED_CAPSL})   # the lamps shown on a held keyboard (show_lights)
 SETTINGS_S = 10.0   # how often to look whether GNOME's mouse settings may have changed
 SETTINGS_RETRY_S = 60.0   # ...and, when they could not be read, to try again
 UDEV_DATA = "/run/udev/data"   # udev's database: what it knows of each device
@@ -120,6 +123,7 @@ class LinuxCapture:
         self._mice = set()        # the devices that move the pointer
         self._mice_open = False   # ...left with the desktop all the same (open_mice)
         self._taken = set()       # the devices grabbed now
+        self._lamps = {}          # path -> the LAMPS it has, for show_lights
         self._held = set()
         # Keys pressed while their keyboard was the desktop's: code -> the
         # device. Its keyboard is not taken until they are let go - see _regrab.
@@ -219,6 +223,33 @@ class LinuxCapture:
             self._mice_open = bool(on)
             self._regrab()
 
+    def show_lights(self, lit) -> None:
+        """The desktop's Caps Lock and Num Lock lamps (`lit`: the LED codes
+        it has on - LinuxInjector.lights_now), shown on this computer's
+        keyboards while they are held for another computer. The desktop sets
+        every keyboard's lamps itself, but its word does not reach one that
+        is held: the kernel passes a grabbed device nothing but from whoever
+        grabbed it (input_inject_event). And while one is held, its Caps Lock
+        still follows the group's (NodeCore.local_caps) and its Num Lock is
+        pressed here (local_key): left as they were, its lamps would say the
+        opposite of what its keys now do - and still say it when the pointer
+        came home. Only a lamp that differs is set. Asked on the heartbeat."""
+        if lit is None:
+            return
+        with self._lock:
+            held = [(self._paths[p], self._lamps[p]) for p in self._taken
+                    if p in self._paths and p in self._lamps]
+        for d, lamps in held:
+            try:
+                on = set(d.leds())
+                wrong = [c for c in sorted(lamps) if (c in lit) != (c in on)]
+                for c in wrong:
+                    d.write(EV_LED, c, int(c in lit))
+                if wrong:
+                    d.write(EV_SYN, SYN_REPORT, 0)
+            except Exception:
+                pass                     # unplugged, or opened only for reading
+
     # ---- internals ----
     def _open_devices(self):
         """Open every keyboard and mouse not open already: at start, and every
@@ -261,11 +292,15 @@ class LinuxCapture:
                 keys = set(caps.get(ec.EV_KEY, []))
                 mouse = BTN_LEFT in keys or REL_X in caps.get(ec.EV_REL, [])
                 types = bool(keys & TYPING_KEYS)
+                lamps = frozenset(caps.get(EV_LED, [])) & LAMPS
             except Exception:
                 mouse = types = False
+                lamps = frozenset()
             with self._lock:
                 self._devs.append(d)
                 self._paths[path] = d
+                if lamps:
+                    self._lamps[path] = lamps
                 self._sel.register(d, selectors.EVENT_READ)
                 if mouse:
                     self._mice.add(path)
@@ -306,6 +341,7 @@ class LinuxCapture:
                     self._mice.discard(path)
                     self._pointing.discard(path)
                     self._taken.discard(path)
+                    self._lamps.pop(path, None)
                     for code in [c for c, p in self._here.items() if p == path]:
                         del self._here[code]     # nothing held on a device gone
                     # A device plugged in at this path later is another

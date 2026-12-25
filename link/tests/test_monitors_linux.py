@@ -108,7 +108,8 @@ class Made:
             UInput=UInput, AbsInfo=lambda *a: a, ecodes=types.SimpleNamespace(
                 EV_KEY=1, EV_REL=2, EV_ABS=3, ABS_X=0, ABS_Y=1, REL_X=0, REL_Y=1,
                 REL_WHEEL=8, REL_HWHEEL=6, BTN_LEFT=272, BTN_RIGHT=273,
-                BTN_MIDDLE=274, BTN_SIDE=275, BTN_EXTRA=276, BTN_TOUCH=330))
+                BTN_MIDDLE=274, BTN_SIDE=275, BTN_EXTRA=276, BTN_TOUCH=330,
+                EV_LED=17, LED_NUML=0, LED_CAPSL=1))
 
     def placed(self, w, h):
         """Where the last move put the pointer, on a desktop w x h."""

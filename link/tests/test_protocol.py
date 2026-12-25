@@ -128,10 +128,9 @@ def test_keys_travel_as_evdev_codes():
 
 
 def test_baton_carries_the_authoritative_held_set():
-    ev = p.baton("aio", 9, "aio", 960, 540, held=[29, 42],
-                 toggles={"caps": 0, "num": 1})
+    ev = p.baton("aio", 9, "aio", 960, 540, held=[29, 42])
     assert ev["held"] == [29, 42]
-    assert ev["toggles"]["num"] == 1
+    assert "toggles" not in ev      # Caps Lock has its own messages (caps)
 
 
 def test_baton_held_is_always_a_list_of_ints():
