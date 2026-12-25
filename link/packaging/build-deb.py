@@ -58,6 +58,9 @@ FILES = (
     ("io.github.nishro888.nishro-link.policy",
      "usr/share/polkit-1/actions/io.github.nishro888.nishro-link.policy", 0o644),
     ("60-nishro-link.rules", "usr/lib/udev/rules.d/60-nishro-link.rules", 0o644),
+    # For X.Org's old evdev driver alone: the virtual pointer goes to the place
+    # it is sent (inject.py, BTN_TOUCH). Wayland and X.Org's libinput skip it.
+    ("nishro-link-xorg.conf", "usr/share/X11/xorg.conf.d/60-nishro-link.conf", 0o644),
     # Quit and Open stop and start the service without a password (polkit).
     ("nishro-link-quit.rules", "usr/share/polkit-1/rules.d/60-nishro-link.rules",
      0o644),

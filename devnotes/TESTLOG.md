@@ -4,6 +4,37 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (noon) - #65: the Linux virtual pointer no joystick
+
+- **What Linux makes of the device**, from each reader's code: the
+  kernel's joystick driver (`joydev_match`) gave the absolute device a
+  joystick node - it has an X axis, and more than a plain absolute
+  mouse's three buttons; udev (`input_id`) calls it a mouse, a keyboard
+  and keys; X.Org's old evdev driver (`EvdevProbe`) a touchscreen, put
+  where it is sent. With `BTN_TOUCH` declared: no joystick node; udev's
+  names the same, a mouse button coming before touch in its rules;
+  libinput, Mutter, SDL and the kernel's mouse driver read it as before;
+  X.Org's old evdev driver a touchpad, moved by distances unless told
+  `"Mode" "Absolute"` ("The default value for touchpads is relative",
+  its manual).
+- **The change:** `BTN_TOUCH` declared in absolute mode, never sent. The
+  `.deb` ships `/usr/share/X11/xorg.conf.d/60-nishro-link.conf`, `"Mode"
+  "Absolute"` for this device alone; from source, `docs/install-linux.md`
+  says how to add it. RELEASING's Linux checks gain one: no `js` in the
+  device's handlers, and udev's names.
+- **Tests:** the three readings modelled in `test_inject.py`, checked on
+  six devices whose readings are known (QEMU's tablet, a gamepad, a
+  touchscreen, a touchpad, a mouse, a keyboard); the device, absolute
+  and relative, has no joystick node and udev's names as before; X.Org's
+  old evdev driver takes it for a touchpad; the package ships the setting
+  for exactly the device's name, naming no driver. The three new ones
+  fail on the code before. Two other tests' fakes of evdev gained
+  `BTN_TOUCH`.
+- **On the laptop:** `test_inject`, `test_build_deb`, the Linux tests on
+  fakes (moves count, monitors, driven repeats, capture) and
+  `test_release_build` - 194 passed; Ruff clean. CI, and the AIO's check
+  of the device itself, to come.
+
 ## 2026-12-25 (late morning) - #64 again: the page's scroll bar
 
 - **#64 on CI (bcfd7d5):** 10 of 15 again; all five Linux test jobs

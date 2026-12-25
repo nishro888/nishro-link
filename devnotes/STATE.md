@@ -244,10 +244,17 @@
     CI's Linux then showed the card 6 px narrower with values long enough
     to bring the page's scroll bar: the widths are now the page's with the
     bar, shown or not (`Scroll.steady_width`). Both builds change.
-  - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
-    every item raised, none left for later), one pull request on the one
-    before: the Linux virtual pointer seen as a joystick (`js0`), checked
-    on the AIO button by button.
+  - **And the Linux virtual pointer no joystick:** `fix/linux-no-joystick`
+    (#65), a pull request on #64 - the last of the maintainer's "fix all"
+    (2026-12-25). The kernel's joystick driver gave the absolute device
+    `/dev/input/js0`; it now declares `BTN_TOUCH`, never sent, which that
+    driver leaves alone, and udev still calls it a mouse and a keyboard -
+    one device still (the maintainer's choice: two would lose the order of
+    Ctrl and a click). X.Org's old evdev driver would take it for a
+    touchpad and move it by distances, so the `.deb` ships
+    `60-nishro-link.conf`, `"Mode" "Absolute"` for this device alone (by
+    hand from source). To check on the AIO: no `js` in its handlers, the
+    same udev names, and every button and key as before.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
