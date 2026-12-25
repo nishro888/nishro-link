@@ -290,6 +290,16 @@ manual's section 20). 1.0.1's setup did the same.
   again - as while the other computer's mouse pushes against an edge with
   nothing beyond - is put once, not at every report of that mouse, unless
   something may have moved the pointer meanwhile.
+- **Linux: the virtual pointer counted as a joystick.** The kernel gave it a
+  joystick device (`/dev/input/js0`), so a game or program that reads
+  joysticks there saw a second controller, its stick wherever the pointer
+  was. It now also declares a touch button, never pressed, and the kernel's
+  joystick driver leaves such a device alone; desktops still take it for a
+  mouse and a keyboard. X.Org's old evdev driver would take it for a
+  touchpad and move it by distances, so the package tells that driver, for
+  this device alone, to put it where it is sent
+  (`/usr/share/X11/xorg.conf.d/60-nishro-link.conf`). In every version
+  before.
 - **Ubuntu: a device's Details showed no network address, and setup on
   the listening computer printed none to type on the other.** Both asked
   the computer's name for its addresses, and Debian and Ubuntu give the
