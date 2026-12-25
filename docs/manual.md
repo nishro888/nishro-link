@@ -202,7 +202,8 @@ Fedora, Arch and others install from source, for your own user. See
 4. **Sharing on / off.** Pauses everything on this computer without leaving
    the group ([§9](#9-everyday-use)).
 5. **Control.** Which computer is in control right now: *You* when it is this
-   one, and which screen the pointer is on.
+   one, and which screen the pointer is on. A name too long for the card ends
+   in "…"; **Status** shows it whole.
 6. **Find the pointer** and **Release input** ([§11](#11-finding-the-pointer),
    [§13](#13-getting-your-computer-back)).
 7. **Status.** Sharing, connection, encryption and control, each with a
@@ -213,8 +214,8 @@ Fedora, Arch and others install from source, for your own user. See
 9. **Arrangement preview.** A small copy of the arrangement. **Open →** goes to
    the Arrangement page.
 
-**On a narrow window** the navigation folds to icons; everything else stays
-reachable:
+**On a narrow window** the navigation folds to icons and **Status** moves under
+**Control**; everything else stays reachable:
 
 ![A narrow window](manual/narrow.png)
 
