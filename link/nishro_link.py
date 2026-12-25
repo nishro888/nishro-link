@@ -673,6 +673,11 @@ def _engine(args, cfg, stop=None) -> int:
     if sys.platform.startswith("linux"):
         n.monitor_signs = desktop.signs        # ...asked when a sign says so
     n.desktop_now = here
+    # Caps Lock, one for the group (NodeCore.local_caps): read here, except
+    # under the Windows service, whose desk agent reads it and says so.
+    if hub is None:
+        n.caps_read = getattr(injector, "capslock_now", None)
+        n.lights_read = getattr(injector, "lights_now", None)   # Linux's lamps
 
     # Moving windows between computers (docs/moving-windows.md). The window
     # itself and the frame live in the signed-in session, so the node hands

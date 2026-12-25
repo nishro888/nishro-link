@@ -55,6 +55,18 @@ manual's section 20). 1.0.1's setup did the same.
   catch files dragged off it, and a drag let go of elsewhere would stay
   stuck. Files dragged *to* it still arrive. (Driven from an older version,
   which lets the pointer leave, the drag is stopped with Esc instead.)
+- **Caps Lock is one for all the computers.** Switched on or off on one -
+  with its own keyboard, or with another's while the pointer is there - it
+  switches on every computer connected, so letters come out the same wherever
+  the pointer goes. A computer that joins takes the group's; one switched
+  while its connection was down tells the others when it is back. One that
+  may not be controlled keeps its own, and one that may not control the
+  others changes only its own. Where Caps Lock has been made another key (a
+  Ctrl or an Escape), the first press there acts as that key, and none is
+  made there after. Needs 1.2.0 on each computer; an older one keeps its own.
+  On Ubuntu, a keyboard whose keys are going to another computer now shows
+  its own computer's Caps Lock and Num Lock on its lights, which the desktop
+  cannot set while Nishro Link holds it.
 - **Type Bangla from the other computer's keyboard.** Where Avro Keyboard is
   running, F12 on the other computer's keyboard now switches Bangla on and
   off, and the letters come out exactly as Avro would type them. Avro cannot

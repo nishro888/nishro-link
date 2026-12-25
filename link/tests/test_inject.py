@@ -440,7 +440,8 @@ def _fake_evdev(monkeypatch):
         EV_KEY=EV_KEY, EV_REL=EV_REL, EV_ABS=EV_ABS, ABS_X=ABS_X, ABS_Y=ABS_Y,
         REL_X=REL_X, REL_Y=REL_Y, REL_WHEEL=REL_WHEEL, REL_HWHEEL=REL_HWHEEL,
         BTN_LEFT=BTN_LEFT, BTN_RIGHT=BTN_RIGHT, BTN_MIDDLE=BTN_MIDDLE,
-        BTN_SIDE=BTN_SIDE, BTN_EXTRA=BTN_EXTRA, BTN_TOUCH=BTN_TOUCH)
+        BTN_SIDE=BTN_SIDE, BTN_EXTRA=BTN_EXTRA, BTN_TOUCH=BTN_TOUCH,
+        EV_LED=EV_LED, LED_NUML=LED_NUML, LED_CAPSL=LED_CAPSL)
     monkeypatch.setitem(sys.modules, "evdev", types.SimpleNamespace(
         UInput=UInput, ecodes=ecodes, AbsInfo=lambda *a: a))
     return made
@@ -477,7 +478,8 @@ def test_windows_plays_back_and_forward_as_x_buttons():
 # src/udev/udev-builtin-input_id.c), which names what it is - libinput, and
 # so every Wayland desktop, goes by those names; and X.Org's old evdev driver
 # (xf86-input-evdev, EvdevProbe), which looks for itself.
-EV_SYN, EV_REL, EV_ABS, EV_MSC = 0, 2, 3, 4
+EV_SYN, EV_REL, EV_ABS, EV_MSC, EV_LED = 0, 2, 3, 4, 0x11
+LED_NUML, LED_CAPSL = 0, 1
 ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_THROTTLE, ABS_WHEEL, ABS_PRESSURE = 0, 1, 2, 3, 6, 8, 0x18
 REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
 BTN_MISC, BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA = (
