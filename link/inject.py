@@ -59,6 +59,81 @@ MODIFIER_CODES = frozenset({
 })
 
 
+class CapsKeeper:
+    """Makes this computer's Caps Lock the group's (NodeCore.local_caps): a
+    press of the key, where it is not that already.
+
+    Read before each press, so none is made blind. A reading lags the press
+    - Linux's light is set by the desktop once it has had the key - so the
+    presses on their way are counted, and what they will leave is believed
+    until they are seen or SETTLE_S has passed. Two asks for the same are
+    one press; an ask that undoes the one before is a second press, not
+    none: a Caps Lock pressed by mistake on another computer, and at once
+    again, can reach this one as two words in a moment (over Wi-Fi they come
+    together), and only a second press leaves it as the second word said.
+
+    What the group is told of this computer's (reading) waits for those
+    presses: a moment of them half done would look like the person's own
+    change, and every computer would be set by it.
+
+    Where the key does something else - Caps Lock made a Ctrl or an Escape
+    in the desktop's settings, or taken by a program that remaps keys - a
+    press changes nothing that can be read, and each one would be a stray
+    Ctrl or Escape in the person's program. So once one has not worked, no
+    more are made here, until this computer's Caps Lock is seen to change by
+    other means, which shows the key works again."""
+
+    SETTLE_S = 0.5
+
+    def __init__(self, read, press, clock=time.monotonic):
+        self._read, self._press, self._clock = read, press, clock
+        self._lock = threading.Lock()   # asked from the link, read from the heartbeat
+        self._flying = None      # (since, reading before, presses): ours, not all seen
+        self._stuck = None       # the reading a press of ours did not change
+
+    def _settle(self, seen, now):
+        """Caps Lock as it is here, or will be once our presses on their way
+        have landed - taking account of what the reading `seen` shows."""
+        if self._flying is None:
+            return seen
+        since, before, presses = self._flying
+        will_be = before if presses % 2 == 0 else not before
+        if presses == 1 and seen is not None and seen != before:
+            self._flying = None                      # seen to land
+            return seen
+        if now - since < self.SETTLE_S:
+            return will_be                           # on its way: believed
+        self._flying = None    # two presses look like none: these are waited out
+        if seen is not None and seen != will_be:
+            self._stuck = seen                       # pressed, and nothing came of it
+        return seen
+
+    def __call__(self, on) -> bool:
+        """Caps Lock `on` here. True if a press was made for it."""
+        on = bool(on)
+        with self._lock:
+            seen, now = self._read(), self._clock()
+            state = self._settle(seen, now)
+            if self._stuck is not None:
+                if seen is None or seen == self._stuck:
+                    return False
+                self._stuck = None                   # changed by other means
+            if state is None or state == on:
+                return False
+            self._press()
+            f = self._flying
+            self._flying = (now, f[1], f[2] + 1) if f else (now, state, 1)
+            return True
+
+    def reading(self):
+        """This computer's Caps Lock, for the group to be told (Node.on_caps):
+        None - cannot tell - while presses made to match may be landing."""
+        with self._lock:
+            seen = self._read()
+            self._settle(seen, self._clock())
+            return seen if self._flying is None else None
+
+
 class Injector:
     def move(self, dx: int, dy: int) -> None: ...
     def move_abs(self, x: int, y: int) -> None: ...   # absolute (edge-crossing)
@@ -66,6 +141,8 @@ class Injector:
     def wheel(self, dx: int, dy: int) -> None: ...
     def key(self, evdev_code: int, down: bool) -> None: ...
     def spotlight(self, x: int, y: int) -> None: ...  # show where the pointer is
+    def caps(self, on: bool) -> None: ...             # Caps Lock made `on` here
+    def capslock_now(self): ...                       # True, False; None: cannot tell
     def close(self) -> None: ...
 
 
@@ -114,6 +191,7 @@ class WindowsInjector(Injector):
         # what Windows keeps for itself (keymap.WINDOWS_RESERVED).
         self._mods = {}
         self._swallowed = set()
+        self._caps = CapsKeeper(self._caps_state, self._caps_press)
 
     def _types(self):
         """The structures SendInput takes. INPUT must be EXACTLY the size
@@ -287,6 +365,26 @@ class WindowsInjector(Injector):
             self.u.mouse_event(self.WHEEL, 0, 0, int(dy) * 120, self.MARK)
         if dx:
             self.u.mouse_event(self.HWHEEL, 0, 0, int(dx) * 120, self.MARK)
+
+    def capslock_now(self):
+        """This computer's Caps Lock, for the group (CapsKeeper.reading):
+        None while a press made to match is landing."""
+        return self._caps.reading()
+
+    def caps(self, on):
+        """The group's Caps Lock, made this computer's (CapsKeeper)."""
+        self._caps(on)
+
+    def _caps_state(self):
+        """Windows' own Caps Lock (keymap.capslock_now) - in the session this
+        runs in, which under the service is the desk agent's."""
+        return keymap.capslock_now()
+
+    def _caps_press(self):
+        # Played like any key, so the capture passes it by (P6): it is not
+        # sent on to the computer the pointer is on.
+        self.key(keymap.E["CAPSLOCK"], True)
+        self.key(keymap.E["CAPSLOCK"], False)
 
     def key(self, evdev_code, down):
         kind = keymap.MOD_KIND.get(evdev_code)
@@ -463,6 +561,13 @@ class LinuxInjector(Injector):
             }
         else:
             cap = {e.EV_KEY: keys, e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL, e.REL_HWHEEL]}
+        # Lights, as a keyboard has. The desktop keeps them in step with its
+        # Caps Lock and Num Lock on every keyboard it has - this one from the
+        # moment it takes it (mutter: meta_seat_impl_take_device) - so this
+        # computer's Caps Lock can be read from here (_caps_light), with no
+        # keyboard plugged in and whatever program holds the real ones. udev,
+        # the joystick driver and X.Org's drivers do not look at lights.
+        cap[e.EV_LED] = [e.LED_NUML, e.LED_CAPSL]
         self.ui = UInput(cap, name=VIRTUAL_DEVICE_NAME)
         self._sent = (0, 0)          # the axes' values as the kernel has them: 0 when made
         self._btn = {"left": e.BTN_LEFT, "right": e.BTN_RIGHT, "middle": e.BTN_MIDDLE,
@@ -470,6 +575,7 @@ class LinuxInjector(Injector):
         # A number-pad digit is a digit here whatever this computer's Num Lock
         # is: the keyboard it was typed on has decided (keymap.NumpadDigits).
         self._numpad = keymap.NumpadDigits()
+        self._caps = CapsKeeper(self._caps_light, self._caps_press)
 
     def move(self, dx, dy):
         if self.abs:
@@ -529,6 +635,44 @@ class LinuxInjector(Injector):
         if value == REPEAT:
             return self._repeat(code)
         self.ui.write(self.e.EV_KEY, code, value)
+        self.ui.syn()
+
+    def lights_now(self):
+        """The lamps the desktop has lit on this device (see EV_LED above),
+        as evdev's LED codes - or None, where it cannot be read."""
+        dev = getattr(self.ui, "device", None)
+        if dev is None:
+            return None
+        try:
+            return frozenset(dev.leds())
+        except Exception:
+            return None
+
+    def capslock_now(self):
+        """This computer's Caps Lock, for the group (CapsKeeper.reading):
+        None while a press made to match is landing."""
+        return self._caps.reading()
+
+    def caps(self, on):
+        """The group's Caps Lock, made this computer's (CapsKeeper)."""
+        self._caps(on)
+
+    def _caps_light(self):
+        """This device's Caps Lock light, which the desktop sets - not a
+        keyboard's, which a program can hold so that the desktop's word never
+        reaches it (Nishro Link itself does, for another computer:
+        LinuxCapture.show_lights). Where this device cannot be read, the
+        keyboards' lights."""
+        lit = self.lights_now()
+        if lit is not None:
+            return self.e.LED_CAPSL in lit
+        return keymap.capslock_now()
+
+    def _caps_press(self):
+        code = keymap.E["CAPSLOCK"]
+        self.ui.write(self.e.EV_KEY, code, 1)
+        self.ui.syn()
+        self.ui.write(self.e.EV_KEY, code, 0)
         self.ui.syn()
 
     def _repeat(self, code: int) -> None:

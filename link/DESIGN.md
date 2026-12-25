@@ -143,6 +143,70 @@ This falls out of one rule:
   its own keyboard through untouched. Every other node captures, suppresses, and
   forwards to the node hosting the cursor.
 
+### Caps Lock is one for the group
+
+Every key goes where the cursor is, Caps Lock with them, so before 1.2.0 a
+Caps Lock pressed with the cursor on the AIO changed the AIO's alone, and back
+on the laptop the same keyboard typed in the other case. Now a change on any
+computer is made on all of them (the maintainer's choice: "states should be
+same everywhere").
+
+- **The key still goes where the cursor is**, so what is typed straight after
+  it comes out right there, with nothing waited for.
+- **Each computer reads its own**, linked or not (`Node.on_caps`):
+  Windows' own word, `GetKeyState`, read four times a second by the desk
+  agent in the person's session; on Linux, five times a second, the virtual
+  device's own Caps Lock light. The device declares lights, as a keyboard
+  does, and the desktop keeps them in step on every keyboard it has
+  (`LinuxInjector._caps_light`).
+  What is compared is the state, never a count of presses: a press can be
+  lost with a link, or be another key where Caps Lock has been remapped, and
+  a program can change Caps Lock with no key at all.
+- **The hub decides.** A member's change goes to the hub as `capsnow`,
+  numbered; the hub's own is decided at once. The hub makes each the group's
+  in the order they reach it and tells everyone (`caps`, with who made it and
+  its number), so two computers changed at about the same moment end the
+  same, as the later one left them.
+- **The others make theirs the same.** Asked, a computer's injector reads its
+  own and presses Caps Lock where it differs (`inject.CapsKeeper`). Its
+  presses on their way are counted, and what they will leave is believed
+  until they are seen or half a second has passed: two asks for the same are
+  one press, and an ask that undoes the one before is a second press - a Caps
+  Lock pressed by mistake and at once again reaches the others as two words
+  together, over Wi-Fi. Until those presses have landed, what that computer
+  reads is "cannot tell", so a moment of them half done is never taken for a
+  change of its own; and a press made to match is no change, so nothing goes
+  round.
+- **A member's own change waits for its answer.** While its `capsnow` is on
+  its way (`CAPS_ANSWER_MS`, three seconds at most), what the hub decided
+  before it arrived is older, and is not followed. The answer is the hub's
+  `caps` with that member's name and number.
+- **Joining, and the link lost.** The hub tells a computer the group's as it
+  joins, and that computer's first reading takes it. The hub's own first
+  reading starts the group's. A change made with the link down, or one still
+  unanswered when it dropped, is kept, and becomes the group's when the hub
+  is back, unless the group's is that already.
+- **Rights.** A computer that may not be driven keeps its own Caps Lock. One
+  that may not drive changes only its own: it tells no one, and the hub
+  answers one that tells anyway with the group's, to it alone.
+- **Where Caps Lock is another key** (made Ctrl or Escape in the keyboard
+  settings), the first press made to match acts as that key and changes
+  nothing; the keeper sees that, and presses there no more until that
+  computer's Caps Lock is seen to change some other way.
+- **Bangla typing** takes each reading too (`bangla.Composer.caps_is`):
+  Avro's letters depend on their case, and Caps Lock now changes with no key
+  passing through it.
+- **Older versions** ignore both messages and keep their own Caps Lock, as
+  before.
+
+On Linux, a keyboard whose keys are going to another computer is held
+(`EVIOCGRAB`), and the kernel then drops the desktop's writes to its lights
+(`input_inject_event` takes them only from the holder). Its computer's Caps
+Lock still follows the group's, and its Num Lock is pressed there
+(`keymap.LOCAL`), so its lamps would show what was true when it was taken.
+The capture sets them itself: each heartbeat, a held keyboard is given the
+virtual device's lamps, which are the desktop's (`LinuxCapture.show_lights`).
+
 ---
 
 ## 4. Safety properties
@@ -447,7 +511,7 @@ not assumed, so a mismatch is a clean error rather than a parse failure.
 ```jsonc
 {"t":"claim","node":"aio","reason":"motion"}
 {"t":"baton","holder":"aio","epoch":8,"screen":"aio","x":960,"y":540,
- "held":[29,42],"toggles":{"caps":0,"num":1}}
+ "held":[29,42]}
 {"t":"release","node":"aio"}
 ```
 
@@ -467,6 +531,19 @@ That is the self-healing form of P3.
 
 Canonical key codes on the wire are **Linux evdev codes**, so no machine's
 keyboard layout leaks into the protocol. Messages with a stale `e` are dropped.
+
+### Caps Lock
+
+```jsonc
+{"t":"capsnow","on":true,"n":4}               // member -> hub: mine just changed
+{"t":"caps","on":true,"by":"aio","n":4}       // hub -> everyone: the group's
+```
+
+Only the hub sends `caps`; a member's is dropped like every hub-only message.
+`by` and `n` tell the computer that made a change which `caps` answers it;
+the one a computer is sent as it joins has an empty `by`. The rules are in
+section 3. (An early draft had the baton carry the lock keys, `toggles`; no
+version ever sent it.)
 
 ### Health
 
@@ -895,6 +972,19 @@ an *additional* backend, never the only one.
   pointer, or another desktop's speed setting leave it out of step until
   the pointer is next pushed against an edge or put in place from another
   computer.
+- **Caps Lock is made one a moment after it changes.** Each computer's is
+  read four or five times a second, and the others follow it over the
+  network. A press on another computer inside that moment - the pointer
+  taken across and Caps Lock pressed again at once - is that computer's own
+  change, made before the first reached it: the group ends as the second
+  press left that computer, not as two presses on one keyboard would. And a
+  program that changes Caps Lock on a computer just as a press made to
+  match lands there can leave that one different until its Caps Lock is
+  next changed.
+- **Windows' Caps Lock is read by the desk agent**, which is not the program
+  being typed in. `GetKeyState` answers for the thread that asks, and the
+  design counts on a lock key's toggle being the same for every thread in
+  the session - checked by hand before a release (RELEASING.md).
 
 ---
 
