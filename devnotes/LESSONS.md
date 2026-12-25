@@ -165,6 +165,20 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **A fake whose presses land at once hides what a lag does.** The Caps
+  Lock keeper's first tests pressed a fake that changed at once, or set it
+  back by hand to look late, and one held "nor the other way on top of
+  it" - the very fault: an ask that undid a press still on its way was not
+  pressed, and every computer ended on (found on paper, 2026-12-25).
+  **Works:** a fake whose presses land only when the test says
+  (`test_caps_lock.Laggy`), and the group's model driven through the real
+  keeper.
+- **A catch-all fake records what is only asked.** `test_agent`'s
+  FakeInjector writes down every method called through `__getattr__`, so
+  the agent's new Caps Lock reading, four times a second, would have
+  filled its record of what was played (2026-12-25). **Works:** give a
+  fake its own method for a reading (`capslock_now`), so only what is
+  done is recorded.
 - **A test that paces its steps by sleeping measures the runner.** The
   frame's resize test sent a step every 50 ms from its own thread; on
   CI two came further apart than the frame's 250 ms wait, and it rightly
@@ -928,6 +942,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   filters were the same, `evdev.c` and `evdev-fallback.c` were not.
 - **gitlab.freedesktop.org refuses scripted page reads** (an Anubis
   check, 2026-12-24). **Works:** clone the repository instead.
+- **GitHub's raw files answer a run of fetches with 429** (too many
+  requests), partway through reading the kernel's input sources
+  (2026-12-25). **Works:** the same files from git.kernel.org.
+- **A file's line ends can differ line by line.** `test_inject.py` has 617
+  lines, 470 of them CRLF; a scripted edit that matched CRLF throughout
+  missed an LF line, and its check said so (2026-12-25). **Works:** match
+  each changed line's own end, or the Edit tool, which keeps them.
 
 - **Git Bash rewrites a `revision:path` argument as Windows paths.**
   `git show origin/main:.github/workflows/release.yml` reached git as

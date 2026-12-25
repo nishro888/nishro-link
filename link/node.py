@@ -72,7 +72,8 @@ class Actions:
     """What the shell should do about whatever just happened.
 
     `inject` entries are ("move_abs", x, y) | ("move_abs", x, y, DRIVEN)
-    | ("button", name, down) | ("key", code, down) | ("wheel", dx, dy).
+    | ("button", name, down) | ("key", code, down) | ("wheel", dx, dy)
+    | ("caps", on) - Caps Lock made `on` here (NodeCore.local_caps).
     """
     send: list = field(default_factory=list)
     inject: list = field(default_factory=list)
@@ -162,6 +163,14 @@ class NodeCore:
         # this machine for now - a drag of files from here waits at the edge
         # until its drop pad is up to catch it.
         self.crossing_held = False
+        # Caps Lock, one for the group (local_caps): the group's as the hub
+        # last said - on the hub, the group's own - and this computer's as
+        # last read. None: not known yet.
+        self.caps_group = None
+        self.caps_here = None
+        self._caps_n = 0                  # changes made here, numbered
+        self._caps_waiting = None         # (n, on, when): ours, not yet answered
+        self._caps_unsaid = False         # one made with nobody to tell
 
         if is_hub:                       # the hub starts out holding its own baton
             self.baton.apply(self.arbiter.grant)
@@ -538,6 +547,129 @@ class NodeCore:
             a.send.append(self._to_owner(protocol.key(code, down, epoch=self.epoch)))
         return a
 
+    # ------------------------------------------------------------ Caps Lock
+    # One for the whole group (the maintainer's choice, 2026-12-25: "caps lock
+    # change should affect all connected device, and states should be same
+    # everywhere"). The key itself still goes where the pointer is, so what is
+    # typed just after it comes out right there. Each computer reads its own
+    # Caps Lock (Node.on_caps); a change it did not make to match the group
+    # becomes the group's - the hub's at once, a member's through the hub,
+    # which decides in the order they reach it and tells everyone
+    # (protocol.caps). Every other computer then makes its own the same
+    # (Injector.caps, which reads it first and presses Caps Lock once if it
+    # differs). Only changes are told, and a press made to match is no
+    # change: nothing goes round for ever, not even where Caps Lock does
+    # nothing.
+    CAPS_ANSWER_MS = 3000       # a member's change unanswered this long: none is coming
+
+    def local_caps(self, on) -> Actions:
+        """This computer's Caps Lock, as just read - None for cannot tell."""
+        a = Actions()
+        if on is None:
+            return a
+        on = bool(on)
+        was, self.caps_here = self.caps_here, on
+        if was is None:
+            # The first reading: nothing has changed. With no group's known
+            # yet the hub's own is it - if it may drive the others; a
+            # computer that has joined takes the group's.
+            if self.caps_group is None:
+                if self.is_hub and self.may_drive():
+                    self._caps_decided(a, on, self.node, self._caps_next())
+            elif on != self.caps_group:
+                self._caps_follow(a, self.caps_group)
+            return a
+        if on == was or on == self._caps_expected():
+            return a                     # no change, or a press made to match
+        if not self.may_drive():
+            return a                     # its own: it changes no other computer
+        if self.is_hub:
+            self._caps_decided(a, on, self.node, self._caps_next())
+        elif self.online:                # a member, with the hub there to tell
+            self._caps_tell(a, on)
+        else:
+            # Nobody to tell. When the hub is back this is the newest change,
+            # and the group takes it rather than undoing it (_on_caps).
+            self._caps_unsaid = True
+        return a
+
+    def caps_reported(self, by: str, on, n) -> Actions:
+        """The hub: a member's Caps Lock changed there (protocol.caps_now).
+        Each becomes the group's, in the order they arrive - but not one from
+        a computer that may not drive the others: that one is answered with
+        the group's as it is, and keeps its own."""
+        a = Actions()
+        if not self.is_hub:
+            return a
+        try:
+            n = int(n)
+        except (TypeError, ValueError):
+            return a
+        if not self.rights.get(by, {}).get("may_drive", True):
+            if self.caps_group is not None:
+                a.send.append(dict(protocol.caps(self.caps_group, by, n), to=by))
+            return a
+        self._caps_decided(a, bool(on), by, n)
+        return a
+
+    def _on_caps(self, a: Actions, msg: dict) -> None:
+        """A member: the hub's word on the group's Caps Lock. While a change of
+        ours is on its way, what was decided before it reached the hub is
+        older than ours and is not followed; the hub's answer to ours makes
+        ours the group's."""
+        if self.is_hub:
+            return
+        on = bool(msg.get("on"))
+        w = self._caps_waiting
+        if w and self._clock() - w[2] < self.CAPS_ANSWER_MS:
+            if msg.get("by") == self.node and msg.get("n") == w[0]:
+                self._caps_waiting = None
+                self.caps_group = on
+            return
+        self._caps_waiting = None
+        self.caps_group = on
+        if self._caps_unsaid:
+            self._caps_unsaid = False
+            if self.caps_here is not None and self.caps_here != on:
+                self._caps_tell(a, self.caps_here)
+                return
+        self._caps_follow(a, on)
+
+    def _caps_tell(self, a: Actions, on: bool) -> None:
+        """A member: its own change, for the hub to make the group's."""
+        n = self._caps_next()
+        self._caps_waiting = (n, on, self._clock())
+        self._caps_unsaid = False        # said now, and newer
+        a.send.append(protocol.caps_now(on, n))
+
+    def _caps_decided(self, a: Actions, on: bool, by: str, n: int) -> None:
+        """The hub: the group's Caps Lock is `on`, as `by` made it - told to
+        everyone, the one who made it too: that is its answer."""
+        self.caps_group = on
+        a.send.append(protocol.caps(on, by, n))
+        if by != self.node:
+            self._caps_follow(a, on)
+
+    def _caps_follow(self, a: Actions, on: bool) -> None:
+        """This computer's Caps Lock made `on`, where it may be driven from
+        outside. Asked whenever the group's is told: the injector reads it
+        first, and presses only where it differs (inject.CapsKeeper) - a
+        reading here can be a moment old, and the injector's is not."""
+        if self.may_be_driven():
+            a.inject.append(("caps", on))
+
+    def _caps_expected(self):
+        """The group's Caps Lock as this computer expects it: its own change
+        while that is on its way to the hub; the hub's last word otherwise."""
+        w = self._caps_waiting
+        if w and self._clock() - w[2] < self.CAPS_ANSWER_MS:
+            return w[1]
+        return self.caps_group
+
+    def _caps_next(self) -> int:
+        self._caps_n += 1
+        return self._caps_n
+
     def local_failsafe(self) -> Actions:
         """Panic hotkey. Give up the baton and stop touching anything.
 
@@ -583,6 +715,8 @@ class NodeCore:
             self._on_roster(msg)
         elif t == "geom":
             self._on_geom(a, msg)
+        elif t == "caps":
+            self._on_caps(a, msg)
         elif t == "ping":
             a.send.append(protocol.pong(msg.get("i", 0)))
         elif t in ("p", "b", "w", "k"):
@@ -974,6 +1108,11 @@ class NodeCore:
         self._keys_on.clear()
         self.baton.lost()
         self.online.clear()
+        if self._caps_waiting:
+            # A change of ours the hub may never have had: told again when
+            # it is back, if the group's is not ours by then (_on_caps).
+            self._caps_waiting = None
+            self._caps_unsaid = True
         if self.cursor.screen not in self.reachable():
             # The machine the cursor was on is gone. Bring it home - to where it
             # left this machine - and the real pointer with it, rather than
@@ -1137,6 +1276,19 @@ class Node:
         self.SETTLE_S = 10.0
         self._signs_seen = None         # monitor_signs() at the last check
         self._settle_until = 0.0
+        # () -> this computer's Caps Lock, True, False or None for cannot
+        # tell (Injector.capslock_now), read on the heartbeat. Set by the
+        # program where this process can read it; under the Windows service
+        # the desk agent reads it in the person's session and says so
+        # (on_caps). None: nothing is read here.
+        self.caps_read = None
+        self._caps_seen = None           # what on_caps was last given
+        self._caps_unreadable = False
+        # Linux: () -> the lamps the desktop has lit (LinuxInjector.
+        # lights_now), shown on this computer's keyboards while they are held
+        # for another computer, which the desktop's word cannot reach
+        # (capture.show_lights). None elsewhere.
+        self.lights_read = None
         # On Linux, the session module (active, desktop_up, desktops, forget):
         # the pointer is put in step at a start and in each new desktop
         # (_pointer_in_step). None elsewhere. The first look is STEP_AFTER_S
@@ -2435,6 +2587,16 @@ class Node:
             if not down or not self.core.cursor_is_remote():
                 self._sign_key(code, int(down))
 
+    def on_caps(self, on):
+        """This computer's Caps Lock, as read now (caps_read, or the desk
+        agent's word): the group's is kept one (NodeCore.local_caps), and
+        Bangla typing takes it, as it changes with no key passing there too."""
+        if on is None or on == self._caps_seen:
+            return
+        self._caps_seen = on
+        self.typing.caps_is(on)
+        self._act(self.core.local_caps, on)
+
     def on_failsafe(self):
         self._act(self.core.local_failsafe)
         with self._lock:
@@ -2973,6 +3135,10 @@ class Node:
                 if show:
                     show(what[1], what[2])
                     self._log_async("find the pointer: showing it here")
+            elif kind == "caps":
+                keep = getattr(self.injector, "caps", None)
+                if keep:
+                    keep(what[1])
         except Exception as e:
             self._log_async(f"inject {kind} failed: {e!r}")
 
@@ -3463,6 +3629,24 @@ class Node:
                         "asked for control repeatedly and did not get it - "
                         "taking this machine back. Your mouse and keyboard are "
                         "live again here.")
+            # Read linked or not: a change made with the hub away is told
+            # when it is back, not undone (NodeCore.local_caps). A reading is
+            # one light read or one call, and the lock is taken only when it
+            # has changed.
+            read = self.caps_read
+            if read is not None:
+                try:
+                    self.on_caps(read())
+                except Exception as e:
+                    if not self._caps_unreadable:    # said once, not 5 times a second
+                        self._caps_unreadable = True
+                        self._log_async(f"cannot read Caps Lock here: {e!r}")
+            lights, show = self.lights_read, getattr(self.capture, "show_lights", None)
+            if lights is not None and show is not None:
+                try:
+                    show(lights())
+                except Exception:
+                    pass                 # a lamp is no reason to stop the heartbeat
             i += 1
             if i % self.PING_EVERY == 0:
                 with self._links_lock:
@@ -3933,6 +4117,10 @@ class Node:
             # nothing to do with the arrangement in force.
             ch.send(protocol.layout_msg(self.core.layout.to_dict(),
                                         self.core.placement))
+            # The group's Caps Lock, for it to take (NodeCore.local_caps) -
+            # once there is one: nothing is pressed on a guess.
+            if self.core.caps_group is not None:
+                ch.send(protocol.caps(self.core.caps_group))
             self.trusted_peer = who
             self.core.peer_online(who)
             # Registered before the lock is let go: "who else is here?" above
@@ -4590,6 +4778,13 @@ class Node:
                             "may_drive": bool(msg.get("may_drive", True)),
                             "may_be_driven": bool(msg.get("may_be_driven", True))}
                     self._broadcast_group()
+                    continue
+                if hub and t == "capsnow":
+                    # A member's Caps Lock changed there: the group's is
+                    # decided here and told to everyone (NodeCore.local_caps)
+                    # - never passed on as it came.
+                    self._act(self.core.caps_reported, name, msg.get("on"),
+                              msg.get("n"))
                     continue
                 if not hub and t == "rekey":
                     try:

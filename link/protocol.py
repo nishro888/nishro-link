@@ -44,12 +44,14 @@ Message shapes:
              joins, so a wrong guess changes nothing on either side
   baton      {"t":"claim","node":..,"reason":"motion"|"click"|"hotkey"}
              {"t":"baton","holder":..,"epoch":N,"screen":..,"x":..,"y":..,
-              "held":[..],"toggles":{..}}
+              "held":[..]}
              {"t":"release","node":..}
   input      {"t":"p","e":N,"s":<screen>,"x":0..1,"y":0..1}   absolute, normalised
              {"t":"b","e":N,"k":"left"|"right"|"middle","d":1|0}
              {"t":"w","e":N,"x":dx,"y":dy}                    wheel notches
              {"t":"k","e":N,"c":<evdev code>,"d":1|0|2}  2 = auto-repeat
+  caps lock  {"t":"capsnow","on":b,"n":N}             member -> hub: mine changed
+             {"t":"caps","on":b,"by":..,"n":N}        hub -> all: the group's
   health     {"t":"ping","i":N} / {"t":"pong","i":N}
   geometry   {"t":"geom","screens":[..]}
   clipboard  {"t":"clipmeta","origin":..,"seq":N,"formats":[..],"bytes":N}
@@ -362,18 +364,16 @@ def claim(node: str, reason: str = "motion") -> dict:
 
 
 def baton(holder: str, epoch: int, screen: str, x: int = 0, y: int = 0,
-          held=(), toggles: dict = None) -> dict:
+          held=()) -> dict:
     """The hub's authoritative answer to who is driving.
 
     Carries the held-key set so the new holder makes its state match rather than
     inferring it from a stream whose start it may have missed - the self-healing
-    form of P3.
+    form of P3. (It once had room for the lock keys too, "toggles", which no
+    version ever filled; Caps Lock has messages of its own, caps and capsnow.)
     """
-    ev = {"t": "baton", "holder": holder, "epoch": int(epoch), "screen": screen,
-          "x": int(x), "y": int(y), "held": [int(c) for c in held]}
-    if toggles:
-        ev["toggles"] = dict(toggles)
-    return ev
+    return {"t": "baton", "holder": holder, "epoch": int(epoch), "screen": screen,
+            "x": int(x), "y": int(y), "held": [int(c) for c in held]}
 
 
 def release(node: str) -> dict:
@@ -420,6 +420,24 @@ def key(code: int, down, epoch=None) -> dict:
     return _tag({"t": "k", "c": int(code), "d": int(down)}, epoch)
 
 
+# ---------------------------------------------------------------- Caps Lock
+# One for the whole group (NodeCore.local_caps): a member says its own
+# changed, the hub decides in the order they reach it and tells everyone.
+# Both are new in 1.2.0: an older computer ignores them, and keeps its own.
+def caps_now(on: bool, n: int) -> dict:
+    """A member's Caps Lock changed there - its change number `n` - for the
+    hub. An older hub passes it on to everyone, who take no notice."""
+    return {"t": "capsnow", "on": bool(on), "n": int(n)}
+
+
+def caps(on: bool, by: str = "", n: int = 0) -> dict:
+    """The group's Caps Lock, from the hub: `by` changed it, in its change
+    number `n` - so a member can tell the answer to its own change from what
+    was decided before it reached the hub. Nobody's (by "") for a computer
+    that has just joined."""
+    return {"t": "caps", "on": bool(on), "by": str(by), "n": int(n)}
+
+
 # ------------------------------------------------------------------ health
 def ping(i: int) -> dict:
     return {"t": "ping", "i": int(i)}
@@ -461,9 +479,10 @@ def geom(screens) -> dict:
 
 # Messages only the hub may originate. A peer that sends one is not relayed
 # and not believed: every member of the group knows the password, but only the
-# hub decides who holds control, what the arrangement is and who is here.
+# hub decides who holds control, what the arrangement is and who is here - and
+# what the group's Caps Lock is, from what the members say of theirs.
 HUB_ONLY = frozenset({"baton", "layout", "roster", "welcome", "removed",
-                      "rekey", "rename", "set_policy", "manage_result"})
+                      "rekey", "rename", "set_policy", "manage_result", "caps"})
 
 # Answered on the link they arrived on, never routed or relayed.
 HOP_LOCAL = frozenset({"ping", "pong", "err", "ka"})

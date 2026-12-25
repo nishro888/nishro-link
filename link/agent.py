@@ -312,6 +312,14 @@ class AgentInjector:
     def spotlight(self, x, y):
         self._do("spotlight", int(x), int(y))
 
+    def caps(self, on):
+        """The group's Caps Lock, made the person's session's
+        (WindowsInjector.caps)."""
+        self._do("caps", bool(on))
+
+    def capslock_now(self):
+        return None             # the agent reads it there and says so (run)
+
     def sign(self, text, icon="copy"):
         """The sign by the pointer (sign_win), drawn in the person's session."""
         self._do("sign", str(text)[:60], str(icon))
@@ -425,6 +433,10 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
     threading.Thread(target=reader, daemon=True).start()
     last = d
     ticks = 0
+    # Caps Lock, read here in the person's session: the service's own
+    # session is not where anyone types (NodeCore.local_caps).
+    caps_now = getattr(injector, "capslock_now", None)
+    caps_said = None
     try:
         while not stop.wait(watch_every):
             now = showing()
@@ -434,6 +446,14 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
                 ch.send({"t": "moving", "to": now})
                 result["code"] = 2
                 break
+            if caps_now is not None:
+                try:
+                    caps = caps_now()
+                except Exception:
+                    caps = None
+                if caps is not None and caps != caps_said:
+                    caps_said = caps
+                    ch.send({"t": "ev", "k": "caps", "a": [bool(caps)]})
             ticks += 1
             if ticks % max(1, int(3.0 / watch_every)) == 0:
                 try:

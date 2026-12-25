@@ -159,6 +159,25 @@ def test_case_matters_where_avro_says_it_does():
     assert s.text != bangla("tk")
 
 
+def test_caps_lock_changed_with_no_key_here_is_taken_as_read():
+    """Caps Lock is one for every computer (NodeCore.local_caps): the
+    group's is pressed here to match, and this computer's own keyboard
+    changes it, with no key passing through the composer. So it is told
+    what this computer's Caps Lock is (Node.on_caps); its own press of the
+    key still counts at once."""
+    s = Screen()
+    s.bangla_on()
+    s.c.caps_is(True)
+    s.word("t")
+    assert s.text == bangla("T")
+    s.tap("CAPSLOCK")                    # off, from the other keyboard
+    s.word(" t")
+    assert s.text == bangla("T t")
+    s.c.caps_is(True)
+    s.word(" t")
+    assert s.text == bangla("T t T")
+
+
 def test_digits_and_the_full_stop_are_bangla_too():
     s = Screen()
     s.bangla_on()
