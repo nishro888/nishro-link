@@ -452,6 +452,33 @@ that goes down is the key that comes up. And Num Lock itself became local,
 like power and sleep: the number pad in your hand follows the light on that
 keyboard. Before, its keys were in no table at all, and were dropped.
 
+**Caps Lock is one for the group.** Caps Lock goes where the pointer is, as
+every key does, so each computer's changed only while the pointer was on
+it, and one keyboard typed in two cases. The maintainer's choice
+(2026-12-25): "caps lock change should affect all connected device, and
+states should be same everywhere". So the key still goes where the pointer
+is - the next letter there must come out right at once - and then each
+computer's Caps Lock is read, and a change not made to match becomes the
+group's: the hub decides, in the order the changes reach it, as it does for
+the baton, and the others press Caps Lock where theirs differs. What is
+compared is the state, never a count of presses: a press can be lost with a
+link, a program can change Caps Lock with no key, and where Caps Lock is
+made Ctrl or Escape a press is not Caps Lock at all - there one press made
+to match shows that nothing changed, and no more are made, as each would be
+a stray Escape in the person's program. A member's own change waits for the
+hub's answer, so a decision that crossed it on the way is not followed and
+the person's press is never undone. One trap was found on paper, writing
+the design notes: a press on its way is not seen for a moment, so an ask
+that undid it - Caps Lock pressed by mistake and at once again, the two
+words arriving together over Wi-Fi - made no second press; that computer
+ended on, and told everyone so. Now the presses on their way are counted,
+and the computer reads "cannot tell" until they have landed. Bangla typing
+had counted Caps Lock presses itself, which no longer sees them all; it is
+given the reading. And on Linux a keyboard held for another computer hears
+nothing from the desktop - the kernel passes lights only from the holder -
+so the capture sets its lamps from the virtual device's, which the desktop
+keeps.
+
 **On Linux the pointer is worked out - and put where the count starts.**
 Wayland tells no program where the pointer is, so the capture follows it
 from the mouse with the desktop's own acceleration (`pointer_accel.py`, a
