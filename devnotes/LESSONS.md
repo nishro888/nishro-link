@@ -221,6 +221,15 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   (`helpers_closed`). To find what leaves threads, list the live ones
   after each test by what they run: a short pytest plugin, loaded with
   `-p`.
+- **A stand-in that connects in its constructor can be heard before the
+  code that made it has kept it.** `test_paste.py`'s `launch()` listed
+  its stand-in helper after `FakeHelper(...)` had returned, and the
+  broker heard its hello inside: a test that waited for
+  `broker.ready()` and then read its list found it empty, once on CI's
+  Windows runner (2026-12-25). **Works:** list it first
+  (`FakeHelper(..., listed=helpers.append)`). To see such a race every
+  time, not now and then, hold the stand-in a moment after its hello -
+  a short pytest plugin, loaded with `-p`.
 - **A `Pair`'s two nodes share one port, so only one of them answers
   "who is ...?"** - the hub's on the laptop, the other's on CI's Linux, as
   their threads happen to start. A test that asked for the hub's own
