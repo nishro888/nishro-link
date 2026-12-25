@@ -293,6 +293,15 @@
     checks of #65 and #66 had passed: the AIO's device has no joystick and
     has its lights, and the two connected again at once (TESTLOG
     2026-12-25, evening). Next, RELEASING section 3 by hand.
+  - **And a paste test's race** (#67's CI, 2026-12-25):
+    `fix/paste-stand-in-listed-first` (#68), a pull request on #67, in
+    the tests alone. `test_paste.py`'s stand-in helper said hello inside
+    its constructor and was listed after it, so a test that waited for
+    the broker to hear it could find its list empty - once, on CI's
+    Windows runner. Now it is listed first. With the window held open,
+    three tests failed every time before and none after (TESTLOG
+    2026-12-25, evening). The builds are unchanged: tests are not in
+    them.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the

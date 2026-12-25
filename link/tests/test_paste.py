@@ -35,8 +35,14 @@ class FakeHelper:
 
     made = []
 
-    def __init__(self, port, token, hello=True):
+    def __init__(self, port, token, hello=True, listed=None):
+        """`listed` puts it where its test looks for it, before it says
+        hello: the broker can hear the hello, and the test see
+        broker.ready(), before launch() has returned with it. Seen on CI's
+        Windows runner: a test found its list still empty (2026-12-25)."""
         self.got = []
+        if listed is not None:
+            listed(self)
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.sock.settimeout(None)
         self.ch = protocol.LineChannel(self.sock)
@@ -90,8 +96,7 @@ def pair(tmp_path):
         staging = tmp_path / name / "staging"
 
         def launch(port, token, name=name):
-            p.helpers[name] = FakeHelper(port, token)
-            return p.helpers[name]
+            return FakeHelper(port, token, listed=lambda h: p.helpers.update({name: h}))
         # Its log in the node's, so a test that times out shows the broker's
         # part too (Pair.wait). One timed out on CI with nothing to show.
         node.paste = paste.PasteBroker(node, launch, lambda s=staging: str(s),
@@ -285,8 +290,7 @@ def lone(tmp_path):
     node, helpers = FetchesNothing(), []
 
     def launch(port, token):
-        helpers.append(FakeHelper(port, token))
-        return helpers[-1]
+        return FakeHelper(port, token, listed=helpers.append)
     broker = paste.PasteBroker(node, launch, lambda: str(tmp_path / "staging"),
                                log=lambda m: None)
     try:
@@ -421,8 +425,7 @@ def test_what_the_helper_has_to_say_goes_into_the_services_log(tmp_path):
     said, helpers = [], []
 
     def launch(port, token):
-        helpers.append(FakeHelper(port, token))
-        return helpers[-1]
+        return FakeHelper(port, token, listed=helpers.append)
     broker = paste.PasteBroker(FetchesNothing(), launch, lambda: str(tmp_path / "staging"),
                                log=said.append)
     try:
@@ -533,8 +536,7 @@ def test_the_pad_starts_a_helper_that_could_not_start_before(tmp_path, monkeypat
         launched.append(1)
         if len(launched) == 1:
             return None                         # nobody signed in yet
-        helpers.append(FakeHelper(port, token))
-        return helpers[-1]
+        return FakeHelper(port, token, listed=helpers.append)
     broker = paste.PasteBroker(None, launch, lambda: str(tmp_path), log=lambda m: None)
     try:
         broker.ensure()                         # with the service
@@ -1429,8 +1431,7 @@ def broker(tmp_path, monkeypatch):
     helpers, logs = [], []
 
     def launch(port, token):
-        helpers.append(FakeHelper(port, token))
-        return helpers[-1]
+        return FakeHelper(port, token, listed=helpers.append)
     b = paste.PasteBroker(FetchesNothing(), launch, lambda: str(tmp_path), log=logs.append)
     b.helpers, b.logs = helpers, logs
     try:
@@ -1540,8 +1541,7 @@ def test_the_sign_goes_to_the_helper_when_it_is_up_and_never_waits_for_one(tmp_p
     helpers = []
 
     def launch(port, token):
-        helpers.append(FakeHelper(port, token))
-        return helpers[-1]
+        return FakeHelper(port, token, listed=helpers.append)
     broker = paste.PasteBroker(SaysPasted(), launch, lambda: str(tmp_path), log=lambda m: None)
     try:
         broker.sign("Copied", "copy", 10, 20)          # no helper: nothing, at once

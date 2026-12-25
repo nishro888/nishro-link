@@ -4,6 +4,26 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-25 (evening) - a paste test's race (#68)
+
+- **#67's CI: 14 of 15** on 6e001cf, notes only. In the Windows, Python
+  3.11 job, `test_the_sign_goes_to_the_helper_when_it_is_up_and_never_waits_for_one`
+  raised `IndexError`: its list of stand-in helpers was still empty
+  after `broker.ready()`. The stand-in says hello inside its
+  constructor, and the tests' `launch()` listed it only after the
+  constructor had returned; the broker can hear the hello in between.
+- **Made certain:** with the stand-in held 0.3 s after its hello (a
+  pytest plugin, not committed), three tests failed every time - that
+  one, `test_a_helper_kept_up_stays_and_one_not_kept_goes` and
+  `test_the_pad_starts_a_helper_that_could_not_start_before`. The file's
+  other 61 passed: they start the helper and wait for it in one call.
+- **Fixed in the tests alone:** `FakeHelper(..., listed=...)` puts it in
+  its test's list before it connects, and every `launch()` uses it. 64
+  of 64 with the stand-in held, and 64 of 64 as normal; Ruff clean;
+  Python 3.8 parses it.
+- The program is unchanged: its broker uses only the channel it heard
+  the hello on, and `_proc` only to see that `launch()` gave one.
+
 ## 2026-12-25 (evening) - the fifth builds installed on both
 
 - **The laptop**, with the maintainer at the screen: the setup of
