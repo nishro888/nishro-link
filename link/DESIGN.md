@@ -835,6 +835,20 @@ an *additional* backend, never the only one.
   `/dev/input/*` (the `input` group), and injecting means write access to
   `/dev/uinput`. That is the price of working the same on Wayland, X11 and the
   login screen, without a desktop portal - and why there is no Flatpak or Snap.
+- **The virtual device is one, and declares a touch it never sends.** The
+  kernel's joystick driver (joydev) takes any device with an X axis for a
+  joystick unless it is exactly a plain absolute mouse - three buttons and
+  nothing more - so the absolute pointer, with its keys and side buttons,
+  was given `/dev/input/js0`. joydev leaves alone a device with `BTN_TOUCH`,
+  so the device declares it; udev's rules come to the mouse buttons before
+  touch, so to libinput, and every desktop on it, the device is still a
+  mouse and a keyboard. X.Org's old evdev driver reads the device itself:
+  it takes it for a touchpad, and would move the pointer by distances. The
+  package's `60-nishro-link.conf` tells it `"Mode" "Absolute"` for this
+  device alone; from source it is added by hand (`docs/install-linux.md`).
+  A pointer apart from the keys would need neither, but libinput takes each
+  device's waiting events in a run, one device after another: Ctrl and then
+  a click, on two devices, could come out as the click first.
 - **Linux monitors are asked in the person's session** (xrandr), so before
   the first login after a boot there is only the kernel's guess, its first
   monitor. The capture and the virtual pointer follow each new size as it
