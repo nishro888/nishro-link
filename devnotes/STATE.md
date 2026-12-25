@@ -255,6 +255,26 @@
     `60-nishro-link.conf`, `"Mode" "Absolute"` for this device alone (by
     hand from source). To check on the AIO: no `js` in its handlers, the
     same udev names, and every button and key as before.
+  - **And Caps Lock one for every computer** (the maintainer's choice,
+    2026-12-25: "caps lock change should affect all connected device, and
+    states should be same everywhere"; in 1.2.0 under his "fix all"):
+    `feat/caps-lock-everywhere` (#66), a pull request on #65. The key
+    still goes where the pointer is. Each computer reads its own five
+    times a second - Windows' `GetKeyState` in the desk agent, Linux's
+    virtual device's own light (it now declares lights) - a member's
+    change goes to the hub (`capsnow`), the hub decides in the order they
+    come and tells everyone (`caps`), and the others press Caps Lock
+    where theirs differs (`inject.CapsKeeper`). Its presses on their way
+    are counted and the computer reads "cannot tell" until they land: on
+    paper, a Caps Lock pressed by mistake and at once again, its two words
+    together over Wi-Fi, had left every computer on. Where Caps Lock is
+    another key, one press and no more. On Linux a held keyboard's lamps
+    are set from the virtual device's; Bangla typing takes the reading;
+    the baton's never-sent `toggles` is gone. To check by hand: RELEASING
+    section 3's Caps Lock item - on the laptop that also shows whether
+    `GetKeyState` follows in the agent, which the design counts on - and
+    on the AIO the virtual device's lights (TESTLOG 2026-12-25,
+    afternoon). Both builds change.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -373,9 +393,10 @@
   outgoing connections (`link/tests/ports.py`). The three-device join race
   is fixed too.
 - **With Caps Lock on, two `test_window_win` tests fail** (Shift, Caps
-  Lock: capitals where none were typed). Turn it off before judging. The
-  Ctrl one failed once in a full run (2026-12-01), never again in 15 tries:
-  unexplained.
+  Lock: capitals where none were typed). Turn it off before judging - and
+  since #66 a Nishro Link running there turns it on with the other
+  computer's. The Ctrl one failed once in a full run (2026-12-01), never
+  again in 15 tries: unexplained.
 - **`test_inject_win`'s exact-pointer test** fails while Nishro Link itself
   runs on the same laptop with the pointer on the other computer: it holds
   the pointer - or while someone uses the mouse. Not a fault in the code;
