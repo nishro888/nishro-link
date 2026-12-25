@@ -222,11 +222,32 @@
     that channel (`PlainChannel.patience`), as the one between computers
     waits as long as it takes. The window-link quiet test 7 s -> 1.6 s
     (`Node.WINDOW_DIAL_S`). Both builds change (TESTLOG 2026-12-25).
+  - **And the Home page steady as the status changes:**
+    `perf/steady-status-card` (#64), a pull request on #63. The 50 ms a
+    device coming online cost the open Home page were not its drawing:
+    the Status card was as wide as its words, so a change of its widest
+    value moved the Control card beside it, and Tk laid out and painted
+    every widget in both. Now its values have a column of 26 of their
+    font's "0" (182 px, wrapped in it) and its hints a place kept for
+    them: 54 -> 14 ms a device coming or going, 9 -> 6 ms the pointer
+    moving to another computer. The card is 354 px at 100 % (288 in the
+    same state before), and a value wraps past 182 px instead of 230.
+    CI's Linux jobs then showed the card cut off beside Control: DejaVu
+    Sans is a quarter wider than Segoe UI, and side by side came from a
+    fixed width. So both cards take their widths from the window alone
+    (`_fit_overview`): Status packed first, at most half the row; Control
+    the rest, its name and the line under it one line each, cut short with
+    "…" where it is narrower; side by side only while each has the least
+    it needs; each (i) just after its value. On Windows' fonts the widths
+    are the first version's. The manual's Home pictures and the README's
+    overview made again, the laptop idle (TESTLOG 2026-12-25, morning).
+    CI's Linux then showed the card 6 px narrower with values long enough
+    to bring the page's scroll bar: the widths are now the page's with the
+    bar, shown or not (`Scroll.steady_width`). Both builds change.
   - **Still to come in 1.2.0** (the maintainer's "fix all", 2026-12-25:
-    every item raised, none left for later), one pull request each, on
-    the one before: the Overview's 50 ms (Open, below); and the Linux
-    virtual pointer seen as a joystick (`js0`), checked on the AIO
-    button by button.
+    every item raised, none left for later), one pull request on the one
+    before: the Linux virtual pointer seen as a joystick (`js0`), checked
+    on the AIO button by button.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -382,10 +403,6 @@
   Full: service 25.2 MB, tray 17.0, paste helper 14.4, desk agent 13.9).
 - **The AIO once refused a window** (2026-10-15), cause unknown. Refusals
   now carry their reason - watch for it.
-- **A device coming online or going offline costs the Overview about
-  50 ms** after #36 (the cards changed in place; TESTLOG 2026-12-23, late
-  night): the rest of the look - the page's other labels, and Tk drawing
-  them (measured with the cards left out). Small enough to leave.
 - **Windows programs that will not hide** this way (their own per-pixel
   transparency, some Store apps): to try on Chrome, Explorer and Office in
   the manual test (moving-windows.md section 8).
