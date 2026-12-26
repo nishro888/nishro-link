@@ -924,6 +924,11 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   the events' own clock, and give each frame to whoever had the device
   when it was made; measure on the real desktop with something that
   knows where the pointer really is (an X window under Xwayland).
+  **And time a let-go at the start of its call:** the kernel gives the
+  device back first, then waits out two RCU grace periods before the call
+  returns. Timed after the call, the frames made in the wait were taken
+  for ours, and the count stood 24 to 136 px off the pointer after each
+  return (2026-12-26, evening). A grab does not wait.
 
 - **A GTK window grows to what it holds but never shrinks back.** The sign
   by the pointer kept the size of its longest text: after *Pasted from* a
