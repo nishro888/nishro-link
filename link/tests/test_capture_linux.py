@@ -743,6 +743,82 @@ def test_a_mouse_plugged_in_where_another_was_is_measured_afresh(cap):
     assert cap.sink.at[-1][0] == 500 + 380        # the flick, at 1000 dpi
 
 
+class ComesHome(Moves):
+    """The counts of a mouse driving another computer, until one of them
+    brings the pointer home - and then what Node does there, at once and
+    on the reading thread (Node._act): the pointer put where it came in,
+    and the mouse let go."""
+
+    def __init__(self, cap, at, let_go_us):
+        super().__init__()
+        self.cap, self.at_home, self.let_go_us = cap, at, let_go_us
+
+    def on_motion(self, dx, dy):
+        super().on_motion(dx, dy)
+        if self.at_home is not None:
+            x, y = self.at_home
+            self.at_home = None
+            self.cap.note_injected(x, y)
+            self.cap._event_clock = lambda: self.let_go_us / 10 ** 6
+            self.cap.set_suppress(False, False)
+
+
+def test_the_count_that_brings_the_pointer_home_does_not_move_it_again(cap):
+    """Measured on the AIO (2026-12-26): every sign 103 px right of the
+    pointer, five times in a row, the height right to the pixel. The count
+    that brings the pointer home is read while the mouse is taken; its frame
+    puts the pointer where it came in and lets the mouse go - and then the
+    frame's end, seen with the mouse let go, moved the position on by the
+    whole frame, which the desktop never saw."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6
+    cap.set_suppress(True, True)                       # gone to another computer
+    cap.sink = ComesHome(cap, at=(0, 400), let_go_us=T0 + 30500)
+    frame(cap, mouse, dx=40, t_us=T0 + 30000)          # back over the edge
+    assert cap.sink.motions == [(40, 0)] and not mouse.grabbed
+    assert (cap._fx, cap._fy) == (0, 400), "where it was put, not 40 past it"
+    frame(cap, mouse, dx=1, t_us=T0 + 31000)           # the desktop's own from here
+    assert cap.sink.at[-1][:2] == (1, 400)
+
+
+def test_counts_made_before_the_mouse_was_let_go_move_nothing(cap):
+    """The frames queued behind it, made while the mouse was taken - so
+    only for this program - but read after it was let go."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6
+    cap.set_suppress(True, True)
+    cap.note_injected(0, 400)
+    cap._event_clock = lambda: (T0 + 30000) / 10 ** 6
+    cap.set_suppress(False, False)                     # let go at T0 + 30 ms
+    for i in range(10):                                # made 10 ms to 1 ms before
+        frame(cap, mouse, dx=20, t_us=T0 + 20000 + 1000 * i)
+    assert (cap._fx, cap._fy) == (0, 400) and cap.sink.at == []
+    frame(cap, mouse, dx=1, t_us=T0 + 30001)
+    assert cap.sink.at[-1][:2] == (1, 400)
+
+
+def test_counts_the_desktop_saw_before_the_mouse_was_taken_teach_its_acceleration(cap):
+    """And the other way: frames made before the mouse was taken went to
+    the desktop - libinput's acceleration saw them, so it must here too.
+    The frame after, here again, is at the ceiling (2.0), not the 1.733 of
+    a mouse that rested two seconds (test_a_taken_mouse_...)."""
+    mouse = a_mouse(cap)
+    for i in range(5):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    later = T0 + 2 * 10 ** 6                           # two seconds on
+    cap._event_clock = lambda: (later + 10000) / 10 ** 6
+    cap.set_suppress(True, True)                       # taken 10 ms after these
+    for i in range(5):                                 # made before, read after
+        frame(cap, mouse, dx=10, t_us=later + 1000 * i)
+    cap._event_clock = lambda: (later + 10500) / 10 ** 6
+    cap.set_suppress(False, False)
+    here = cap._fx
+    frame(cap, mouse, dx=10, t_us=later + 11000)
+    assert cap._fx - here == pytest.approx(20.0)
+
+
 def test_the_place_the_pointer_was_put_is_kept_to_the_pixel(cap):
     """Driven from another computer the pointer is put in place exactly
     (an absolute move); its own mouse goes on from there."""
