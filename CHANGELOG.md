@@ -256,6 +256,14 @@ manual's section 20). 1.0.1's setup did the same.
   neither is cut off at its edge.
 
 ### Fixed
+- **Ubuntu: after the pointer came back from another computer, the sign
+  after a copy stood off to one side of it** - 20 to 140 px after a quick
+  move back, until the pointer next went over. The mouse's last movements
+  before it was given back to the desktop were counted as the desktop's,
+  which never had them, and the ones made while it was being given back
+  were not counted, though the desktop had them. Each now counts by when
+  it was made, and the mouse is the desktop's from the moment it is given
+  back. Reported, and measured on the AIO.
 - **Ubuntu: after a sign with a long text, every later sign was as long**:
   *Copied* after *Pasted from* a long name was a dark bar three times the
   word, reaching away from the pointer. Each sign now has its own size.

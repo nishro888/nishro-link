@@ -136,6 +136,9 @@ def cap(monkeypatch):
                         lambda p: FakeEvdev.props.get(p, {}), raising=False)
     c = capture_linux.LinuxCapture()
     c._sel = FakeSelector()
+    # A grab or let-go a test makes without saying when comes before every
+    # frame it sends (stamped from T0); the tests that say when set it.
+    c._event_clock = lambda: 0.0
     return c
 
 
@@ -741,6 +744,142 @@ def test_a_mouse_plugged_in_where_another_was_is_measured_afresh(cap):
     for i in range(20):
         frame(cap, cap._devs[0], dx=10, t_us=T0 + 10 ** 7 + 1000 * i)
     assert cap.sink.at[-1][0] == 500 + 380        # the flick, at 1000 dpi
+
+
+class ComesHome(Moves):
+    """The counts of a mouse driving another computer, until one of them
+    brings the pointer home - and then what Node does there, at once and
+    on the reading thread (Node._act): the pointer put where it came in,
+    and the mouse let go."""
+
+    def __init__(self, cap, at, let_go_us):
+        super().__init__()
+        self.cap, self.at_home, self.let_go_us = cap, at, let_go_us
+
+    def on_motion(self, dx, dy):
+        super().on_motion(dx, dy)
+        if self.at_home is not None:
+            x, y = self.at_home
+            self.at_home = None
+            self.cap.note_injected(x, y)
+            self.cap._event_clock = lambda: self.let_go_us / 10 ** 6
+            self.cap.set_suppress(False, False)
+
+
+def test_the_count_that_brings_the_pointer_home_does_not_move_it_again(cap):
+    """Measured on the AIO (2026-12-26): every sign 103 px right of the
+    pointer, five times in a row, the height right to the pixel. The count
+    that brings the pointer home is read while the mouse is taken; its frame
+    puts the pointer where it came in and lets the mouse go - and then the
+    frame's end, seen with the mouse let go, moved the position on by the
+    whole frame, which the desktop never saw."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6
+    cap.set_suppress(True, True)                       # gone to another computer
+    cap.sink = ComesHome(cap, at=(0, 400), let_go_us=T0 + 30500)
+    frame(cap, mouse, dx=40, t_us=T0 + 30000)          # back over the edge
+    assert cap.sink.motions == [(40, 0)] and not mouse.grabbed
+    assert (cap._fx, cap._fy) == (0, 400), "where it was put, not 40 past it"
+    frame(cap, mouse, dx=1, t_us=T0 + 31000)           # the desktop's own from here
+    assert cap.sink.at[-1][:2] == (1, 400)
+
+
+def test_counts_made_before_the_mouse_was_let_go_move_nothing(cap):
+    """The frames queued behind it, made while the mouse was taken - so
+    only for this program - but read after it was let go."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6
+    cap.set_suppress(True, True)
+    cap.note_injected(0, 400)
+    cap._event_clock = lambda: (T0 + 30000) / 10 ** 6
+    cap.set_suppress(False, False)                     # let go at T0 + 30 ms
+    for i in range(10):                                # made 10 ms to 1 ms before
+        frame(cap, mouse, dx=20, t_us=T0 + 20000 + 1000 * i)
+    assert (cap._fx, cap._fy) == (0, 400) and cap.sink.at == []
+    frame(cap, mouse, dx=1, t_us=T0 + 30001)
+    assert cap.sink.at[-1][:2] == (1, 400)
+
+
+def test_counts_made_while_the_mouse_is_being_let_go_are_the_desktops(cap):
+    """Letting go takes the kernel a while: EVIOCGRAB's release hands the
+    device back first, then waits out two RCU grace periods - milliseconds
+    each - before it returns. Measured on the AIO (2026-12-26): after each
+    return the pointer counted further right than it was, by 24 px once and
+    125 px another time - the frames made during the wait were taken for
+    this program's, when the desktop had moved the pointer by them."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6
+    cap.set_suppress(True, True)
+    cap.note_injected(1900, 400)
+    handed_back = mouse.ungrab
+
+    def slow_let_go():
+        handed_back()
+        cap._event_clock = lambda: (T0 + 50000) / 10 ** 6
+    mouse.ungrab = slow_let_go
+    cap._event_clock = lambda: (T0 + 30000) / 10 ** 6
+    cap.set_suppress(False, False)                     # from T0 + 30 ms to 50
+    frame(cap, mouse, dx=-20, t_us=T0 + 25000)         # before: this program's
+    frame(cap, mouse, dx=-20, t_us=T0 + 35000)         # during: the desktop's
+    frame(cap, mouse, dx=-20, t_us=T0 + 45000)
+    assert (cap._fx, cap._fy) == (1860, 400)
+
+
+def test_after_a_bounce_a_count_goes_by_the_moment_it_was_made(cap):
+    """Over the edge and back within a second, twice: let go, taken, let
+    go again. A frame made while it was the desktop's the first time, and
+    read only after the last change, is still the desktop's - not judged
+    by the last change alone (seen in the AIO's review of the fix)."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    for when, taken in ((T0, True), (T0 + 10000, False),
+                        (T0 + 20000, True), (T0 + 30000, False)):
+        cap._event_clock = lambda when=when: when / 10 ** 6
+        cap.set_suppress(taken, taken)
+    frame(cap, mouse, dx=5, t_us=T0 + 15000)            # the desktop's then
+    assert (cap._fx, cap._fy) == (505, 500)
+    frame(cap, mouse, dx=5, t_us=T0 + 25000)            # this program's then
+    frame(cap, mouse, dx=5, t_us=T0 + 5000)             # and before the first
+    assert (cap._fx, cap._fy) == (505, 500)
+    frame(cap, mouse, dx=5, t_us=T0 + 31000)            # and now
+    assert (cap._fx, cap._fy) == (510, 500)
+
+
+def test_counts_stamped_on_another_clock_go_by_the_device_as_it_is(cap):
+    """The kernel stamps a reader's events on the wall clock unless the
+    reader asks for another; should they ever come on another one - days
+    away - a frame is the desktop's or not as the device is now, as it was
+    before frames were timed: never every frame taken for good."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6 + 5 * 86400
+    cap.set_suppress(True, True)
+    cap.set_suppress(False, False)
+    frame(cap, mouse, dx=3, t_us=T0)
+    assert cap.sink.at[-1][:2] == (503, 500)
+
+
+def test_counts_the_desktop_saw_before_the_mouse_was_taken_teach_its_acceleration(cap):
+    """And the other way: frames made before the mouse was taken went to
+    the desktop - libinput's acceleration saw them, so it must here too.
+    The frame after, here again, is at the ceiling (2.0), not the 1.733 of
+    a mouse that rested two seconds (test_a_taken_mouse_...)."""
+    mouse = a_mouse(cap)
+    for i in range(5):
+        frame(cap, mouse, dx=10, t_us=T0 + 1000 * i)
+    later = T0 + 2 * 10 ** 6                           # two seconds on
+    cap._event_clock = lambda: (later + 10000) / 10 ** 6
+    cap.set_suppress(True, True)                       # taken 10 ms after these
+    for i in range(5):                                 # made before, read after
+        frame(cap, mouse, dx=10, t_us=later + 1000 * i)
+    cap._event_clock = lambda: (later + 10500) / 10 ** 6
+    cap.set_suppress(False, False)
+    here = cap._fx
+    frame(cap, mouse, dx=10, t_us=later + 11000)
+    assert cap._fx - here == pytest.approx(20.0)
 
 
 def test_the_place_the_pointer_was_put_is_kept_to_the_pixel(cap):
