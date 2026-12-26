@@ -4,6 +4,29 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-26 (afternoon) - on Linux, every sign as long as the longest
+
+- **Reported** by the maintainer from the AIO's hand checks: *Copied*
+  near the arrow's tail, "but not that near". The AIO's assistant read
+  the sign window (xwininfo) at each copy: 258x26 every time, since the
+  long *Pasted from* sign the evening before - where *Copied* alone is
+  88 wide.
+- **Measured** by the AIO's assistant, the installed `dragpic_gtk.py` in
+  a private Xvfb (GTK 3.24): Copied 84, Pasted from ... 239, then
+  Copied 239 and Cut 239 - the window and its dark box keep the biggest
+  size, while `signs.place()` was given the word's own width. A GTK
+  window grows to what it holds but never shrinks back.
+- **The fix:** `Sign.show` resizes the window to the size it was placed
+  by. The new test, in the same private Xvfb: fails without the one
+  line, `(321, 27) == (84, 27)`, and passes with it; the file's other
+  seven pass.
+- **Seen beside it:** on the AIO's Python 3.14 with PyGObject 3.56 all
+  of `test_dragpic_gtk.py` fails as it is: GTK's event glue (`gi.events`)
+  touches asyncio calls deprecated in 3.14, and the file turns every
+  "is deprecated" warning into an error. CI's older Pythons do not meet
+  it. The run above went through a wrapper that let only that glue's
+  warnings pass.
+
 ## 2026-12-25 (evening) - a paste test's race (#68)
 
 - **#67's CI: 14 of 15** on 6e001cf, notes only. In the Windows, Python
