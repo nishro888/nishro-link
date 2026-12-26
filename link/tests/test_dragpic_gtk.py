@@ -27,8 +27,12 @@ from link import dragpic_gtk                                    # noqa: E402
 
 HALF = dragpic_gtk.ICON_PX // 2
 # A call GTK marks deprecated fails here, not as a line among the warnings:
-# four of them sat in CI's warnings, run after run, until 1.2.0.
-pytestmark = pytest.mark.filterwarnings("error:.* is deprecated:DeprecationWarning")
+# four of them sat in CI's warnings, run after run, until 1.2.0. Only the
+# calls made here and in link: on Python 3.14, PyGObject's own event glue
+# (gi.events) touches asyncio calls deprecated there, and every test in the
+# file failed on the AIO (2026-12-26) for code that is not ours.
+pytestmark = pytest.mark.filterwarnings(
+    r"error:.* is deprecated:DeprecationWarning:(link|test_dragpic_gtk)\b")
 
 
 def settle(seconds=0.5):
