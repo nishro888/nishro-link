@@ -4,6 +4,29 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-26 (afternoon) - GTK's tests on Python 3.14
+
+- **On the AIO** (Python 3.14, PyGObject 3.56, a private Xvfb, plain
+  pytest): every test of `test_dragpic_gtk.py` failed as it was. Its
+  filter made each "is deprecated" warning an error, and PyGObject's
+  own event glue (`gi.events`) touches asyncio calls deprecated in 3.14
+  at every `Gtk.main_iteration_do`.
+- **The filter now covers this file and `link`** alone, where the calls
+  it is for are made. On the AIO: 8 passed; the warnings left, 240, all
+  from `gi` (`gi.events` twice over, and `GLib.unix_signal_add_full` at
+  collection), none from `link` or the test.
+- **The gate still shuts:** `Sign._opacity` put back to the deprecated
+  `self.window.set_opacity(value)` fails
+  `test_the_sign_stands_at_the_arrows_tail_comes_in_and_goes` with
+  `DeprecationWarning: Gtk.Window.set_opacity is deprecated`. GTK warns
+  of a call once a process, so in a whole-file run only the first test
+  to make it fails; each of the four sign tests run alone fails the same
+  way.
+- On the laptop, the filter's regex against warnings raised from
+  stand-in modules: `link`, `link.dragpic_gtk` and the test file fail,
+  `gi`, `gi.events`, `asyncio` and `linkage` do not; another message
+  does not.
+
 ## 2026-12-26 (afternoon) - on Linux, every sign as long as the longest
 
 - **Reported** by the maintainer from the AIO's hand checks: *Copied*
