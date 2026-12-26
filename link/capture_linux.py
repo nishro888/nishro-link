@@ -59,6 +59,9 @@ LAMPS = frozenset({LED_NUML, LED_CAPSL})   # the lamps shown on a held keyboard 
 SETTINGS_S = 10.0   # how often to look whether GNOME's mouse settings may have changed
 SETTINGS_RETRY_S = 60.0   # ...and, when they could not be read, to try again
 UDEV_DATA = "/run/udev/data"   # udev's database: what it knows of each device
+# A device's events not yet read when it is grabbed or let go are at most
+# this old: the kernel keeps a reader only a few hundred of them.
+BACKLOG_US = 1000000
 # The keys that make a device a keyboard: the letters. A mouse's side buttons
 # may be keys, a keyboard's media device has no letters and no pointer.
 TYPING_KEYS = frozenset(range(16, 26)) | frozenset(range(30, 39)) | \
@@ -123,6 +126,13 @@ class LinuxCapture:
         self._mice = set()        # the devices that move the pointer
         self._mice_open = False   # ...left with the desktop all the same (open_mice)
         self._taken = set()       # the devices grabbed now
+        # path -> (when, taken): each device's last grab or let-go, on the
+        # clock the kernel stamps its events with - evdev's own for a reader
+        # that never asked for another, the wall clock. A frame belongs to
+        # the desktop or to us by when it was made, not when it is read
+        # (_desktop_saw).
+        self._grabbed_at = {}
+        self._event_clock = time.time
         self._lamps = {}          # path -> the LAMPS it has, for show_lights
         self._held = set()
         # Keys pressed while their keyboard was the desktop's: code -> the
@@ -348,6 +358,7 @@ class LinuxCapture:
                     # device, with an acceleration of its own (libinput's too).
                     self._accel.pop(path, None)
                     self._counts.pop(path, None)
+                    self._grabbed_at.pop(path, None)
         _close(d)
 
     def _regrab(self):
@@ -374,6 +385,7 @@ class LinuxCapture:
                 try:
                     d.grab()
                     self._taken.add(path)
+                    self._grabbed_at[path] = (self._event_us(), True)
                 except Exception:
                     pass
             elif not want and path in self._taken:
@@ -382,6 +394,29 @@ class LinuxCapture:
                 except Exception:
                     pass
                 self._taken.discard(path)
+                self._grabbed_at[path] = (self._event_us(), False)
+
+    def _event_us(self) -> int:
+        return int(self._event_clock() * 1000000)
+
+    def _desktop_saw(self, path, t_us: int) -> bool:
+        """Did the desktop get the frame `path` sent at `t_us`? A grabbed
+        device's events go to the grabber alone, and the ones it has not read
+        yet stay its own after it lets go - and the other way round when it
+        takes the device. Measured on the AIO (2026-12-26): every sign 103 px
+        right of the pointer, the height right to the pixel. The count that
+        brought the pointer home was read while the mouse was taken; Node put
+        the pointer where it came in and let the mouse go in the middle of
+        that frame, and the frame's end, and the frames queued behind it, all
+        made while the mouse was taken, moved the position on - where the
+        desktop had seen none of them."""
+        taken = path in self._taken
+        last = self._grabbed_at.get(path)
+        if last is not None and 0 < last[0] - t_us <= BACKLOG_US:
+            taken = not last[1]           # made before it changed: as it was then
+        # Made longer before than anything left unread can be - or stamped on
+        # another clock than the one asked: as the device is now.
+        return not taken
 
     def _run(self):
         from evdev import ecodes as ec
@@ -492,8 +527,8 @@ class LinuxCapture:
         counts = self._counts.pop(path, None)
         if counts is None:
             return
-        if path in self._taken:
-            return                # grabbed: the desktop never saw this frame
+        if not self._desktop_saw(path, e.sec * 1000000 + e.usec):
+            return                # grabbed when made: the desktop never saw it
         dx, dy = counts
         acc = self._accel_for(path)
         if acc is None:

@@ -136,6 +136,9 @@ def cap(monkeypatch):
                         lambda p: FakeEvdev.props.get(p, {}), raising=False)
     c = capture_linux.LinuxCapture()
     c._sel = FakeSelector()
+    # A grab or let-go a test makes without saying when comes before every
+    # frame it sends (stamped from T0); the tests that say when set it.
+    c._event_clock = lambda: 0.0
     return c
 
 
@@ -797,6 +800,20 @@ def test_counts_made_before_the_mouse_was_let_go_move_nothing(cap):
     assert (cap._fx, cap._fy) == (0, 400) and cap.sink.at == []
     frame(cap, mouse, dx=1, t_us=T0 + 30001)
     assert cap.sink.at[-1][:2] == (1, 400)
+
+
+def test_counts_stamped_on_another_clock_go_by_the_device_as_it_is(cap):
+    """The kernel stamps a reader's events on the wall clock unless the
+    reader asks for another; should they ever come on another one - days
+    away - a frame is the desktop's or not as the device is now, as it was
+    before frames were timed: never every frame taken for good."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6 + 5 * 86400
+    cap.set_suppress(True, True)
+    cap.set_suppress(False, False)
+    frame(cap, mouse, dx=3, t_us=T0)
+    assert cap.sink.at[-1][:2] == (503, 500)
 
 
 def test_counts_the_desktop_saw_before_the_mouse_was_taken_teach_its_acceleration(cap):
