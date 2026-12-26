@@ -391,16 +391,26 @@ class LinuxCapture:
                 except Exception:
                     pass
             elif not want and path in self._taken:
+                # The moment it is let go is the moment the call starts: the
+                # kernel hands the device back first and then waits out two
+                # RCU grace periods, milliseconds each, before returning -
+                # and the frames made meanwhile already go to the desktop.
+                # Timed after the call, they were taken for ours (seen on
+                # the AIO, 2026-12-26: after each return the pointer counted
+                # 24 to 136 px further on than it was). Taking it is the
+                # other way round: done at the end of its call, and quick.
+                at = self._event_clock()
                 try:
                     d.ungrab()
                 except Exception:
                     pass
                 self._taken.discard(path)
-                self._note_grab(path, False)
+                self._note_grab(path, False, at)
 
-    def _note_grab(self, path, taken: bool) -> None:
+    def _note_grab(self, path, taken: bool, at: float = None) -> None:
         was = self._grabbed_at.get(path, ())
-        now = (int(self._event_clock() * 1000000), taken)
+        when = self._event_clock() if at is None else at
+        now = (int(when * 1000000), taken)
         self._grabbed_at[path] = (was + (now,))[-GRABS_KEPT:]
 
     def _desktop_saw(self, path, t_us: int) -> bool:
