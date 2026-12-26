@@ -913,6 +913,18 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   tells the hub; the hub's arrangement, when it comes, still decides where
   everything sits.
 
+- **A grabbed device's events stay the grabber's, read before or after.**
+  Events a device sends while one program holds it (EVIOCGRAB) go to that
+  program alone, and the ones it has not read yet are still only its own
+  after it lets go. The Linux capture let the mouse go in the middle of
+  the frame that brought the pointer home, and counted the rest as moved
+  by the desktop: every sign 103 px off after a quick return
+  (2026-12-26). A replay that put the pointer "before the first frame
+  after it" could not show it. **Works:** time each grab and let-go on
+  the events' own clock, and give each frame to whoever had the device
+  when it was made; measure on the real desktop with something that
+  knows where the pointer really is (an X window under Xwayland).
+
 - **A GTK window grows to what it holds but never shrinks back.** The sign
   by the pointer kept the size of its longest text: after *Pasted from* a
   long name, every *Copied* was a dark bar three times the word, and away

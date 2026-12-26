@@ -4,6 +4,43 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-26 (afternoon) - the Linux pointer 103 px off after a return
+
+- **Reported** by the maintainer's hand checks: on the AIO the sign after
+  a copy stood under the pointer, or past it - on the laptop, at the
+  arrow's tail.
+- **Measured** with a probe on the AIO (`nl_sign_probe.py`, not
+  committed): a full-screen Tk window of words, where Xwayland knows
+  the real pointer exactly; at each sign it read the sign window
+  (xwininfo) and the pointer. Five copies, made with the AIO's own mouse
+  over 17 s and more than 1,000 px of travel, 3 s after the pointer
+  came back from the laptop: every sign off its place (pointer + 14,
+  20) by (+103, 0), (+103, 0), (+103, 0), (+103, 0), (+102, 0). A fixed
+  shift, not a drift: made once, at the return.
+- **The cause** (the code): the count that brings the pointer home is
+  read while the mouse is grabbed. On that same thread Node puts the
+  pointer where it came in (`note_injected`) and lets the mouse go - in
+  the middle of the frame. The frame's end, and the frames queued behind
+  it, all made while grabbed and so never the desktop's, were then
+  counted as the desktop's. The replay of 2026-12-24 put the pointer
+  before the first frame after it, as the journal suggested, and so
+  never met this.
+- **The fix:** each grab and let-go timed on the clock the kernel stamps
+  a reader's events with (the wall clock, evdev's default); a frame
+  belongs to whoever had the device when it was made, by its
+  SYN_REPORT's time. Stamped more than a second before a change - longer
+  than anything can wait unread, or another clock - it goes by the
+  device as it is now, as before.
+- **Tests, written first:** three failed on the old code - the frame
+  that brings the pointer home moved it 40 px past where it was put;
+  ten frames made before the let-go and read after moved it 200; frames
+  the desktop saw before a grab were kept from the acceleration (17.33
+  px where libinput moves 20). Each of the two timings taken out once:
+  its test fails. A fourth for another clock: fails with the rule
+  unbounded. `test_capture_linux.py` 66 passed; with the pointer, sign,
+  Caps Lock, monitor, live-node, feature and package tests, 360 passed,
+  1 skipped.
+
 ## 2026-12-26 (afternoon) - GTK's tests on Python 3.14
 
 - **On the AIO** (Python 3.14, PyGObject 3.56, a private Xvfb, plain
