@@ -913,6 +913,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   tells the hub; the hub's arrangement, when it comes, still decides where
   everything sits.
 
+- **A GTK window grows to what it holds but never shrinks back.** The sign
+  by the pointer kept the size of its longest text: after *Pasted from* a
+  long name, every *Copied* was a dark bar three times the word, and away
+  from the arrow's tail, while its place was worked out for the word's own
+  width (2026-12-26). **Works:** a window whose content changes is resized
+  to the size it is placed by, each time it is shown.
+
 ## The tools used to do the work
 
 - **`git archive` on the laptop writes CRLF**, and with `core.autocrlf`
