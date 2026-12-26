@@ -802,6 +802,32 @@ def test_counts_made_before_the_mouse_was_let_go_move_nothing(cap):
     assert cap.sink.at[-1][:2] == (1, 400)
 
 
+def test_counts_made_while_the_mouse_is_being_let_go_are_the_desktops(cap):
+    """Letting go takes the kernel a while: EVIOCGRAB's release hands the
+    device back first, then waits out two RCU grace periods - milliseconds
+    each - before it returns. Measured on the AIO (2026-12-26): after each
+    return the pointer counted further right than it was, by 24 px once and
+    125 px another time - the frames made during the wait were taken for
+    this program's, when the desktop had moved the pointer by them."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    cap._event_clock = lambda: T0 / 10 ** 6
+    cap.set_suppress(True, True)
+    cap.note_injected(1900, 400)
+    handed_back = mouse.ungrab
+
+    def slow_let_go():
+        handed_back()
+        cap._event_clock = lambda: (T0 + 50000) / 10 ** 6
+    mouse.ungrab = slow_let_go
+    cap._event_clock = lambda: (T0 + 30000) / 10 ** 6
+    cap.set_suppress(False, False)                     # from T0 + 30 ms to 50
+    frame(cap, mouse, dx=-20, t_us=T0 + 25000)         # before: this program's
+    frame(cap, mouse, dx=-20, t_us=T0 + 35000)         # during: the desktop's
+    frame(cap, mouse, dx=-20, t_us=T0 + 45000)
+    assert (cap._fx, cap._fy) == (1860, 400)
+
+
 def test_after_a_bounce_a_count_goes_by_the_moment_it_was_made(cap):
     """Over the edge and back within a second, twice: let go, taken, let
     go again. A frame made while it was the desktop's the first time, and
