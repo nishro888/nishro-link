@@ -62,6 +62,7 @@ UDEV_DATA = "/run/udev/data"   # udev's database: what it knows of each device
 # A device's events not yet read when it is grabbed or let go are at most
 # this old: the kernel keeps a reader only a few hundred of them.
 BACKLOG_US = 1000000
+GRABS_KEPT = 4       # ...and the grabs and let-gos a frame is judged by, per device
 # The keys that make a device a keyboard: the letters. A mouse's side buttons
 # may be keys, a keyboard's media device has no letters and no pointer.
 TYPING_KEYS = frozenset(range(16, 26)) | frozenset(range(30, 39)) | \
@@ -126,11 +127,12 @@ class LinuxCapture:
         self._mice = set()        # the devices that move the pointer
         self._mice_open = False   # ...left with the desktop all the same (open_mice)
         self._taken = set()       # the devices grabbed now
-        # path -> (when, taken): each device's last grab or let-go, on the
-        # clock the kernel stamps its events with - evdev's own for a reader
-        # that never asked for another, the wall clock. A frame belongs to
-        # the desktop or to us by when it was made, not when it is read
-        # (_desktop_saw).
+        # path -> ((when, taken), ...): each device's last few grabs and
+        # let-gos, oldest first, on the clock the kernel stamps its events
+        # with - evdev's own for a reader that never asked for another, the
+        # wall clock. A frame belongs to the desktop or to us by when it was
+        # made, not when it is read (_desktop_saw). A tuple, swapped whole:
+        # the reading thread sees the old one or the new.
         self._grabbed_at = {}
         self._event_clock = time.time
         self._lamps = {}          # path -> the LAMPS it has, for show_lights
@@ -385,7 +387,7 @@ class LinuxCapture:
                 try:
                     d.grab()
                     self._taken.add(path)
-                    self._grabbed_at[path] = (self._event_us(), True)
+                    self._note_grab(path, True)
                 except Exception:
                     pass
             elif not want and path in self._taken:
@@ -394,10 +396,12 @@ class LinuxCapture:
                 except Exception:
                     pass
                 self._taken.discard(path)
-                self._grabbed_at[path] = (self._event_us(), False)
+                self._note_grab(path, False)
 
-    def _event_us(self) -> int:
-        return int(self._event_clock() * 1000000)
+    def _note_grab(self, path, taken: bool) -> None:
+        was = self._grabbed_at.get(path, ())
+        now = (int(self._event_clock() * 1000000), taken)
+        self._grabbed_at[path] = (was + (now,))[-GRABS_KEPT:]
 
     def _desktop_saw(self, path, t_us: int) -> bool:
         """Did the desktop get the frame `path` sent at `t_us`? A grabbed
@@ -411,11 +415,15 @@ class LinuxCapture:
         made while the mouse was taken, moved the position on - where the
         desktop had seen none of them."""
         taken = path in self._taken
-        last = self._grabbed_at.get(path)
-        if last is not None and 0 < last[0] - t_us <= BACKLOG_US:
-            taken = not last[1]           # made before it changed: as it was then
-        # Made longer before than anything left unread can be - or stamped on
-        # another clock than the one asked: as the device is now.
+        # Back from the last change, while the frame was made before it: as
+        # it was before that one. Over the edge and back twice in a second
+        # is three changes; a frame read late is judged by its own moment.
+        # Made longer before than anything left unread can be - or stamped
+        # on another clock than the one asked - as the device is now.
+        for when, after in reversed(self._grabbed_at.get(path, ())):
+            if not 0 < when - t_us <= BACKLOG_US:
+                break
+            taken = not after
         return not taken
 
     def _run(self):

@@ -40,6 +40,18 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   unbounded. `test_capture_linux.py` 66 passed; with the pointer, sign,
   Caps Lock, monitor, live-node, feature and package tests, 360 passed,
   1 skipped.
+- **On the AIO** (read only, headless): neither the installed
+  python3-evdev 1.9.3 nor Nishro Link asks for another clock
+  (EVIOCSCLOCKID: no line in either), so our events come on the
+  kernel's default, the wall clock. `test_capture_linux.py` 66 passed
+  and `test_pointer_accel.py` 42 passed on its Python 3.14; with the old
+  `capture_linux.py` put back, the three failed.
+- **From the AIO's review:** only each device's last change was kept, so
+  after a bounce - over the edge and back twice in a second - a frame
+  read after the last change was judged by it alone. Now the last four
+  are kept, and a frame goes by the one it was made under: a new test
+  of a bounce failed with only the last kept, and passes. 109 passed
+  with `test_pointer_accel.py`.
 
 ## 2026-12-26 (afternoon) - GTK's tests on Python 3.14
 

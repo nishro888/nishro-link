@@ -802,6 +802,26 @@ def test_counts_made_before_the_mouse_was_let_go_move_nothing(cap):
     assert cap.sink.at[-1][:2] == (1, 400)
 
 
+def test_after_a_bounce_a_count_goes_by_the_moment_it_was_made(cap):
+    """Over the edge and back within a second, twice: let go, taken, let
+    go again. A frame made while it was the desktop's the first time, and
+    read only after the last change, is still the desktop's - not judged
+    by the last change alone (seen in the AIO's review of the fix)."""
+    mouse = a_mouse(cap)
+    cap._mouse_settings = ("flat", 0.0)
+    for when, taken in ((T0, True), (T0 + 10000, False),
+                        (T0 + 20000, True), (T0 + 30000, False)):
+        cap._event_clock = lambda when=when: when / 10 ** 6
+        cap.set_suppress(taken, taken)
+    frame(cap, mouse, dx=5, t_us=T0 + 15000)            # the desktop's then
+    assert (cap._fx, cap._fy) == (505, 500)
+    frame(cap, mouse, dx=5, t_us=T0 + 25000)            # this program's then
+    frame(cap, mouse, dx=5, t_us=T0 + 5000)             # and before the first
+    assert (cap._fx, cap._fy) == (505, 500)
+    frame(cap, mouse, dx=5, t_us=T0 + 31000)            # and now
+    assert (cap._fx, cap._fy) == (510, 500)
+
+
 def test_counts_stamped_on_another_clock_go_by_the_device_as_it_is(cap):
     """The kernel stamps a reader's events on the wall clock unless the
     reader asks for another; should they ever come on another one - days
