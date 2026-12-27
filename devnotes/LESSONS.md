@@ -930,6 +930,16 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   for ours, and the count stood 24 to 136 px off the pointer after each
   return (2026-12-26, evening). A grab does not wait.
 
+- **One let-go after another adds up, and python-evdev keeps the GIL.**
+  Each EVIOCGRAB release waits out two RCU grace periods. At a return the
+  AIO's five devices were let go in turn, the mouse last: the pointer stood
+  still for 52-55 ms, and a key pressed then was lost (2026-12-26).
+  python-evdev's `ungrab()` makes the call without letting go of Python's
+  lock (evdev 1.9.3, input.c), so threads alone would still have gone one
+  at a time. **Works:** one thread per device, with the call made through
+  `fcntl.ioctl(fd, EVIOCGRAB, 0)`, which lets go of the lock; wait only
+  for the longest, and give up after a bound.
+
 - **A GTK window grows to what it holds but never shrinks back.** The sign
   by the pointer kept the size of its longest text: after *Pasted from* a
   long name, every *Copied* was a dark bar three times the word, and away
