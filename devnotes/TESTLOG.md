@@ -4,6 +4,105 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-27 (afternoon) - F3-F7 on #73's build; a helper gone at once
+
+With the laptop on the fifth build (`6406db8`) and the AIO on #73's
+(`4fdefec`, installed with `--reinstall` over `6c87278`'s: `dpkg --verify`
+clean; on the AIO's Python 3.14, `test_paste.py` and
+`test_pointer_start.py` 101 passed, and with `6c87278`'s `paste.py` and
+`node.py` the eight new tests named fail). The maintainer by eye, the
+AIO's assistant reading its journal (read only).
+- **A logout and a login again (F3): the sign at the pointer after a copy.**
+  - The journal: the session logged out at 11:23:22; the new desktop's
+    socket at 11:23:53.39, and a new helper started in the same second -
+    by the desktop's start (the try then waiting was 30 s away); its
+    sign's GTK process 5 s later. One of each; the old ones gone; the
+    service the same, not restarted.
+  - No pointer put this time, and the maintainer saw no jump: as the
+    desktop started, the cursor was over on the laptop (the laptop's log:
+    there from 11:23:50 to 11:24:13), and coming back puts it in place -
+    as designed (`_pointer_in_step`).
+  - **Found:** the try 2 s after the old helper went started one in the
+    ending session. It said hello, then could not open its display
+    (`couldn't connect to display ":0"`), and its traceback put twenty
+    lines in the journal. Then, at the login screen, "the paste helper
+    did not start", once. Its hello had set the wait back to 2 s: a
+    helper that can never open its window would be started every few
+    seconds, a traceback each time.
+- **Two finds in a row (F4):** Locate Pointer `false`, before and after;
+  the maintainer saw two ripples. The journal: four "find the pointer:
+  showing it here" in 6 s (11:26:16, :18, :21, :22), no "could not be
+  used here".
+- **A second monitor (F5):** skipped - none to plug in.
+- **The AIO's own address (F6):** Details shows its one address, nothing
+  beside it.
+- **A quiet journal (F7):** runuser's "session opened", per 5 minutes,
+  read for 11:20-16:25: 10 in every idle window from 11:35 on (lowest 10,
+  median 10); 12-24 while the computers were used; 56 in the window of the
+  install and the login. The maintainer's five idle minutes (13:57 to
+  14:02:30): 13. Before #52, about 100. At idle the service's journal has
+  20 lines per 5 minutes: those openings and their closings.
+- **The fix:** a helper that said hello and went within `UP_S` (60 s)
+  counts as one that failed - its tries go on growing, and a failure is
+  said once; one up longer had worked, and the next try is soon again.
+  And a helper with no display says so in one line, not a traceback.
+- **Tests, written first:** three. On `4fdefec` two fail: the tries after
+  a helper gone at once came every 0.16 s (0.2, then 0.4, wanted), and
+  the missing display raised. The third (a helper up a while is tried
+  again soon) passes on both; with the reset taken out of the fix, it
+  fails. With the fix: the subset of 2026-12-27 (morning) and the
+  helper's own tests, 451 passed, 2 skipped. Ruff clean.
+
+## 2026-12-27 (morning) - hand checks F1-F3 on the AIO; no sign after a logout
+
+With the laptop on the fifth build (`6406db8`) and the AIO on #72's
+(`6c87278`); the maintainer by eye, the AIO's assistant reading its
+journal (read only).
+- **The sign at the pointer (F1):** at the arrow's tail after the AIO's
+  own mouse moved fast and slow all over the screen without crossing, and
+  with the laptop's touchpad and keyboard driving it.
+- **The pointer's start (F2):**
+  - The laptop's Nishro Link quit, the AIO's quit and opened again: the
+    journal's `the pointer put at 1728,972` 3 s after the service started
+    (twice); the maintainer saw the jump once watching for it, to near the
+    bottom right. No sign after a copy while nothing was connected - as
+    the manual says (section 9); the check expected one, and RELEASING
+    section 3 now opens the other computer's Nishro Link first. Once it was
+    connected, a copy without crossing: the sign at the tail.
+  - Both connected, the AIO's restarted: nothing jumped; the AIO's own
+    mouse brought the pointer back in the middle of the screen, and a copy's
+    sign was at the tail; crossing over from the laptop instead, the same.
+- **A logout and a login (F3): no sign at all afterwards** - after a copy
+  with the AIO's own mouse, and after coming over from the laptop.
+  - The AIO's journal and processes: the service the same (same PID,
+    not restarted), no `--paste-helper` or `--drag-picture` process since
+    the logout, and no line about the helper going or starting. Texts
+    were still copied both ways.
+  - **The cause** (the code): the paste helper, which draws the sign on
+    Linux, was started when signs or drags were set on, and again only for
+    a drag's pad or files pasted from over there. It went with the old
+    session, and nothing started another. The same after a boot, from the
+    code: the service starts before anyone has logged in, the helper
+    cannot, and nothing tried again.
+  - Also seen: the pointer put 4 s after the new desktop's socket, where
+    the check expected about half a second. The monitors are asked first
+    (xrandr in the new desktop). Measured before (2026-12-24,
+    afternoon), GNOME's shell was ready 4.3 s after its socket, so the put
+    still came before the desktop was drawn. To watch at the next login.
+- **The fix:** a helper kept up that goes is started again - after
+  `REVIVE_S` (2 s), and while none can start each wait twice the last, up
+  to `REVIVE_MAX_S` (5 min), a failure said once. When a person's desktop
+  starts (the moment the pointer is put in step) the node tells the broker,
+  which starts one at once, replacing a try waiting minutes away. A helper
+  let go of because nothing needs it, or a broker stopped, starts nothing.
+- **Tests, written first:** nine. On `4eb08d9` eight fail, each on what
+  it checks or on the missing call (the ninth, that a desktop already
+  there or ending asks nothing, passes on both). Each part of the fix
+  taken out once, eight in all, every one caught. With the fix:
+  `test_paste.py` and `test_pointer_start.py` 101 passed; with the capture,
+  pointer, monitor, Caps Lock, live-node, package, feature, sign and GTK
+  tests, 439 passed, 2 skipped. Ruff clean.
+
 ## 2026-12-26 (night) - the devices given back at once
 
 - **The maintainer's choice:** fix the ~50 ms after a return (below,
