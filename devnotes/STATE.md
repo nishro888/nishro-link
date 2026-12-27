@@ -4,12 +4,14 @@
 
 ## Versions
 
-- **Published:** v1.0.1, "Latest" (2026-09-29).
+- **Published:** v1.2.0, "Latest" (2026-12-27); before it v1.0.1
+  (2026-09-29).
 - **1.1.0 was built, checked by the tooling and dated, but never released.**
   The maintainer's choice (2026-10-21): one release, 1.2.0, carries it. The
   CHANGELOG has its entries under the coming version.
-- **1.2.0 - on `main`, prepared for release, not yet tagged (2026-12-24;
-  dated 2026-12-27).**
+- **1.2.0 - published 2026-12-27**: the tag `v1.2.0` on `5052b0e`, built
+  and published by the Release workflow (TESTLOG 2026-12-27, night). Its
+  story:
   - The stack, merged with the maintainer's yes on the night of
     2026-12-23: #15-#37 collapsed from the top into #14 with Rebase and
     merge, then #14 into `main` after one green run - 44 commits, one per
@@ -348,12 +350,13 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run 1.2.0, the Release workflow's builds. The laptop: the setup
-  of the stack's top as it was on 2026-12-25 (`6406db8`, #47-#66),
-  installed that evening over that of `5c8596a` (TESTLOG 2026-12-25,
-  evening). The AIO: the `.deb` of #72's branch (`6c87278`, #47-#72),
-  installed on 2026-12-27 with `--reinstall`, over the builds of these
-  branches tried there on 2026-12-26.
+- Both run 1.2.0 as published (TESTLOG 2026-12-27, night). The laptop:
+  the published setup, installed over the Release workflow's build of
+  `5052b0e` made by hand an hour before. The AIO: that build's `.deb`,
+  installed with `--reinstall`; the published `.deb` holds the same files
+  but one line, the build's time in its Debian changelog. They replaced
+  the builds of the stack's branches (`6406db8` on the laptop, from
+  2026-12-25; on the AIO those of #72's and #73's heads, 2026-12-27).
 - Before them, installed on 2026-12-24. The laptop: the setup from #48's
   branch (`3094d9d`, the code of `5c8596a`), installed at night over
   those of `5c8596a`, which went over those of `9b1ddc1` an hour
@@ -425,7 +428,8 @@
    "not code-signed yet" lines go. Until then the setup is unsigned. At the
    first signing, watch Inno's name and version strings, which it pads with
    spaces. `link/packaging/signpath/README.md` has the steps.
-4. **Release** (RELEASING.md): prepared on `main` (2026-12-24) -
+4. **Release: done (2026-12-27).** As planned (RELEASING.md):
+   prepared on `main` (2026-12-24) -
    `__stage__` empty; CHANGELOG's `[1.2.0]` and the App Center's
    `<release>` dated 2026-12-27 (moved from 2026-12-24 with the last notes); the file names in the docs; the manual's
    and README's pictures where the window changed. After item 1, the
@@ -434,6 +438,12 @@
    first: a test holds them equal. Then section 4's checks with the
    published files.
 5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
+   - **Two small ones found at the release** (the maintainer: after
+     1.2.0): the Release workflow names the release "Nishro Link 1.2.0 ",
+     as `print(__version__, __stage__)` leaves a space when the stage is
+     empty (the title was put right by hand); and `clip.py` gives Files
+     its addresses by `PurePosixPath.as_uri()`, deprecated in Python 3.14
+     and to go in 3.19 (seen in the AIO's suite).
    - **1.2.1: raw mouse movement for games** (Next 1, above) - the
      maintainer's choice.
    - **A Linux laptop's touchpad**, read as libinput reads it (Open,

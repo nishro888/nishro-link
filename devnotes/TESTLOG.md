@@ -4,6 +4,34 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-27 (night) - 1.2.0 published
+
+- **The final builds, from `main` (`5052b0e`):** the Release workflow
+  by hand, published nowhere. Both scanned clean, the setup with no mark
+  of the web. The `.deb`: 147 entries, all root's, its 67 `.py` files
+  `main`'s byte for byte; on the AIO (read only) the same, and its
+  metainfo dated 2026-12-27.
+- **Installed on both**, with the maintainer's click and password:
+  - the laptop: the setup at 18:56:51-18:57:00; the service waited out
+    and new at 18:57:00, the AIO connected again at 18:57:05;
+  - the AIO: `pkexec apt-get install --reinstall` once, 18:58:39-18:59:01;
+    `dpkg --verify` silent, the service new and never restarted, the tray
+    again as the person, one paste helper and one picture process, the
+    laptop connected 1 s after the start, nothing at warning or worse.
+- **The tag `v1.2.0`** on `5052b0e`, the maintainer's yes given before
+  ("once both are installed and connected"). The Release workflow built
+  from it and published: "Latest", not a pre-release, the setup, the
+  `.deb` and `SHA256SUMS`; the notes are the CHANGELOG's entry. The
+  title came out as "Nishro Link 1.2.0 " (the workflow's `print` of the
+  version and an empty stage) and was put right by hand.
+- **The published files:** both match `SHA256SUMS` and scan clean; the
+  setup is not signed yet (no SignPath). The `.deb` holds the same files
+  as the one the AIO installed, but for one line: the build's time in its
+  Debian changelog. The setup, from the same commit, was installed on the
+  laptop over the one before (19:08:12-19:08:30), the AIO connected
+  again at 19:08:31. The AIO kept its install (the maintainer's choice).
+- **The branches** of #47-#74 deleted on GitHub: `main` alone is left.
+
 ## 2026-12-27 (evening) - the last checks, by scripts; the stack merged
 
 The maintainer's choice (2026-12-27): no more checks by hand. What was
