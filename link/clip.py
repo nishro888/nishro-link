@@ -105,10 +105,21 @@ def parse_file_list(text: str) -> list:
     return out
 
 
+def file_uri(path) -> str:
+    """A Linux path as a file:// URI, byte for byte what
+    PurePosixPath.as_uri() gave. Python 3.14 deprecates that and 3.19 removes
+    it (its warning was seen in the AIO's suite); written out here, the
+    address is the same on every Python."""
+    p = pathlib.PurePosixPath(path)
+    if not p.is_absolute():
+        raise ValueError(f"a relative path has no file:// address: {path!r}")
+    return "file://" + urllib.parse.quote_from_bytes(os.fsencode(str(p)))
+
+
 def file_list_text(paths) -> str:
     """Paths as GNOME Files puts them on the clipboard: "copy", then each as
     a file:// URI - so a paste in Files copies them, and never moves them."""
-    return "copy" + "".join("\n" + pathlib.PurePosixPath(p).as_uri() for p in paths)
+    return "copy" + "".join("\n" + file_uri(p) for p in paths)
 
 
 def order(env=None) -> list:
