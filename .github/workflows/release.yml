@@ -155,7 +155,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          ver=$(python3 -c "import link; print(link.__version__, link.__stage__)")
+          # No stage, no space: print(version, "") gave "Nishro Link 1.2.1 ".
+          ver=$(python3 -c "import link; print(' '.join(filter(None, (link.__version__, link.__stage__))))")
           pre=""
           case "$tag" in *-*) pre="--prerelease" ;; esac
           gh release create "$tag" out/* --title "Nishro Link ${ver}" \

@@ -197,3 +197,18 @@ def test_the_setup_says_what_it_changes_on_the_computer():
     iss = (PACKAGING / "windows" / "NishroLink.iss").read_text(encoding="utf-8")
     welcome = next(l for l in iss.splitlines() if l.startswith("WelcomeLabel2="))
     assert "background" in welcome and "Windows Firewall" in welcome
+
+
+def test_the_release_title_has_no_space_after_a_final_version(monkeypatch, capsys):
+    """Seen for 1.2.0 and 1.2.1: the title came out "Nishro Link 1.2.1 ",
+    because print(version, stage) puts the space in even when the stage is
+    empty. Both were put right by hand. Run here as the workflow runs it."""
+    import link
+    publish = RELEASE[RELEASE.index("\n  publish:\n"):]
+    step = steps(publish)[where(publish, "gh release create")]
+    code = re.search(r'ver=\$\(python3 -c "([^"]+)"\)', step).group(1)
+    for stage, title in (("", link.__version__),
+                         ("beta", link.__version__ + " beta")):
+        monkeypatch.setattr(link, "__stage__", stage)
+        exec(code, {})
+        assert capsys.readouterr().out == title + "\n"
