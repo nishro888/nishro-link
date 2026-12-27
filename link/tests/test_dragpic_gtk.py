@@ -170,3 +170,28 @@ def test_near_the_edge_of_the_screen_the_sign_stays_on_it():
     w, h = sign.window.get_size()
     assert x + w <= area.x + area.width and y + h <= area.y + area.height
     sign.close()
+
+
+def test_after_a_long_sign_a_short_one_has_its_own_size():
+    """Seen on the AIO (2026-12-26): after "Pasted from <a long name>", every
+    later "Copied" and "Cut" was drawn as a dark bar three times the word,
+    away from the arrow's tail - a GTK window grows to what it holds but never
+    shrinks back, while the place was worked out for the word's own width.
+    Whether the long one is still up or has gone."""
+    sign = dragpic_gtk.Sign(Gdk, GLib, Gtk)
+    sign.handle({"t": "sign", "text": "Copied", "icon": "copy", "x": 300, "y": 200})
+    settle(0.1)
+    short = tuple(sign.window.get_size())
+    for gone in (False, True):
+        sign.handle({"t": "sign", "text": "Pasted from a-computer-with-a-long-name",
+                     "icon": "paste", "x": 300, "y": 200})
+        settle(0.1)
+        assert sign.window.get_size()[0] > short[0] * 2
+        if gone:
+            sign.hide()
+            settle(0.1)
+        sign.handle({"t": "sign", "text": "Copied", "icon": "copy", "x": 300, "y": 200})
+        settle(0.1)
+        assert tuple(sign.window.get_size()) == short, "the word's own size"
+        assert sign.window.get_position() == (300 + signs.TAIL[0], 200 + signs.TAIL[1])
+    sign.close()

@@ -256,6 +256,10 @@ manual's section 20). 1.0.1's setup did the same.
   neither is cut off at its edge.
 
 ### Fixed
+- **Ubuntu: after a sign with a long text, every later sign was as long**:
+  *Copied* after *Pasted from* a long name was a dark bar three times the
+  word, reaching away from the pointer. Each sign now has its own size.
+  Reported.
 - **Ubuntu: the sign after a copy showed far from the pointer**, and a
   drag's picture drifted away from it. Wayland tells no program where the
   pointer is, so Nishro Link works it out from the mouse - and it added up
