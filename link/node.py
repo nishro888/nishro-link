@@ -3336,6 +3336,15 @@ class Node:
         if seen is None or not now - seen:
             return False                 # the first check; or none started
         logins.forget()
+        # The helper that draws the sign by the pointer went with the last
+        # session, or never started before anyone logged in: one in this
+        # desktop, before its first copy (PasteBroker.revive).
+        revive = getattr(self.paste, "revive", None)
+        if revive is not None:
+            try:
+                revive()
+            except Exception:
+                pass
         return True
 
     def _pointer_in_step(self) -> bool:
