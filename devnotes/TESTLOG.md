@@ -4,6 +4,36 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-27 (late night) - 1.2.1 built, installed, published
+
+- **The build, from `main` (`59fbe6e`, #76):** the Release workflow by
+  hand, published nowhere. Both scanned clean, the setup version 1.2.1
+  with no mark of the web. The `.deb`: 147 entries, all root's, its 67
+  `.py` files `main`'s byte for byte; on the AIO (read only) the same,
+  and against the installed 1.2.0 exactly three files differ
+  (`link/__init__.py`, `paste.py`, `window_host.py`), the diff as meant.
+- **Installed over 1.2.0**, with the maintainer's click and password:
+  - the laptop: the setup, `/SILENT`, 15 s; the service new, the AIO
+    connected again a second later. (A first try timed out: the UAC
+    prompt waited 2 minutes on the laptop's screen while the pointer was
+    on the AIO, and the setup ended with code 2, nothing changed.)
+  - the AIO: `pkexec apt-get install` once; `dpkg --verify` silent,
+    version 1.2.1, the service new and never restarted, the tray again
+    as the person, one paste helper and one picture process, the laptop
+    connected in the second the service started, nothing at warning or
+    worse.
+- **The fix on the AIO, as the person:** `launch.py --paste-helper` with a
+  port nothing listened on: one line, "the service that started this is
+  not there any more ([Errno 111] Connection refused)", exit 1;
+  `--list-windows` the same way: nothing printed, exit 2. `/var/crash`
+  unchanged, no crash box (the maintainer, at the screen).
+- **The tag `v1.2.1`** on `59fbe6e`, the maintainer's yes given before
+  ("tag after installs"). Published: "Latest", the setup, the `.deb` and
+  `SHA256SUMS`, which both match; both scan clean; the setup not signed.
+  The `.deb` holds the same files as the AIO's, but for the build's time
+  in its Debian changelog. The title came out with the trailing space
+  again ("Nishro Link 1.2.1 ") and was put right by hand.
+
 ## 2026-12-27 (late) - a crash box on the AIO, read from its logs
 
 - **Seen:** Ubuntu's box "The application Nishro Link has closed

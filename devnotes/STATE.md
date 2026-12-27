@@ -4,10 +4,10 @@
 
 ## Versions
 
-- **Published:** v1.2.0, "Latest" (2026-12-27); before it v1.0.1
-  (2026-09-29).
-- **1.2.1 - being prepared (2026-12-27), the maintainer's "1.2.1 now":**
-  one fix. On the AIO, Ubuntu's box said Nishro Link had closed
+- **Published:** v1.2.1, "Latest" (2026-12-27); before it v1.2.0 (the
+  same day) and v1.0.1 (2026-09-29).
+- **1.2.1 - published 2026-12-27**: the tag `v1.2.1` on `59fbe6e` (#76),
+  the maintainer's "1.2.1 now" (TESTLOG 2026-12-27, late night). One fix. On the AIO, Ubuntu's box said Nishro Link had closed
   unexpectedly: a paste helper started again by the box's Relaunch
   dialled a service long gone (TESTLOG 2026-12-27, late). The paste
   helper and the two window helpers now end with one line when the
@@ -357,13 +357,16 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run 1.2.0 as published (TESTLOG 2026-12-27, night). The laptop:
-  the published setup, installed over the Release workflow's build of
-  `5052b0e` made by hand an hour before. The AIO: that build's `.deb`,
-  installed with `--reinstall`; the published `.deb` holds the same files
-  but one line, the build's time in its Debian changelog. They replaced
-  the builds of the stack's branches (`6406db8` on the laptop, from
-  2026-12-25; on the AIO those of #72's and #73's heads, 2026-12-27).
+- Both run 1.2.1 (TESTLOG 2026-12-27, late night): the Release
+  workflow's build of `59fbe6e` made by hand before the tag, installed
+  over 1.2.0 - the laptop's setup, the AIO's `.deb`. The published `.deb`
+  holds the same files but one line, the build's time in its Debian
+  changelog; the published setup is from the same commit.
+- Before them, 1.2.0 as published (TESTLOG 2026-12-27, night). The
+  laptop: the published setup. The AIO: the Release workflow's `.deb` of
+  `5052b0e`. They replaced the builds of the stack's branches (`6406db8`
+  on the laptop, from 2026-12-25; on the AIO those of #72's and #73's
+  heads, 2026-12-27).
 - Before them, installed on 2026-12-24. The laptop: the setup from #48's
   branch (`3094d9d`, the code of `5c8596a`), installed at night over
   those of `5c8596a`, which went over those of `9b1ddc1` an hour
@@ -425,7 +428,8 @@
    reading raw input (games, a browser's pointer lock) see nothing. To
    build on its own branch: real relative movement while a program holds
    the pointer, the pointer kept on that computer meanwhile. The
-   maintainer's choice (2026-11-03): after 1.2.0, as 1.2.1.
+   maintainer's choice (2026-11-03): after 1.2.0, as 1.2.1 - a number
+   that went to a fix on 2026-12-27; it comes in the next release.
 2. **The merges: done** (2026-12-24: the night's stack, then #39-#44 in
    the evening; 2026-12-27: #47-#73; each with the maintainer's yes;
    TESTLOG).
@@ -448,11 +452,11 @@
    - **Two small ones found at the release** (the maintainer: after
      1.2.0): the Release workflow names the release "Nishro Link 1.2.0 ",
      as `print(__version__, __stage__)` leaves a space when the stage is
-     empty (the title was put right by hand); and `clip.py` gives Files
+     empty (the title was put right by hand, and again for 1.2.1); and `clip.py` gives Files
      its addresses by `PurePosixPath.as_uri()`, deprecated in Python 3.14
      and to go in 3.19 (seen in the AIO's suite).
-   - **1.2.1: raw mouse movement for games** (Next 1, above) - the
-     maintainer's choice.
+   - **The next release: raw mouse movement for games** (Next 1,
+     above) - the maintainer's choice.
    - **A Linux laptop's touchpad**, read as libinput reads it (Open,
      below) - the maintainer's choice (2026-12-25).
    - **Files on Ubuntu only at the paste**: a staging folder that fetches a
