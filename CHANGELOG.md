@@ -10,6 +10,17 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-28
+
+Works with every 1.x.
+
+### Fixed
+- **Linux: copying files keeps working on newer Pythons.** The address of a
+  copied file, which GNOME Files reads at a paste, was made by a Python
+  function that Python 3.14 marks as outdated and Python 3.19 removes.
+  Nishro Link now writes the address itself, exactly as before.
+- **The release page's title** no longer ends in a space.
+
 ## [1.2.1] - 2026-12-27
 
 Works with every 1.x.
