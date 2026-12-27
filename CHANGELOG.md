@@ -268,6 +268,13 @@ manual's section 20). 1.0.1's setup did the same.
   still for a moment, and a key pressed then was lost** - about 50 ms, while
   the keyboard's devices were given back to the desktop one after another
   and the mouse last. They now go back all at once. Measured on the AIO.
+- **Ubuntu: after logging out and in again, no sign came by the pointer**
+  until Nishro Link was restarted or files were dragged across. The small
+  program in the person's session that draws it had ended with the old
+  session, and nothing started another - nor after the computer started,
+  when Nishro Link starts before anyone has logged in. It is now started
+  again: at once when a desktop starts, and otherwise tried again, less
+  often while nobody is logged in. Seen on the AIO.
 - **Ubuntu: after a sign with a long text, every later sign was as long**:
   *Copied* after *Pasted from* a long name was a dark bar three times the
   word, reaching away from the pointer. Each sign now has its own size.
