@@ -302,6 +302,21 @@ def show(which: str, whose: str, ch, log, fps=None) -> str:
     return ""
 
 
+def _dial(port: int):
+    """The service that started this, over loopback - or None, and why not.
+
+    It may be long gone: Ubuntu's box for a helper's crash offers to
+    relaunch it, and does so with the port it was first given. Seen on the
+    AIO (2026-12-27) with the paste helper, which dials the same way: the
+    refused connection's traceback was one more crash to Ubuntu, and one
+    more box saying Nishro Link had closed unexpectedly."""
+    try:
+        return socket.create_connection(("127.0.0.1", int(port)),
+                                        timeout=CONNECT_TIMEOUT), ""
+    except OSError as e:
+        return None, f"the service that started this is not there any more ({e})"
+
+
 def send_list(port: int, token: str) -> str:
     """Send the windows that could move to the service, over loopback.
 
@@ -311,8 +326,9 @@ def send_list(port: int, token: str) -> str:
     The same loopback-and-token way a moved window is handed over works for
     a list too.
     """
-    sock = socket.create_connection(("127.0.0.1", int(port)),
-                                    timeout=CONNECT_TIMEOUT)
+    sock, why = _dial(port)
+    if sock is None:
+        return why
     ch = winmove.plain_channel(sock)
     try:
         ch.send(winmove.pack({"t": "host", "token": token, "kind": "list"}))
@@ -328,8 +344,9 @@ def send_list(port: int, token: str) -> str:
 def one_window(port: int, token: str, kind: str, which: str, whose: str,
                log=print) -> str:
     """Connect to the service and see one moved window through."""
-    sock = socket.create_connection(("127.0.0.1", int(port)),
-                                    timeout=CONNECT_TIMEOUT)
+    sock, why = _dial(port)
+    if sock is None:
+        return why
     ch = winmove.plain_channel(sock)
     try:
         ch.send(winmove.pack({"t": "host", "token": token, "kind": kind}))

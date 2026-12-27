@@ -588,7 +588,18 @@ def launcher(log):
 def helper_main(port: int, token: str) -> int:
     """`--paste-helper PORT TOKEN`: in the person's session, until the
     service goes."""
-    sock = socket.create_connection(("127.0.0.1", int(port)), timeout=10)
+    try:
+        sock = socket.create_connection(("127.0.0.1", int(port)), timeout=10)
+    except OSError as e:
+        # Seen on the AIO (2026-12-27): Ubuntu's box for an earlier crash of
+        # this helper offers "Relaunch this application", ticked, and that
+        # ran it again - hours later, with the port of a service long gone.
+        # Its traceback was one more crash to Ubuntu, and one more box saying
+        # Nishro Link had closed unexpectedly. Nothing is lost: the service
+        # it was for is gone, and the one running starts its own helper.
+        print(f"the service that started this is not there any more ({e})",
+              file=sys.stderr)
+        return 1
     sock.settimeout(None)
     ch = protocol.LineChannel(sock)
     ch.send({"t": "hello", "token": token, "pid": os.getpid()})

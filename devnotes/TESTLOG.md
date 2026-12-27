@@ -4,6 +4,28 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-27 (late) - a crash box on the AIO, read from its logs
+
+- **Seen:** Ubuntu's box "The application Nishro Link has closed
+  unexpectedly", with a traceback: the paste helper's
+  `socket.create_connection` to loopback -> `ConnectionRefusedError`.
+- **Read only, by the AIO's assistant, in three rounds:** the service had
+  run unchanged since the 1.2.0 install (one PID, no restart, nothing in
+  its journal). The helper had a port nobody listened on. It ran inside
+  update-notifier-crash's own unit, the child of an `sh` left there:
+  apport's **Relaunch** (`sh -c` + the report's command line), when a box
+  was closed with it ticked. The box before was for a report from 11:23,
+  when a paste helper on a build before 1.2.0 found no display at a
+  logout (fixed in 1.2.0); it was never shown then, as the session was
+  ending. Another program's crash, at 19:32, brought up the boxes. Its
+  service had gone at 18:58, so the relaunched helper found nothing - a
+  new crash, and the box the maintainer saw. The live helper and its
+  `runuser` are in `nishro-link.service`'s cgroup: a service restart
+  takes its helpers with it, so it cannot leave one dialling a dead port.
+- **Fix (1.2.1):** `paste.helper_main` and `window_host._dial` end with one
+  line when the service does not answer; their tests fail on 1.2.0 with
+  the same `ConnectionRefusedError` (LESSONS, Linux at run time).
+
 ## 2026-12-27 (night) - 1.2.0 published
 
 - **The final builds, from `main` (`5052b0e`):** the Release workflow

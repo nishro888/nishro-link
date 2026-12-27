@@ -6,6 +6,13 @@
 
 - **Published:** v1.2.0, "Latest" (2026-12-27); before it v1.0.1
   (2026-09-29).
+- **1.2.1 - being prepared (2026-12-27), the maintainer's "1.2.1 now":**
+  one fix. On the AIO, Ubuntu's box said Nishro Link had closed
+  unexpectedly: a paste helper started again by the box's Relaunch
+  dialled a service long gone (TESTLOG 2026-12-27, late). The paste
+  helper and the two window helpers now end with one line when the
+  service does not answer. Only that (his choice): no wider guard
+  around every helper.
 - **1.1.0 was built, checked by the tooling and dated, but never released.**
   The maintainer's choice (2026-10-21): one release, 1.2.0, carries it. The
   CHANGELOG has its entries under the coming version.

@@ -1678,6 +1678,20 @@ def test_a_helper_that_was_up_a_while_is_tried_again_soon_when_it_goes(kept, mon
     wait_for(lambda: len(kept.helpers) == 3 and kept.ready(), "another, soon", timeout=2)
 
 
+def test_a_helper_whose_service_has_gone_says_so_in_one_line(capsys):
+    """Seen on the AIO (2026-12-27): Ubuntu's box for an earlier crash of the
+    helper offered "Relaunch this application", ticked, and ran it again
+    hours later with the port of a service long gone. Nothing listened; its
+    traceback was one more crash, and one more box saying Nishro Link had
+    closed unexpectedly. The service it was for is gone, and with it any
+    use for the helper: one line, and it ends."""
+    from ports import free_port                 # nothing listens there
+    assert paste.helper_main(free_port(), "0" * 32) == 1
+    said = capsys.readouterr()
+    lines = (said.out + said.err).strip().splitlines()
+    assert len(lines) == 1 and "service" in lines[0], lines
+
+
 def test_a_helper_nothing_keeps_is_not_started_again(broker, monkeypatch):
     """Let go of because nothing needs it (REST_S), it stays gone - a
     desktop starting too: no helper for nothing."""
