@@ -339,6 +339,45 @@ def test_a_desktop_ending_is_no_start(aio, monkeypatch):
     assert aio.at_screen.forgot == 0
 
 
+class Broker:
+    """The paste broker's part here: told that a desktop has started."""
+
+    def __init__(self):
+        self.revived = 0
+
+    def revive(self):
+        self.revived += 1
+
+
+def test_a_desktop_starting_brings_the_signs_helper_back(aio, monkeypatch):
+    """Seen on the AIO (2026-12-27): after a logout and a login no sign came
+    by the pointer - the helper that draws it had gone with the old session.
+    The broker is told as the new desktop starts, so one is there for the
+    first copy."""
+    aio.paste = Broker()
+    aio.at_screen.up = False
+
+    def desktop_starts(t):
+        if t >= 3.2 and not aio.at_screen.up:
+            aio.at_screen.up = True
+            aio.at_screen.running = frozenset({SOCKET})
+
+    run_looks(aio, monkeypatch, then=desktop_starts, until=10.0)
+    assert aio.paste.revived == 1
+
+
+def test_a_desktop_there_from_the_start_or_ending_brings_nothing(aio, monkeypatch):
+    aio.paste = Broker()
+    aio.at_screen.running = frozenset({SOCKET})
+
+    def logout(t):
+        if t >= 3.2:
+            aio.at_screen.running = frozenset()
+
+    run_looks(aio, monkeypatch, then=logout, until=10.0)
+    assert aio.paste.revived == 0
+
+
 def test_a_failing_directory_read_leaves_the_looks(aio, monkeypatch):
     aio.at_screen.running = OSError("no /run/user")
     clock = run_looks(aio, monkeypatch, until=10.0)
