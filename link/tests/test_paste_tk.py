@@ -5,6 +5,9 @@ GNOME's, and is for the AIO."""
 import json
 import threading
 import time
+import types
+
+import pytest
 
 from link import paste_tk
 
@@ -146,3 +149,19 @@ def test_the_sign_by_the_pointer_goes_to_the_drag_helper_which_draws_it():
     assert started[0].lines == [
         {"t": "sign", "text": "Copied", "icon": "copy", "x": 300, "y": 200},
         {"t": "sign", "text": "x" * 60, "icon": "warn", "x": 7, "y": 0}]
+
+
+def test_with_no_display_to_open_it_says_so_in_one_line(monkeypatch, capsys):
+    """Seen on the AIO (2026-12-27): a helper started as the person logged
+    out found the display gone, and its traceback put twenty lines in the
+    journal at every logout. One line, and it ends."""
+    tk = pytest.importorskip("tkinter")
+
+    def no_display():
+        raise tk.TclError('couldn\'t connect to display ":0"')
+    monkeypatch.setattr(tk, "Tk", no_display)
+    ch = types.SimpleNamespace(send=lambda m: None, recv=lambda: None, close=lambda: None)
+    assert paste_tk.run(ch) == 1
+    said = capsys.readouterr()
+    lines = (said.out + said.err).strip().splitlines()
+    assert len(lines) == 1 and '":0"' in lines[0], lines
