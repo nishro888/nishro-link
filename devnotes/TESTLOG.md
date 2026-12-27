@@ -4,6 +4,97 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-26 (evening) - the Linux pointer still off after a return
+
+- **Reported** with the build of the fix below (b69c9fc) installed on the
+  AIO: the sign after a copy further right of the pointer than before.
+- **Measured** on the AIO, read only: the probe again, and the mouse's
+  own frames as libinput reads them (`libinput record`, the mouse alone,
+  with the maintainer's yes), 1,525 frames over 34 s.
+  - The desktop moves the pointer exactly as libinput says: from rest to
+    rest within 1 px in 16 bursts of 19.
+  - `pointer_accel.py` replayed on libinput's own counts follows libinput
+    within 2.0 px over the whole recording, the worst frame 0.65 px. The
+    acceleration is not the cause.
+  - The shift is made at each return and stays the same until the next:
+    +125 px (and -8 down) in one stay, about +24 after the next return.
+    The pointer left the AIO's right edge while the real pointer was
+    still 122 px, then 24 px, short of it - the count was at the edge.
+  - After each return, libinput saw no frame for 52 and 55 ms after the
+    pointer was put, while the mouse was moving fast the whole time.
+- **The cause** (the code and the kernel): Node puts the pointer and lets
+  the devices go one by one, in the order of their names. Letting go
+  (EVIOCGRAB with 0) hands the device back first and then waits out two
+  RCU grace periods before the call returns. The waits of the devices
+  let go before the mouse are the likely reason the desktop got it about
+  50 ms after the put (the order was not read on the AIO). The let-go was
+  timed after the mouse's own call, so the frames made during its wait -
+  the desktop's, which moved the pointer by them - were taken for ours
+  and not counted. About +22 px for one frame after the first return,
+  which fits the 24.
+- **The fix:** a let-go is timed just before its call. A grab is left as
+  it was: it does not wait, and takes effect at the end of its call.
+- **Test, written first:** a let-go whose call takes 20 ms, and frames
+  made in it - failed on the code as it was (the count stayed at 1900
+  where it should be 1860), passes with the fix.
+  `test_capture_linux.py`, `test_pointer_accel.py` and
+  `test_node_live.py`: 158 passed.
+- **Found on the way, not changed:** the ~50 ms after a return while the
+  other devices are let go. The mouse is still taken then, so its movement
+  goes nowhere (the pointer stands still), and a key pressed then is
+  lost (the cursor is home, so it is not sent on, and the keyboard is not
+  yet the desktop's). Letting the mouse go first would shorten the first
+  and lengthen the second, so it is the maintainer's choice.
+
+## 2026-12-26 (afternoon) - the Linux pointer 103 px off after a return
+
+- **Reported** by the maintainer's hand checks: on the AIO the sign after
+  a copy stood under the pointer, or past it - on the laptop, at the
+  arrow's tail.
+- **Measured** with a probe on the AIO (`nl_sign_probe.py`, not
+  committed): a full-screen Tk window of words, where Xwayland knows
+  the real pointer exactly; at each sign it read the sign window
+  (xwininfo) and the pointer. Five copies, made with the AIO's own mouse
+  over 17 s and more than 1,000 px of travel, 3 s after the pointer
+  came back from the laptop: every sign off its place (pointer + 14,
+  20) by (+103, 0), (+103, 0), (+103, 0), (+103, 0), (+102, 0). A fixed
+  shift, not a drift: made once, at the return.
+- **The cause** (the code): the count that brings the pointer home is
+  read while the mouse is grabbed. On that same thread Node puts the
+  pointer where it came in (`note_injected`) and lets the mouse go - in
+  the middle of the frame. The frame's end, and the frames queued behind
+  it, all made while grabbed and so never the desktop's, were then
+  counted as the desktop's. The replay of 2026-12-24 put the pointer
+  before the first frame after it, as the journal suggested, and so
+  never met this.
+- **The fix:** each grab and let-go timed on the clock the kernel stamps
+  a reader's events with (the wall clock, evdev's default); a frame
+  belongs to whoever had the device when it was made, by its
+  SYN_REPORT's time. Stamped more than a second before a change - longer
+  than anything can wait unread, or another clock - it goes by the
+  device as it is now, as before.
+- **Tests, written first:** three failed on the old code - the frame
+  that brings the pointer home moved it 40 px past where it was put;
+  ten frames made before the let-go and read after moved it 200; frames
+  the desktop saw before a grab were kept from the acceleration (17.33
+  px where libinput moves 20). Each of the two timings taken out once:
+  its test fails. A fourth for another clock: fails with the rule
+  unbounded. `test_capture_linux.py` 66 passed; with the pointer, sign,
+  Caps Lock, monitor, live-node, feature and package tests, 360 passed,
+  1 skipped.
+- **On the AIO** (read only, headless): neither the installed
+  python3-evdev 1.9.3 nor Nishro Link asks for another clock
+  (EVIOCSCLOCKID: no line in either), so our events come on the
+  kernel's default, the wall clock. `test_capture_linux.py` 66 passed
+  and `test_pointer_accel.py` 42 passed on its Python 3.14; with the old
+  `capture_linux.py` put back, the three failed.
+- **From the AIO's review:** only each device's last change was kept, so
+  after a bounce - over the edge and back twice in a second - a frame
+  read after the last change was judged by it alone. Now the last four
+  are kept, and a frame goes by the one it was made under: a new test
+  of a bounce failed with only the last kept, and passes. 109 passed
+  with `test_pointer_accel.py`.
+
 ## 2026-12-26 (afternoon) - GTK's tests on Python 3.14
 
 - **On the AIO** (Python 3.14, PyGObject 3.56, a private Xvfb, plain
