@@ -607,6 +607,43 @@ def test_a_file_list_is_read_whatever_its_names():
                                           "/home/u/\u09a8\u09a5\u09bf.txt"]
 
 
+def test_a_file_list_is_made_without_as_uri(monkeypatch):
+    """PurePath.as_uri() is deprecated in Python 3.14 and goes in 3.19 (its
+    warning was seen in the AIO's suite), so the addresses are made without
+    it."""
+    import pathlib
+
+    def gone(self):
+        raise AttributeError("as_uri is gone")
+    monkeypatch.setattr(pathlib.PurePath, "as_uri", gone)
+    monkeypatch.setattr(pathlib.PurePosixPath, "as_uri", gone, raising=False)
+    assert clip.file_list_text(["/home/u/a b.txt"]) == "copy\nfile:///home/u/a%20b.txt"
+
+
+@pytest.mark.parametrize("path", [
+    "/home/u/a b.txt",
+    "/home/u/\u09a8\u09a5\u09bf.txt",
+    "/t/100% #1?;=&+,'@!$~_-.()[]",
+    "/a//b/./c/",
+    "/",
+])
+def test_a_file_address_is_the_one_as_uri_gave(path):
+    """The same bytes as before, so Files reads them as it always did."""
+    import pathlib
+    import warnings
+    if not hasattr(pathlib.PurePosixPath, "as_uri"):
+        pytest.skip("this Python has no PurePath.as_uri to compare with")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        want = pathlib.PurePosixPath(path).as_uri()
+    assert clip.file_list_text([path]) == "copy\n" + want
+
+
+def test_a_relative_path_has_no_file_address():
+    with pytest.raises(ValueError):
+        clip.file_list_text(["a.txt"])
+
+
 def test_a_cut_is_read_as_files_and_another_hosts_are_left_out():
     """Nothing is ever moved: a cut over there is a copy here."""
     got = clip.parse_file_list("cut\nfile:///home/u/a\nfile://elsewhere/b\n")
