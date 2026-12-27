@@ -19,6 +19,7 @@ import json
 import os
 import queue
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -184,7 +185,15 @@ class PictureProcess:
 
 def run(ch) -> int:
     import tkinter as tk
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as e:
+        # Seen on the AIO (2026-12-27): one started as the person logged out
+        # found the display gone, and its traceback put twenty lines in the
+        # journal at every logout. The service keeps what it says (one line,
+        # window_service._say_what_it_said) and tries again later.
+        print(f"no display to open ({e})", file=sys.stderr)
+        return 1
     root.withdraw()
     inbox = queue.Queue()
     now = {"promise": None}             # the one on offer
