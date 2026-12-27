@@ -63,6 +63,12 @@ UDEV_DATA = "/run/udev/data"   # udev's database: what it knows of each device
 # this old: the kernel keeps a reader only a few hundred of them.
 BACKLOG_US = 1000000
 GRABS_KEPT = 4       # ...and the grabs and let-gos a frame is judged by, per device
+# A device taken or given back: _IOW('E', 0x90, int), as <linux/input.h> has
+# it - made here so the call can be the standard library's (_hand_back).
+EVIOCGRAB = 0x40044590
+# The longest the reading thread waits for the devices to be given back. It
+# takes milliseconds; a call stuck in the kernel must not hold the thread (P1).
+LET_GO_WAIT_S = 0.5
 # The keys that make a device a keyboard: the letters. A mouse's side buttons
 # may be keys, a keyboard's media device has no letters and no pointer.
 TYPING_KEYS = frozenset(range(16, 26)) | frozenset(range(30, 39)) | \
@@ -368,6 +374,7 @@ class LinuxCapture:
         a mouse while the mouse is swallowed, anything else while the keys
         are - except a mouse left open, or a keyboard with a key held here."""
         holding = set(self._here.values())
+        going = []
         for path, d in list(self._paths.items()):
             # A device is a mouse only if it points and cannot type: a
             # keyboard with a touchpad goes with the keys, or its keys would
@@ -391,21 +398,49 @@ class LinuxCapture:
                 except Exception:
                     pass
             elif not want and path in self._taken:
-                # The moment it is let go is the moment the call starts: the
-                # kernel hands the device back first and then waits out two
-                # RCU grace periods, milliseconds each, before returning -
-                # and the frames made meanwhile already go to the desktop.
-                # Timed after the call, they were taken for ours (seen on
-                # the AIO, 2026-12-26: after each return the pointer counted
-                # 24 to 136 px further on than it was). Taking it is the
-                # other way round: done at the end of its call, and quick.
-                at = self._event_clock()
-                try:
-                    d.ungrab()
-                except Exception:
-                    pass
-                self._taken.discard(path)
-                self._note_grab(path, False, at)
+                going.append((path, d))
+        if going:
+            self._let_go(going)
+
+    def _let_go(self, going) -> None:
+        """Lock held. Give devices back to the desktop, all at once.
+
+        Each let-go hands its device back at the start of its call, then
+        waits out two RCU grace periods, milliseconds each, before it
+        returns. One after another, the waits added up: seen on the AIO
+        (2026-12-26), after a return the desktop got the mouse 52 and 55 ms
+        after the pointer was put - four of the keyboard's devices were let
+        go before it - so the pointer stood still that long, and a key
+        pressed meanwhile was lost (taken still, the desktop never had it;
+        the pointer home, it was not sent on). Each on a thread of its own,
+        the kernel hands them all back at once and their waits overlap; this
+        thread waits for the longest, not the sum, and never longer than
+        LET_GO_WAIT_S. A device not back by then counts as given back, as
+        one whose call failed always has.
+
+        Each is timed at the start of its own call: the frames made during
+        its wait already go to the desktop. Timed after the call, they were
+        taken for ours (seen on the AIO, 2026-12-26: after each return the
+        pointer counted 24 to 136 px further on than it was). Taking a
+        device is the other way round: done at the end of its call, which
+        does not wait."""
+        began = {}
+
+        def hand_back(path, d):
+            began[path] = self._event_clock()
+            _hand_back(d)
+        threads = [threading.Thread(target=hand_back, args=(path, d), daemon=True,
+                                    name="let go of " + str(path))
+                   for path, d in going]
+        at = self._event_clock()
+        for t in threads:
+            t.start()
+        until = time.monotonic() + LET_GO_WAIT_S
+        for t in threads:
+            t.join(max(0.0, until - time.monotonic()))
+        for path, _ in going:
+            self._taken.discard(path)
+            self._note_grab(path, False, began.get(path, at))
 
     def _note_grab(self, path, taken: bool, at: float = None) -> None:
         was = self._grabbed_at.get(path, ())
@@ -581,6 +616,26 @@ class LinuxCapture:
         if acc is not None and acc.settings != settings:
             acc.configure(*settings)
         return acc
+
+
+def _hand_back(d) -> None:
+    """d.ungrab(): the same call, through the standard library, which lets
+    go of Python's lock while the kernel waits. python-evdev's own keeps it
+    (its C call never allows other threads: evdev 1.9.3, input.c), so the
+    devices would still be given back one after another, and every other
+    thread of the service would stand still with them. Where that cannot be
+    done - no fcntl, no descriptor, a kernel that numbers the call another
+    way - python-evdev's. Never raises."""
+    try:
+        import fcntl
+        fcntl.ioctl(int(d.fd), EVIOCGRAB, 0)
+        return
+    except Exception:
+        pass
+    try:
+        d.ungrab()
+    except Exception:
+        pass
 
 
 def _clamp(v: float, size: int) -> float:
