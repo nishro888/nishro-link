@@ -947,6 +947,22 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   width (2026-12-26). **Works:** a window whose content changes is resized
   to the size it is placed by, each time it is shown.
 
+- **"Kept up" has to mean started again, not started once.** The paste
+  helper, which draws the sign on Linux, was "kept up while signs are
+  on": started when that was set, and never again. A logout ended it with
+  the session, and no sign came until Nishro Link was restarted (the
+  maintainer's hand check, 2026-12-27); a boot, before anyone has logged
+  in, never started it at all. **Works:** whatever is kept up is started
+  again when it goes, and when what it needs appears (a desktop
+  starting); tries that keep failing come less often and are said once.
+- **"It started" is not "it works".** The same helper's tries were set
+  back to the shortest wait by its hello. On the AIO (2026-12-27) one
+  started as a session ended said hello, then found no display to open;
+  one that can never open its window would have been started every few
+  seconds, a traceback in the journal each time. **Works:** set the
+  waits back only for one that stayed up a while (`UP_S`); one gone
+  sooner counts as a failure.
+
 ## The tools used to do the work
 
 - **`git archive` on the laptop writes CRLF**, and with `core.autocrlf`
