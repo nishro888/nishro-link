@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-27
 
 ## Versions
 
@@ -302,6 +302,28 @@
     three tests failed every time before and none after (TESTLOG
     2026-12-25, evening). The builds are unchanged: tests are not in
     them.
+  - **And the sign by the pointer on the AIO, from the maintainer's hand
+    checks** (2026-12-26): four pull requests, each on the one before,
+    the first on #68:
+    - #69 `fix/linux-sign-own-size`: on Linux each sign has its own
+      size, not that of the longest (TESTLOG 2026-12-26, afternoon).
+    - #70 `test/gtk-deprecations-ours-only`: GTK's deprecated calls fail
+      a test only where they are ours (Python 3.14's GTK).
+    - #71 `fix/linux-pointer-home-frames`: the Linux pointer was 103 px,
+      then 20-140 px, off after a return. A mouse's counts are the
+      desktop's by when they were made, and from the start of a let-go
+      (TESTLOG 2026-12-26, afternoon and evening).
+    - #72 `fix/linux-let-go-at-once`: after a return the pointer stood
+      still ~50 ms and a key pressed then was lost, while the devices
+      were let go one by one; now all at once (TESTLOG 2026-12-26,
+      night).
+    CI 15 of 15 on each. The `.deb` of #72's branch (`6c87278`, the
+    Release workflow by hand, published nowhere) checked on the AIO and
+    installed there, with the maintainer's yes: every sign at its place,
+    six of six, and the pointer moving 5-7 ms after a return, where it
+    was 52-55 ms (TESTLOG 2026-12-26, night). The laptop's build is
+    still the fifth (`6406db8`): #69-#72 change only Linux code, tests
+    and notes.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -312,10 +334,12 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run 1.2.0, the Release workflow's builds of the stack's top
-  (`6406db8`, #47-#66), installed on 2026-12-25 as a user would: the
-  laptop's setup and the AIO's `.deb` (`--reinstall`) over those of
-  `5c8596a` (TESTLOG 2026-12-25, evening).
+- Both run 1.2.0, the Release workflow's builds. The laptop: the setup
+  of the stack's top as it was on 2026-12-25 (`6406db8`, #47-#66),
+  installed that evening over that of `5c8596a` (TESTLOG 2026-12-25,
+  evening). The AIO: the `.deb` of #72's branch (`6c87278`, #47-#72),
+  installed on 2026-12-27 with `--reinstall`, over the builds of these
+  branches tried there on 2026-12-26.
 - Before them, installed on 2026-12-24. The laptop: the setup from #48's
   branch (`3094d9d`, the code of `5c8596a`), installed at night over
   those of `5c8596a`, which went over those of `9b1ddc1` an hour
