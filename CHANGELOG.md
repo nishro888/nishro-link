@@ -10,6 +10,18 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
+Works with every 1.x.
+
+### Fixed
+- **Linux: a box saying Nishro Link had closed unexpectedly.** A helper that
+  could not reach the background service - the one that shows the sign by
+  the pointer, or one that moves a window - ended with a Python error, which
+  Ubuntu reports as a crash. The box offers to relaunch the program, and the
+  relaunched helper failed the same way, so a second box came up. Such a
+  helper now notes it in one line, in Nishro Link's log, and ends.
+
 ## [1.2.0] - 2026-12-27
 
 Works with every 1.x.

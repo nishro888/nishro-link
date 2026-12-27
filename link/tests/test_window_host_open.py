@@ -156,6 +156,21 @@ def isolated(monkeypatch, tmp_path, module):
     monkeypatch.setattr(window_host, "windows_module", lambda: module)
 
 
+def test_a_helper_whose_service_has_gone_gives_that_as_its_reason(monkeypatch,
+                                                                   tmp_path):
+    """Started again with a port nobody listens on any more - by Ubuntu's
+    "Relaunch" on the box for an earlier crash. Seen on the AIO (2026-12-27)
+    with the paste helper, which dials the same way: the refused
+    connection's traceback was one more crash, and one more box saying
+    Nishro Link had closed unexpectedly. A reason instead, as for any helper
+    that cannot do its job."""
+    from ports import free_port                 # nothing listens there
+    isolated(monkeypatch, tmp_path, Lendable)
+    assert "service" in window_host.send_list(free_port(), "token")
+    assert "service" in window_host.one_window(free_port(), "token", "lend", "7",
+                                               "aio", log=lambda m: None)
+
+
 def test_a_no_in_gnomes_dialog_is_the_reason_the_service_is_given(monkeypatch,
                                                                     tmp_path):
     isolated(monkeypatch, tmp_path, Refusing)

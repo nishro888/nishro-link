@@ -962,6 +962,22 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   seconds, a traceback in the journal each time. **Works:** set the
   waits back only for one that stayed up a while (`UP_S`); one gone
   sooner counts as a failure.
+- **A Python error a helper does not catch is a crash to Ubuntu, and its
+  box can start the helper again.** Apport's hook writes a report for an
+  uncaught exception in a packaged program; update-notifier shows a box
+  saying it "has closed unexpectedly" - not always at once. A report
+  written as a session ended (a helper finding no display at a logout,
+  11:23) waited until another program's crash, eight hours later, brought
+  up the boxes. The box's **Relaunch this application**, ticked by
+  default, runs the report's command line again (`sh -c`), outside the
+  service: the helper dialled the port it was first given, long dead, and
+  crashed again - a second box (the AIO, 2026-12-27). A restart of the
+  service cannot do this: its helpers are in its own cgroup and go with
+  it. **Works:** every failure a helper can expect ends it with one line
+  on standard error, which the service logs - no display
+  (`paste_tk.run`), no service (`paste.helper_main`,
+  `window_host._dial`). Its token comes on standard input, so a relaunch
+  gets none and could do nothing even if the port answered.
 
 ## The tools used to do the work
 
