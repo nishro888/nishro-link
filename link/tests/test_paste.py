@@ -1527,6 +1527,180 @@ def test_a_drop_still_to_come_is_waited_for():
     assert paste.REST_S > node_mod.DROP_WAIT_S
 
 
+# ------------------------------------- the helper kept up, when it goes
+# Seen on the AIO (2026-12-27): after a logout and a login, no sign came by
+# the pointer - not after a copy made with its own mouse, nor after coming
+# over from the laptop. The helper that draws it had gone with the old
+# session, and nothing started another: only a drag's pad, files pasted from
+# over there, or a restart of Nishro Link did. The same after a boot: the
+# service starts before anyone has logged in, when no helper can start.
+class Desk:
+    """Who is at the screen, for the stand-in launcher: with nobody (the
+    login screen) it gives no helper, as the real one gives none then."""
+
+    def __init__(self):
+        self.someone = True
+        self.starts = 0
+        self.at = []            # when each start was asked for
+        self.refuse = 0         # starts that fail with someone there (a desktop not ready)
+        self.dies = 0           # helpers that say hello and go at once (no display to open)
+
+
+@pytest.fixture
+def kept(tmp_path, monkeypatch):
+    """A broker keeping its helper up (signs on, on Linux; or drags)."""
+    monkeypatch.setattr(paste, "REVIVE_S", 0.1, raising=False)
+    monkeypatch.setattr(paste, "RETRY_S", 0.3)
+    desk, helpers, logs = Desk(), [], []
+
+    def launch(port, token):
+        desk.starts += 1
+        desk.at.append(time.monotonic())
+        if not desk.someone:
+            return None
+        if desk.refuse:
+            desk.refuse -= 1
+            return None
+        helper = FakeHelper(port, token, listed=helpers.append)
+        if desk.dies:
+            desk.dies -= 1
+            threading.Timer(0.02, helper.ch.close).start()
+        return helper
+    b = paste.PasteBroker(FetchesNothing(), launch, lambda: str(tmp_path), log=logs.append)
+    b.desk, b.helpers, b.logs = desk, helpers, logs
+    try:
+        b.keep(True)
+        wait_for(b.ready, "the helper, kept up")
+        yield b
+    finally:
+        b.stop()
+
+
+def logout(b):
+    """The session ends, and the helper with it."""
+    b.desk.someone = False
+    b.helpers[-1].ch.close()
+    wait_for(lambda: not b.ready(), "the helper gone")
+
+
+def test_a_kept_helper_that_goes_is_started_again(kept):
+    """Gone with nobody asking for anything - a crash, or a login already
+    back: another, within a moment, and the next sign is drawn by it."""
+    kept.helpers[0].ch.close()
+    wait_for(lambda: len(kept.helpers) == 2 and kept.ready(), "another helper", timeout=3)
+    kept.sign("Copied", "copy", 10, 20)
+    wait_for(lambda: "sign" in kept.helpers[1].kinds(), "the sign, on the new one")
+
+
+def test_with_nobody_at_the_screen_it_is_tried_again_until_someone_is(kept):
+    """A logout: at the login screen no helper can start. Tried again, less
+    often each time, and said once, not at every try."""
+    logout(kept)
+    wait_for(lambda: kept.desk.starts >= 4, "tries while nobody is there", timeout=5)
+    kept.desk.someone = True
+    wait_for(lambda: kept.ready() and len(kept.helpers) == 2,
+             "a helper once someone is", timeout=5)
+    said = [m for m in kept.logs if "did not start" in m]
+    assert len(said) <= 1, said
+
+
+def test_a_desktop_starting_brings_it_back_at_once(kept, monkeypatch):
+    """A login: the node sees the desktop start (Node._desktop_started) and
+    says so - the helper is in it before the first copy, not at the next
+    try, which may be minutes away."""
+    monkeypatch.setattr(paste, "RETRY_S", 30.0)
+    logout(kept)
+    wait_for(lambda: kept.desk.starts >= 2, "the try just after it went")
+    time.sleep(0.2)
+    kept.desk.someone = True
+    kept.revive()
+    wait_for(lambda: kept.ready() and len(kept.helpers) == 2,
+             "a helper in the new desktop", timeout=2)
+
+
+def test_the_tries_come_less_often_up_to_a_limit(kept, monkeypatch):
+    """At the login screen for an hour, or a helper that fails as it starts:
+    not a start every few seconds. Each wait twice the last, up to
+    REVIVE_MAX_S."""
+    monkeypatch.setattr(paste, "RETRY_S", 0.2)
+    monkeypatch.setattr(paste, "REVIVE_MAX_S", 0.4, raising=False)
+    logout(kept)
+    wait_for(lambda: kept.desk.starts >= 7, "six tries", timeout=5)
+    at = kept.desk.at[1:7]
+    gaps = [b - a for a, b in zip(at, at[1:])]       # 0.2, 0.4, 0.4, 0.4, 0.4
+    assert gaps[0] > 0.15 and gaps[1] > 0.3, gaps
+    assert all(g < 0.6 for g in gaps), gaps
+
+
+def test_a_desktop_not_ready_at_its_start_is_tried_again_soon(kept, monkeypatch):
+    """The desktop's start is seen, the helper started in it fails (its
+    display not up yet): tried again in a moment - not at the try that was
+    waiting, minutes away."""
+    monkeypatch.setattr(paste, "RETRY_S", 30.0)
+    logout(kept)
+    wait_for(lambda: kept.desk.starts >= 2, "the try just after it went")
+    time.sleep(0.2)                         # the next one waits 30 s
+    kept.desk.someone, kept.desk.refuse = True, 1
+    kept.revive()
+    wait_for(lambda: kept.ready() and len(kept.helpers) == 2,
+             "a helper soon after the desktop's start", timeout=2)
+
+
+def test_a_helper_that_goes_as_soon_as_it_is_up_is_not_started_over_and_over(kept, monkeypatch):
+    """It said hello, and went at once: no better than one that never
+    started, and tried again less often too. Seen on the AIO (2026-12-27):
+    one started as the person logged out said hello, then found no display
+    to open, and put twenty lines in the journal. Taking its hello for a
+    helper that works, every try would wait the shortest time again - one
+    that cannot open its window (no X server to reach) would be started
+    over and over."""
+    monkeypatch.setattr(paste, "RETRY_S", 0.2)
+    monkeypatch.setattr(paste, "REVIVE_MAX_S", 0.4, raising=False)
+    kept.desk.dies = 99
+    kept.helpers[0].ch.close()
+    wait_for(lambda: kept.desk.starts >= 6, "five tries", timeout=5)
+    kept.desk.dies = 0
+    at = kept.desk.at[1:6]
+    gaps = [b - a for a, b in zip(at, at[1:])]       # 0.2, 0.4, 0.4 - not 0.1 each
+    assert gaps[0] > 0.15 and gaps[1] > 0.3, gaps
+
+
+def test_a_helper_that_was_up_a_while_is_tried_again_soon_when_it_goes(kept, monkeypatch):
+    """Up long enough to have worked (UP_S), and then gone - a logout, a
+    crash: the next try comes soon again, whatever the tries before it
+    waited."""
+    monkeypatch.setattr(paste, "RETRY_S", 30.0)
+    monkeypatch.setattr(paste, "UP_S", 0.3, raising=False)
+    kept.helpers[0].ch.close()          # up a moment only: the try after the next waits 30 s
+    wait_for(lambda: len(kept.helpers) == 2 and kept.ready(), "the next helper", timeout=2)
+    time.sleep(0.5)                     # up a while: it worked
+    kept.helpers[1].ch.close()
+    wait_for(lambda: len(kept.helpers) == 3 and kept.ready(), "another, soon", timeout=2)
+
+
+def test_a_helper_nothing_keeps_is_not_started_again(broker, monkeypatch):
+    """Let go of because nothing needs it (REST_S), it stays gone - a
+    desktop starting too: no helper for nothing."""
+    monkeypatch.setattr(paste, "REVIVE_S", 0.1, raising=False)
+    broker.keep(True)
+    wait_for(broker.ready, "the helper")
+    broker.keep(False)
+    wait_for(lambda: not broker.ready(), "let go of")
+    time.sleep(0.6)
+    assert len(broker.helpers) == 1
+    broker.revive()
+    time.sleep(0.3)
+    assert len(broker.helpers) == 1 and not broker.ready()
+
+
+def test_a_stopped_broker_starts_no_helper_again(kept):
+    kept.stop()
+    time.sleep(0.6)
+    kept.revive()
+    time.sleep(0.3)
+    assert len(kept.helpers) == 1 and kept.desk.starts == 1
+
+
 # -------------------------------------- the sign by the pointer (signs.py)
 class SaysPasted(FetchesNothing):
     def __init__(self):
