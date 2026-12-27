@@ -8,7 +8,8 @@
 - **1.1.0 was built, checked by the tooling and dated, but never released.**
   The maintainer's choice (2026-10-21): one release, 1.2.0, carries it. The
   CHANGELOG has its entries under the coming version.
-- **1.2.0 - on `main`, prepared for release, not yet tagged (2026-12-24).**
+- **1.2.0 - on `main`, prepared for release, not yet tagged (2026-12-24;
+  dated 2026-12-27).**
   - The stack, merged with the maintainer's yes on the night of
     2026-12-23: #15-#37 collapsed from the top into #14 with Rebase and
     merge, then #14 into `main` after one green run - 44 commits, one per
@@ -324,6 +325,19 @@
     was 52-55 ms (TESTLOG 2026-12-26, night). The laptop's build is
     still the fifth (`6406db8`): #69-#72 change only Linux code, tests
     and notes.
+  - **And the sign's helper after a logout** (the maintainer's hand
+    check, 2026-12-27): #73 `fix/sign-helper-back-after-login`, on #72.
+    The helper that draws the sign on Linux went with the session and
+    nothing started another; now it is started again when it goes, at
+    once when a desktop starts, and counts as working only once it has
+    stayed up a minute (TESTLOG 2026-12-27). On the AIO with its build:
+    the sign after a logout and a login.
+  - **#47-#73 merged** (2026-12-27, evening, with the maintainer's yes):
+    #69-#73 first squashed into one commit each, the same trees; the stack
+    collapsed from the top into #47, then #47 into `main` - 27 commits,
+    one per feature. The last checks by the two suites and by scripts,
+    the maintainer's choice: no more by hand (TESTLOG 2026-12-27,
+    evening). Then the dates moved to the tag's day, here.
   - The local branches as they were before squashing: `backup/<name>`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
@@ -359,8 +373,11 @@
 
 ## Next - to publish 1.2.0
 
-1. **The checks by hand, with builds of the stack's top (#47 and the
-   pull requests on it): the Release workflow by hand on its branch (its
+1. **The checks: done (2026-12-27).** By hand on the AIO, F1-F8 of the
+   stack's list with #72's and #73's builds; then, the maintainer's choice,
+   the rest by the two suites and by scripts (TESTLOG 2026-12-27). What
+   follows was the plan before. **The checks by hand, with builds of the
+   stack's top (#47 and the pull requests on it): the Release workflow by hand on its branch (its
    tree is what `main` will have), published nowhere, installed on both**
    (the
    AIO's with `--reinstall`: the same version as installed; RELEASING.md
@@ -400,7 +417,8 @@
    the pointer, the pointer kept on that computer meanwhile. The
    maintainer's choice (2026-11-03): after 1.2.0, as 1.2.1.
 2. **The merges: done** (2026-12-24: the night's stack, then #39-#44 in
-   the evening; each with the maintainer's yes; TESTLOG).
+   the evening; 2026-12-27: #47-#73; each with the maintainer's yes;
+   TESTLOG).
 3. **Code signing:** the maintainer applies to SignPath Foundation (2FA on
    GitHub first); then the SignPath project, the secret
    `SIGNPATH_API_TOKEN`, the variable `SIGNPATH_ORGANIZATION_ID`, and the
@@ -409,10 +427,10 @@
    spaces. `link/packaging/signpath/README.md` has the steps.
 4. **Release** (RELEASING.md): prepared on `main` (2026-12-24) -
    `__stage__` empty; CHANGELOG's `[1.2.0]` and the App Center's
-   `<release>` dated 2026-12-24; the file names in the docs; the manual's
+   `<release>` dated 2026-12-27 (moved from 2026-12-24 with the last notes); the file names in the docs; the manual's
    and README's pictures where the window changed. After item 1, the
    maintainer's tag `v1.2.0` publishes it - no `-rc1` first, the
-   maintainer's choice (2026-12-24). If the tag's day is not 2026-12-24, both dates move to it
+   maintainer's choice (2026-12-24). If the tag's day is not 2026-12-27, both dates move to it
    first: a test holds them equal. Then section 4's checks with the
    published files.
 5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
