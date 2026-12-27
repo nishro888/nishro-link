@@ -4,6 +4,54 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-27 (evening) - the last checks, by scripts; the stack merged
+
+The maintainer's choice (2026-12-27): no more checks by hand. What was
+left is checked by the test suites and by scripts, and the rest
+(clicks, drags, file pastes, Lite mode, Win+L) was checked on the
+earlier builds of 1.2.0. A script clicking on a signed-in desktop could
+hit anything in the apps there.
+- **No joystick (F8)**, on the AIO with #73's build (read only): one
+  *Nishro Link Virtual Input*, `Handlers=sysrq kbd mouse1 event12 leds`,
+  no `js`; no `/dev/input/js*`; udev: `ID_INPUT_MOUSE`, `ID_INPUT_KEY`,
+  `ID_INPUT_KEYBOARD`, no joystick, touchscreen or tablet. The laptop's
+  touchpad drove the AIO's pointer, clicks and keys that morning (F1),
+  on a build with #65.
+- **The whole suite, on both computers.** On the laptop (Windows 10,
+  Python 3.11, with the real keyboard, pointer and clipboard; nobody
+  using them): 3,065 passed, 9 skipped, 10 min. On the AIO, from a
+  source copy of `982e105` (#73's head, the tree merged), with no
+  display: 2,634 passed, 358 skipped (237 for no display, the rest
+  Windows' or root's), 4 min. Five warnings, none ours to fail on:
+  PyGObject's own `GLib.unix_signal_add_full`, and `clip.py`'s
+  `PurePosixPath.as_uri()`, deprecated in Python 3.14 and to go in 3.19.
+- **Caps Lock is one (F9), by two scripts on a shared schedule**, the
+  pointer on the AIO, the AIO's mouse holding the baton:
+  - the laptop: `keybd_event` (another program's press, which the desk
+    agent reads by `GetKeyState`) at +5 s, +10 s, and twice 80 ms apart at
+    +20 s; its own `GetKeyState` read every 25 ms;
+  - the AIO: one more uinput device, named so that the service leaves
+    it alone (another program's press there too), at +30 s, +35 s, and
+    twice at +45 s; every Caps Lock light read every 25 ms.
+  - **Both ways, every press followed**: the AIO's three lights (the
+    real keyboard's, the service's device's, the check device's) together
+    after the laptop's presses, and the laptop's state after the AIO's.
+    The two clocks were within a second of each other, so each way is
+    not timed alone: the two together, there and back, took 0.22 s and
+    0.26 s.
+  - **Pressed twice quickly**: from the laptop, no change on the AIO;
+    from the AIO, the laptop on for 0.2 s, then off. Both ended as they
+    began, and as they were before the run.
+  - The AIO's journal for the run: nothing but runuser's lines.
+  - Not seen: the AIO keyboard's own lamp while its keys go to the
+    laptop (the pointer was on the AIO).
+- **The stack merged**, with the maintainer's yes ("You merge them"):
+  #69-#73 first squashed into one commit each, the same trees, CI 15 of
+  15 on each. Then #73 down to #48 merged into their bases from the top
+  with Rebase and merge, each checked first (its head the top's tree,
+  its commits in order), and #47 into `main` after one green run. 27
+  commits, one per feature.
+
 ## 2026-12-27 (afternoon) - F3-F7 on #73's build; a helper gone at once
 
 With the laptop on the fifth build (`6406db8`) and the AIO on #73's

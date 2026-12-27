@@ -10,7 +10,7 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-24
+## [1.2.0] - 2026-12-27
 
 Works with every 1.x.
 
