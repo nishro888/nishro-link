@@ -4,6 +4,54 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-26 (night) - the devices given back at once
+
+- **The maintainer's choice:** fix the ~50 ms after a return (below,
+  "Found on the way").
+- **On the AIO** (read only, from sysfs): the devices are opened, and
+  let go, in the order of their names. Four of them came before the
+  mouse: the keyboard, its media keys, its second keyboard and its own
+  mouse. Each let-go waits out two RCU grace periods after handing its
+  device back.
+- **Read in python-evdev 1.9.3's source** (input.c, `ioctl_EVIOCGRAB`):
+  the call keeps Python's lock while the kernel waits. Threads making
+  that call would still go one at a time, and every other thread with
+  them.
+- **The fix:** each let-go on its own thread, so that their waits
+  overlap. The call goes through `fcntl.ioctl(fd, EVIOCGRAB, 0)`, which
+  lets go of the lock, with python-evdev's call where that fails. The
+  reading thread waits for the longest one, at most 0.5 s (P1). Each
+  device is still timed at the start of its own call.
+- **Tests, written first, each failed on the code as it was:**
+  - three let-gos that each wait until all have begun: none came back;
+  - a let-go stuck in the kernel held the reading thread 2.25 s;
+  - the call made through fcntl: there was no such call.
+  With the fix: `test_capture_linux.py` 71 passed; with the pointer,
+  sign, Caps Lock, monitor, live-node, feature and package tests, 365
+  passed, 1 skipped. Ruff clean.
+- **CI** 15 of 15 on `6c87278`. Its builds made by the Release workflow
+  by hand, published nowhere; the `.deb` checked here (its 67 `.py`
+  files the branch's, byte for byte; 147 entries, all root's) and
+  scanned clean.
+- **On the AIO** (2026-12-27, morning): the `.deb` checked there, read
+  only - only `capture_linux.py` and the package's changelog differ from
+  the build installed before (`d8ab1bf`). From the source: 71 passed;
+  with `d8ab1bf`'s `capture_linux.py`, exactly the three new tests
+  failed. Installed with the maintainer's yes (`apt-get install
+  --reinstall`): exit 0, `dpkg --verify` clean, the service up again at
+  once and connected to the laptop, no error in the journal.
+- **The probe again**, with the maintainer making six copies after six
+  returns through the AIO's right edge:
+  - **every sign at its place, (+0, +0), six of six** - y too. With
+    `b69c9fc`'s build, the day before: 20 to 140 px to the right.
+  - **the first move of the pointer 5 to 7 ms after each put** (6, 6, 7,
+    5, 7, 5 ms) - one frame. Before: 52 and 55 ms.
+  - The maintainer, by eye: the sign in its right place.
+  - The mouse's own record (libinput) was not made: after the AIO's
+    restart its devices had other numbers, and the one read was not the
+    mouse. Not needed: a sign at (+0, +0) is the count and the desktop
+    agreeing.
+
 ## 2026-12-26 (evening) - the Linux pointer still off after a return
 
 - **Reported** with the build of the fix below (b69c9fc) installed on the
@@ -39,12 +87,12 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   where it should be 1860), passes with the fix.
   `test_capture_linux.py`, `test_pointer_accel.py` and
   `test_node_live.py`: 158 passed.
-- **Found on the way, not changed:** the ~50 ms after a return while the
-  other devices are let go. The mouse is still taken then, so its movement
-  goes nowhere (the pointer stands still), and a key pressed then is
-  lost (the cursor is home, so it is not sent on, and the keyboard is not
-  yet the desktop's). Letting the mouse go first would shorten the first
-  and lengthen the second, so it is the maintainer's choice.
+- **Found on the way** (fixed the same night, above): the ~50 ms after a
+  return while the other devices are let go. The mouse is still taken
+  then, so its movement goes nowhere (the pointer stands still), and a
+  key pressed then is lost (the cursor is home, so it is not sent on, and
+  the keyboard is not yet the desktop's). Letting the mouse go first would
+  have shortened the first and lengthened the second.
 
 ## 2026-12-26 (afternoon) - the Linux pointer 103 px off after a return
 
