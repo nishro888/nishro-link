@@ -828,6 +828,82 @@ def test_counts_made_while_the_mouse_is_being_let_go_are_the_desktops(cap):
     assert (cap._fx, cap._fy) == (1860, 400)
 
 
+def test_devices_are_let_go_at_once_none_waits_for_another(cap):
+    """Each let-go waits out the kernel's grace periods after handing its
+    device back. One after another, the AIO's mouse came back to the
+    desktop last of five, 52 and 55 ms after the pointer was put
+    (2026-12-26): the pointer stood still that long, and a key pressed
+    meanwhile was lost. Each let-go here waits until all have begun: one
+    after another, none would finish."""
+    import threading
+    plug("/dev/input/event1", KBD, 11)
+    plug("/dev/input/event3", MSE, 13)
+    plug("/dev/input/event4", KBD, 14)
+    cap._open_devices()
+    cap.set_suppress(True, True)
+    devs = list(cap._paths.values())
+    assert len(devs) == 3 and all(d.grabbed for d in devs)
+    together = threading.Barrier(len(devs), timeout=1.0)
+    back = []
+
+    def all_at_once(d):
+        together.wait()
+        d.grabbed = False
+        back.append(d.path)
+    for d in devs:
+        d.ungrab = lambda d=d: all_at_once(d)
+    cap.set_suppress(False, False)
+    assert sorted(back) == sorted(cap._paths) and not cap._taken
+
+
+def test_a_let_go_that_never_returns_holds_the_reading_thread_a_moment_only(
+        cap, monkeypatch):
+    """Nothing may hold the thread that reads the mice and keyboards (P1):
+    a let-go stuck in the kernel is waited for a moment, and the device
+    counts as given back - as one that failed always has."""
+    import threading
+    import time
+    from link import capture_linux
+    monkeypatch.setattr(capture_linux, "LET_GO_WAIT_S", 0.05, raising=False)
+    mouse = a_mouse(cap)
+    cap.set_suppress(True, True)
+    stuck = threading.Event()
+    mouse.ungrab = lambda: stuck.wait(2)
+    began = time.monotonic()
+    cap.set_suppress(False, False)
+    took = time.monotonic() - began
+    stuck.set()
+    assert took < 1.0 and not cap._taken
+
+
+def test_a_device_is_given_back_by_the_standard_librarys_call(monkeypatch):
+    """python-evdev's own let-go keeps Python's lock while the kernel waits,
+    so the threads would still go one after another: the call is made
+    through fcntl, which lets go of it - EVIOCGRAB with 0, as python-evdev
+    makes it. Where that fails, python-evdev's."""
+    import sys
+    import types
+    from link import capture_linux
+    calls = []
+    fake = types.SimpleNamespace(ioctl=lambda *a: calls.append(a))
+    monkeypatch.setitem(sys.modules, "fcntl", fake)
+
+    class Dev:
+        fd, ungrabbed = 7, False
+
+        def ungrab(self):
+            self.ungrabbed = True
+    d = Dev()
+    capture_linux._hand_back(d)
+    assert calls == [(7, 0x40044590, 0)] and not d.ungrabbed
+
+    def refused(*a):
+        raise OSError(22, "Invalid argument")
+    fake.ioctl = refused
+    capture_linux._hand_back(d)
+    assert d.ungrabbed
+
+
 def test_after_a_bounce_a_count_goes_by_the_moment_it_was_made(cap):
     """Over the edge and back within a second, twice: let go, taken, let
     go again. A frame made while it was the desktop's the first time, and
