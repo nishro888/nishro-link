@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 ## Versions
 
@@ -13,6 +13,12 @@
   helper and the two window helpers now end with one line when the
   service does not answer. Only that (his choice): no wider guard
   around every helper.
+- **1.2.2 - being made (2026-12-28)**, the maintainer's "yes, start
+  1.2.2": the two small ones of item 5 below, each with a test that
+  failed without it - the release title's space, and `clip.py`'s file
+  addresses written without `as_uri`. On `release/1.2.2`. His standing
+  word (2026-12-27): publish as soon as a change is ready and checked on
+  both computers; the tag still waits for his yes.
 - **1.1.0 was built, checked by the tooling and dated, but never released.**
   The maintainer's choice (2026-10-21): one release, 1.2.0, carries it. The
   CHANGELOG has its entries under the coming version.
@@ -450,7 +456,7 @@
    published files.
 5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
    - **Two small ones found at the release** (the maintainer: after
-     1.2.0): the Release workflow names the release "Nishro Link 1.2.0 ",
+     1.2.0) - **in 1.2.2** (Versions, above): the Release workflow names the release "Nishro Link 1.2.0 ",
      as `print(__version__, __stage__)` leaves a space when the stage is
      empty (the title was put right by hand, and again for 1.2.1); and `clip.py` gives Files
      its addresses by `PurePosixPath.as_uri()`, deprecated in Python 3.14

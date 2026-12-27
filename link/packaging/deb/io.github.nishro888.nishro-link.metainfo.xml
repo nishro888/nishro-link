@@ -58,6 +58,13 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.2" date="2026-12-28">
+      <description>
+        <p>Fixed: on Linux, the address of a copied file is made without a
+        Python function that newer Pythons remove, so copying files keeps
+        working there.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-27">
       <description>
         <p>Fixed: on Linux, a box could say Nishro Link had closed
