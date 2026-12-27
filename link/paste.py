@@ -51,6 +51,9 @@ LISTED_S = 60.0                 # how long the other computer is given to start 
 RETRY_S = 30.0                  # how soon the pad tries again a helper that did not start
 REST_S = 10.0                   # a helper nothing needs is let go of after this long:
                                 # longer than a drop may take (node.DROP_WAIT_S)
+REVIVE_S = 2.0                  # a helper kept up that went is started again after this
+REVIVE_MAX_S = 300.0            # long - and, while none can start, less often, up to this
+UP_S = 60.0                     # up this long, a helper had worked; one gone sooner had not
 
 
 class _Copy:
@@ -126,6 +129,11 @@ class PasteBroker:
         self._current = None            # the seq whose promise is on the clipboard
         self._keep = True               # up all the time, for drags - or only when needed
         self._used = time.monotonic()   # when it was last needed
+        self._stopped = False
+        self._wait = REVIVE_S           # how long the next try waits (_come_back)
+        self._back_gen = 0              # the try waiting; a newer one replaces it
+        self._back_due = False          # one is waiting
+        self._said = False              # a start that failed, said - until one says hello
         self._srv = socket.socket()
         self._srv.bind(("127.0.0.1", 0))
         self._srv.listen(2)
@@ -223,6 +231,53 @@ class PasteBroker:
         must be there the moment a drag crosses. Off the input path."""
         threading.Thread(target=self._helper, daemon=True, name="paste-start").start()
 
+    def revive(self) -> None:
+        """A person's desktop has just started (Node._desktop_started): a
+        helper kept up and not there is started in it now, not at the next
+        try (_come_back), which may be minutes away. Never waits.
+
+        Seen on the AIO (2026-12-27): after a logout and a login no sign came
+        by the pointer. The helper that draws it had gone with the old
+        session, and nothing started another - only a drag's pad, files
+        pasted from over there, or a restart of Nishro Link did. The same
+        after a boot, when the service starts before anyone has logged in."""
+        with self._lock:
+            if self._stopped or not self._keep or self._ch is not None:
+                return
+            self._back_gen += 1                 # the try waiting gives way to this one
+            self._back_due = False
+            self._wait = REVIVE_S
+        self.ensure()
+
+    def _come_back(self) -> None:
+        """A helper kept up has gone - its session ended, or it did - or one
+        could not be started: try again later. A crash or a quick login is
+        over in a moment (REVIVE_S); at the login screen none can start, and
+        a helper that fails as it starts would be started over and over, so
+        each try waits twice as long as the last, up to REVIVE_MAX_S - a
+        desktop starting tries at once (revive). One try waits at a time.
+        A helper that said hello and went within UP_S counts as one that
+        failed (_serve): its tries go on growing."""
+        with self._lock:
+            if self._stopped or not self._keep or self._back_due:
+                return
+            self._back_gen += 1
+            gen, after = self._back_gen, self._wait
+            self._wait = min(REVIVE_MAX_S, max(RETRY_S, after * 2))
+            self._back_due = True
+        t = threading.Timer(after, self._back, args=(gen,))
+        t.daemon = True
+        t.start()
+
+    def _back(self, gen: int) -> None:
+        with self._lock:
+            if gen != self._back_gen:
+                return                          # a newer try took its place
+            self._back_due = False
+            if self._stopped or not self._keep or self._ch is not None:
+                return
+        self._helper()                          # failing, it asks for the next try
+
     def keep(self, on: bool) -> None:
         """Whether the helper stays up all the time - for drags, which must
         find their pad the moment they cross - or only while files copied
@@ -263,6 +318,7 @@ class PasteBroker:
 
     def stop(self) -> None:
         with self._lock:
+            self._stopped = True
             old = self._forget_all()
             ch, self._ch = self._ch, None
         self._remove(old)
@@ -283,12 +339,21 @@ class PasteBroker:
             try:
                 self._proc = self.launch(self.port, self.token)
             except Exception as e:
-                self.log(f"clipboard: the paste helper could not be started ({e!r})")
+                self._failed(f"clipboard: the paste helper could not be started ({e!r})")
                 return None
             if self._proc is None or not self._hello.wait(HELLO_S):
-                self.log("clipboard: the paste helper did not start")
+                self._failed("clipboard: the paste helper did not start")
                 return None
             return self._ch
+
+    def _failed(self, why: str) -> None:
+        """Said once until a helper has been up a while again (UP_S): at the
+        login screen every try fails, and the journal would have one line
+        per try. Kept up, it is tried again (_come_back)."""
+        if not self._said:
+            self._said = True
+            self.log(why)
+        self._come_back()
 
     def _accept(self) -> None:
         while True:
@@ -301,6 +366,7 @@ class PasteBroker:
 
     def _serve(self, sock) -> None:
         ch = protocol.LineChannel(sock)
+        up_at = None                            # when it said hello
         try:
             sock.settimeout(HELLO_S)
             hello = ch.recv()
@@ -310,7 +376,7 @@ class PasteBroker:
             sock.settimeout(None)
             with self._lock:
                 old, self._ch = self._ch, ch
-                self._used = time.monotonic()
+                self._used = up_at = time.monotonic()
             if old is not None:
                 old.close()
             self._hello.set()
@@ -323,13 +389,22 @@ class PasteBroker:
         except (OSError, protocol.ProtocolError):
             pass
         finally:
-            old = []
+            old, went = [], False
             with self._lock:
-                if self._ch is ch:
-                    self._ch = None
+                if self._ch is ch:              # not let go of (_rest, stop): it went
+                    self._ch, went = None, True
                     old = self._forget_all()    # its promises went with it
+                    if up_at is not None and time.monotonic() - up_at >= UP_S:
+                        # It had worked: the next try soon, and said if it fails.
+                        # Not at its hello - seen on the AIO (2026-12-27): one
+                        # started as a session ended said hello, then found no
+                        # display to open. Taken as working there, one that can
+                        # never open its window would be started over and over.
+                        self._wait, self._said = REVIVE_S, False
             self._remove(old)
             ch.close()
+            if went:
+                self._come_back()               # if it is kept up
 
     def _on(self, msg: dict) -> None:
         t, seq = msg.get("t"), msg.get("seq")
