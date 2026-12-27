@@ -77,8 +77,10 @@ Install over the previous version, as a user would.
 - [ ] **The pointer's start:** with Nishro Link quit on the other computer,
       restart the service here: about two seconds later the pointer jumps
       once, to where GNOME starts it (nine tenths of the way across and
-      down the main monitor). Then, without crossing first, a copy's sign
-      is at the pointer. With the other computer connected, restart the
+      down the main monitor). Open Nishro Link on the other computer
+      again; once connected, without crossing first, a copy's sign is at
+      the pointer (no sign while nothing is connected). With the other
+      computer connected, restart the
       service here again: nothing jumps, once it is connected again within
       those two seconds (the usual case) - the other computer has taken the
       pointer back meanwhile. Bring the pointer back with this computer's
