@@ -235,6 +235,10 @@ class Sign:
         except Exception:
             pass                        # placed by the tail alone
         self.window.move(*signs.place((px, py), (w, h), work))
+        # The size it is placed by. Seen on the AIO: a GTK window grows to
+        # what it holds but never shrinks back, so after "Pasted from" a long
+        # name every "Copied" was a dark bar three times the word.
+        self.window.resize(w, h)
         showing = self.t0 is not None
         self.t0 = self.clock() - (signs.IN_S if showing else 0.0)
         self._opacity(0.0 if not showing else signs.OPACITY / 255)
