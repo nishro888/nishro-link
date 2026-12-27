@@ -4,6 +4,39 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-28 - 1.2.2 built, installed, published
+
+- **The tests, on `release/1.2.2` (`fc74495`, #78):** the two new tests
+  failed without their fixes (`'1.2.1 \n' != '1.2.1\n'` from the
+  workflow's own title line; `file_list_text` with `as_uri` taken away).
+  The laptop's whole suite (Windows 10, Python 3.11): 3,075 passed,
+  9 skipped, exit 0, 12 min. The AIO, from a source copy of the same
+  commit, no display (Python 3.14.4): 2,644 passed, 358 skipped, exit 0;
+  the warnings went from 5 to 1, the `as_uri` ones gone (PyGObject's
+  `GLib.unix_signal_add_full` left); `test_clip.py` with
+  `-W error::DeprecationWarning`: 84 passed, 4 skipped (Windows' own).
+  Against the installed 1.2.1 only `link/__init__.py` and `link/clip.py`
+  differed. CI 15 of 15.
+- **The build, from `main` (`7390cdf`, the same tree):** the Release
+  workflow by hand, published nowhere. Both scanned clean, the setup
+  version 1.2.2 with no mark of the web. The `.deb`: 147 entries, all
+  root's, its 67 `.py` files `main`'s byte for byte; on the AIO (read
+  only) the same paths as the installed 1.2.1 and exactly four files
+  differ: `link/__init__.py`, `link/clip.py`, the Debian changelog and
+  the metainfo.
+- **Installed over 1.2.1**, with the maintainer's click and password:
+  the laptop's setup, `/SILENT`, 22 s, the AIO connected again 7 s after
+  the new service started; the AIO's `pkexec apt-get install` once,
+  `dpkg --verify` silent, version 1.2.2, the laptop connected a second
+  after the service started, one helper of each kind, nothing at warning
+  or worse, `/var/crash` unchanged.
+- **The tag `v1.2.2`** on `7390cdf`, on the maintainer's yes after the
+  installs. Published: "Latest", the setup, the `.deb` and `SHA256SUMS`,
+  which both match; both scan clean; the setup not signed. The `.deb`
+  holds the same files as the AIO's, but for the build's time in its
+  Debian changelog. **The title came out "Nishro Link 1.2.2"**, with no
+  trailing space: the fix's first real run.
+
 ## 2026-12-27 (late night) - 1.2.1 built, installed, published
 
 - **The build, from `main` (`59fbe6e`, #76):** the Release workflow by

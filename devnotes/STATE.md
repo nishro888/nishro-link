@@ -4,8 +4,8 @@
 
 ## Versions
 
-- **Published:** v1.2.1, "Latest" (2026-12-27); before it v1.2.0 (the
-  same day) and v1.0.1 (2026-09-29).
+- **Published:** v1.2.2, "Latest" (2026-12-28); before it v1.2.1 and
+  v1.2.0 (2026-12-27) and v1.0.1 (2026-09-29).
 - **1.2.1 - published 2026-12-27**: the tag `v1.2.1` on `59fbe6e` (#76),
   the maintainer's "1.2.1 now" (TESTLOG 2026-12-27, late night). One fix. On the AIO, Ubuntu's box said Nishro Link had closed
   unexpectedly: a paste helper started again by the box's Relaunch
@@ -13,12 +13,13 @@
   helper and the two window helpers now end with one line when the
   service does not answer. Only that (his choice): no wider guard
   around every helper.
-- **1.2.2 - being made (2026-12-28)**, the maintainer's "yes, start
-  1.2.2": the two small ones of item 5 below, each with a test that
-  failed without it - the release title's space, and `clip.py`'s file
-  addresses written without `as_uri`. On `release/1.2.2`. His standing
-  word (2026-12-27): publish as soon as a change is ready and checked on
-  both computers; the tag still waits for his yes.
+- **1.2.2 - published 2026-12-28**: the tag `v1.2.2` on `7390cdf` (#78),
+  the maintainer's "yes, start 1.2.2" (TESTLOG 2026-12-28). The two small
+  ones of item 5 below, each with a test that failed without it: the
+  release title's space, and `clip.py`'s file addresses written without
+  `as_uri`. Its title came out right with no hand fix. The maintainer's
+  standing word (2026-12-27): publish as soon as a change is ready and
+  checked on both computers; the tag still waits for his yes.
 - **1.1.0 was built, checked by the tooling and dated, but never released.**
   The maintainer's choice (2026-10-21): one release, 1.2.0, carries it. The
   CHANGELOG has its entries under the coming version.
@@ -353,7 +354,11 @@
     one per feature. The last checks by the two suites and by scripts,
     the maintainer's choice: no more by hand (TESTLOG 2026-12-27,
     evening). Then the dates moved to the tag's day, here.
-  - The local branches as they were before squashing: `backup/<name>`.
+  - The local branches as they were before squashing were kept as
+    `backup/<name>`. On 2026-12-28 they went with the other old local
+    branches (108 in all), after one bundle of all of them was saved on
+    the laptop; kept: `feat/keyboard-sign`, `feat/window-capture`,
+    `feat/drag-and-drop`.
   - Lite mode, measured on the laptop: 69 MB in Full, 56 MB in Lite; no CPU
     saving shown. Still to see: a day's memory (one step of 1 MB in the
     service is unexplained) and a computer with 8 GB.
@@ -363,9 +368,9 @@
 - **The Windows laptop** (Windows 10 22H2, the hub) and **the Ubuntu AIO**
   (Ubuntu 26.04, GNOME on Wayland, 2.4 GHz Wi-Fi with Ubuntu's default power
   saving).
-- Both run 1.2.1 (TESTLOG 2026-12-27, late night): the Release
-  workflow's build of `59fbe6e` made by hand before the tag, installed
-  over 1.2.0 - the laptop's setup, the AIO's `.deb`. The published `.deb`
+- Both run 1.2.2 (TESTLOG 2026-12-28): the Release workflow's build of
+  `7390cdf` made by hand before the tag, installed over 1.2.1 - the
+  laptop's setup, the AIO's `.deb`. The published `.deb`
   holds the same files but one line, the build's time in its Debian
   changelog; the published setup is from the same commit.
 - Before them, 1.2.0 as published (TESTLOG 2026-12-27, night). The
@@ -456,7 +461,7 @@
    published files.
 5. **Only after 1.2.0 is out**, in the maintainer's order, one at a time:
    - **Two small ones found at the release** (the maintainer: after
-     1.2.0) - **in 1.2.2** (Versions, above): the Release workflow names the release "Nishro Link 1.2.0 ",
+     1.2.0) - **done, in 1.2.2** (Versions, above): the Release workflow names the release "Nishro Link 1.2.0 ",
      as `print(__version__, __stage__)` leaves a space when the stage is
      empty (the title was put right by hand, and again for 1.2.1); and `clip.py` gives Files
      its addresses by `PurePosixPath.as_uri()`, deprecated in Python 3.14
