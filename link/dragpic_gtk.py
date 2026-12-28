@@ -71,7 +71,8 @@ box.nl-sign.nl-warn image { color: #ffb900; }
 """
 # The sign by the pointer (Sign): the icon theme's own.
 SIGN_ICONS = {"copy": "edit-copy-symbolic", "cut": "edit-cut-symbolic",
-              "paste": "edit-paste-symbolic", "warn": "dialog-warning-symbolic"}
+              "paste": "edit-paste-symbolic", "warn": "dialog-warning-symbolic",
+              "game": "input-gaming-symbolic"}
 SIGN_FRAME_MS = 16
 
 

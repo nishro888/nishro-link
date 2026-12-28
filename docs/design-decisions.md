@@ -614,6 +614,23 @@ same on Wayland, X11 and the login screen, at the price of the `input` group.
 
 ---
 
+### Games read movement, not positions
+
+Until 1.3, the far pointer was always placed: a position went across and was
+put (`SetCursorPos`, an absolute uinput device). A game that turns with the
+mouse reads the mouse itself - Raw Input, or Pointer Lock in a browser - and
+a placed pointer is no movement there, so it saw nothing. Sending movement
+all the time would have made the far pointer drift from where the driving
+computer thinks it is (each system accelerates movement its own way) and
+broken the edges, so movement goes only while a game holds the pointer, and
+the edges wait meanwhile. Only the computer the pointer is on can tell that
+a game holds it: the cursor shut in a rectangle (`ClipCursor`), or hidden
+under a window that covers its monitor. That computer says so, every second
+while it lasts, and where the pointer is when it ends. Considered and not
+taken: game mode always sending movement (the edges); an automatic game
+mode with no switch (a hidden pointer over a full-screen video looks the
+same); a list of known games (never complete).
+
 ## 13. A system service, and on Windows a desk agent
 
 **Decision.** Nishro Link runs as a **system service** on both systems, so it

@@ -1,6 +1,31 @@
 # State
 
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
+
+## Now - game mode
+
+Asked for by the maintainer (2026-12-29): "raw mouse for games, also for
+browser games, and ... a game mode so mouse and keyboard inputs gets
+prioritized properly", switched in the window, the tray's menu and with a
+shortcut that shows the new state for a moment; while a game holds the
+pointer, the edges wait (his choice). One development at a time: this
+first, then the clipboard fetched only at a paste, the keyboard sign and
+window capture.
+
+- **Phase 1, `feat/game-mode`:** the switch (Home, tray, Ctrl + left Alt +
+  G; one for the group, decided by the hub as Caps Lock is), a Windows
+  computer seeing a game hold its pointer and saying so, the driving
+  computer sending its mouse's counts (`r`) with the edges paused, the
+  program's priority raised, the signs. Real raw input on the laptop gets
+  exactly the counts sent (TESTLOG 2026-12-29).
+- **Next, phase 2:** the counts of a Windows mouse before Windows' pointer
+  speed (Raw Input in the capture: it still sees what the hook swallows,
+  TESTLOG 2026-12-29), and a game on Linux - the virtual device has no
+  relative axes (`REL=140`, the wheels only, on the AIO), and on Wayland
+  only the desktop knows that a window has locked the pointer; how to tell
+  is the maintainer's choice.
+- **Not yet:** a real game on either computer - it needs the build
+  installed on both.
 
 ## Versions
 
@@ -547,7 +572,8 @@
   asks every time - both by Wayland's rules, both in the manual.
 - **GNOME Files' clipboard types**: covered by the tests, not yet seen on the
   AIO.
-- GNOME's Locate Pointer ripple has never been seen working on the AIO.
+- GNOME's Locate Pointer ripple: seen on the AIO at last (2026-12-27,
+  F4: two finds in a row, two ripples - TESTLOG 2026-12-27).
 - The `.deb`'s remove path is tested by code review only.
 - The real-machine sleep test of the dead-link fix (`6906f09`) is pending.
 - Seen once (0.15.x): control flapping between machines ~3 times a second;

@@ -207,6 +207,67 @@ Lock still follows the group's, and its Num Lock is pressed there
 The capture sets them itself: each heartbeat, a held keyboard is given the
 virtual device's lamps, which are the desktop's (`LinuxCapture.show_lights`).
 
+### Game mode: movement for a game that holds the pointer
+
+The pointer on another computer is placed, never moved: a position goes
+across (`p`), and the computer it is on puts its pointer there
+(`SetCursorPos`, or an absolute uinput device). A game that turns its view
+with the mouse does not look at the pointer: it reads the mouse itself (Raw
+Input or DirectInput on Windows; relative pointer events on Wayland), and a
+browser game does the same through the Pointer Lock API. Placing the pointer
+is not a mouse movement there, so such a game saw nothing from another
+computer's mouse. Asked for (the maintainer, 2026-12-29): "raw mouse for
+games, also for browser games, and ... a game mode so mouse and keyboard
+inputs gets prioritized properly", switched in the window, the tray's menu
+and with a shortcut, with a sign for a moment at each change.
+
+- **One switch for the group**, decided as Caps Lock is: a member's change
+  goes to the hub (`gamenow`), the hub makes it the group's and tells
+  everyone (`game`), and a computer that joins is told it, on or off - so
+  one that kept it on through the hub's restart is told off. It is not
+  kept: every start is out of game mode, so nobody finds it on by surprise.
+  **Ctrl + left Alt + G** switches it on any computer (`capture_win`,
+  `capture_linux`); the right Alt is AltGr, which types letters on some
+  layouts, so it does not count. The key is kept from going across.
+- **Only the computer the pointer is on can see that a game holds it**
+  (`game.held_now`, Windows): the pointer shut in a rectangle smaller than
+  the screens (`ClipCursor`, which games and Chrome's pointer lock use), or
+  hidden while the window in front covers its whole monitor (a full-screen
+  game). Watched only in game mode, only while another computer drives the
+  pointer, and from the injector, at the moves it plays: no thread, no
+  timer.
+- **While it does, the driving computer sends movement, not positions**
+  (`r`): its mouse's own counts, which the far side plays as a relative
+  move (`SendInput` without `MOUSEEVENTF_ABSOLUTE`). That is what Raw Input
+  reads. The edges of the screen are paused - the driving computer's idea
+  of the pointer stays where the hold began - so turning in a game never
+  crosses to another screen (the maintainer's choice: "Edge paused").
+- **The hold is said again every second** (`held`, to the computer driving)
+  and forgotten after three, so one that went quiet mid-game cannot keep
+  the pointer for good. A new holder of the baton is told at once. Game
+  mode switched off mid-game, the hold ends - on both computers - when the
+  injector has let go and said where the pointer is. Not before: that
+  would never be said, and the driving computer would send positions from
+  where the hold began, putting the pointer back there for a moment.
+- **When the game lets go**, the computer the pointer is on says where the
+  pointer is, and the driving computer carries on from there, so nothing
+  jumps.
+- **No frame of movement is lost.** A position may be dropped from a full
+  queue, as the next one replaces it; a movement cannot, as each is part of
+  a turn. Movements one after another are added together instead, in the
+  queue as on the wire (`protocol.collapse`, `LineChannel.send`).
+- **Priority**: in game mode the program runs above normal (Windows
+  `ABOVE_NORMAL_PRIORITY_CLASS`; on Linux the service is root and its
+  threads get a nice of -5), so a busy computer does not keep the mouse
+  waiting. Shaking the mouse does not find the pointer: a game shakes it.
+- **Older versions.** A 1.2 never says a game holds the pointer, so it is
+  never sent movement; a 1.2 that drives sends positions, which a 1.3 with
+  a game holding its pointer plays as the movement between them.
+- **Not yet**: a game on Linux (the virtual device has no relative axes, and
+  on Wayland only the desktop knows whether a window has locked the
+  pointer), and the counts of a Windows mouse before Windows' pointer speed
+  (the hooks see them after it; Raw Input would give them as they come).
+
 ---
 
 ## 4. Safety properties
@@ -544,6 +605,22 @@ Only the hub sends `caps`; a member's is dropped like every hub-only message.
 the one a computer is sent as it joins has an empty `by`. The rules are in
 section 3. (An early draft had the baton carry the lock keys, `toggles`; no
 version ever sent it.)
+
+### Game mode
+
+```jsonc
+{"t":"gamenow","on":true}                              // member -> hub: switched here
+{"t":"game","on":true,"by":"aio"}                      // hub -> everyone: the group's
+{"t":"held","e":8,"on":true,"s":"aio","x":0.5,"y":0.5,"to":"laptop"}  // a game holds it
+{"t":"r","e":8,"x":-3,"y":1,"to":"aio"}                // movement while it does
+```
+
+`game` is hub-only, like `caps`. `held` goes from the computer the pointer is
+on to the one driving it, every second while a game holds the pointer; with
+`"on":false`, `x` and `y` say where the game left it. `r` carries the driving
+mouse's counts; two in a row for the same computer and epoch are added
+together, and a full queue adds a new one to the last instead of dropping it.
+Section 3 has the rules.
 
 ### Health
 

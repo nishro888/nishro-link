@@ -78,8 +78,10 @@ def test_what_it_says():
     assert signs.pasted("aio") == ("Pasted from aio", "paste")
     assert len(signs.pasted("x" * 200)[0]) == 60
     assert signs.NOT_PASTED == ("Not pasted", "warn")
+    from link import game
     assert {i for _t, i in (signs.copied(), signs.copied(True), signs.pasted("a"),
-                            signs.NOT_PASTED)} == set(signs.ICONS)
+                            signs.NOT_PASTED, game.sign(True), game.sign(False))
+            } == set(signs.ICONS)
 
 
 def test_it_comes_in_stays_and_fades_then_is_gone():

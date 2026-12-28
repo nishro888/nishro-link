@@ -35,6 +35,7 @@ from . import keymap, pointer_accel
 from .inject import VIRTUAL_DEVICE_NAME
 
 KEY_LEFTCTRL, KEY_RIGHTCTRL = 29, 97
+KEY_LEFTALT, KEY_RIGHTALT, KEY_G = 56, 100, 34   # game mode: Ctrl + left Alt + G
 KEY_A, BTN_LEFT, REL_X = 30, 272, 0   # for should_capture, which takes no evdev
 # A keyboard's media keys - mute, volume, play, next, previous, stop, and
 # brightness with them - usually come on a device of their own ("... Consumer
@@ -143,6 +144,7 @@ class LinuxCapture:
         self._event_clock = time.time
         self._lamps = {}          # path -> the LAMPS it has, for show_lights
         self._held = set()
+        self._hot = set()            # a shortcut's key, kept from the computer it goes to
         # Keys pressed while their keyboard was the desktop's: code -> the
         # device. Its keyboard is not taken until they are let go - see _regrab.
         self._here = {}
@@ -512,6 +514,19 @@ class LinuxCapture:
                     with self._lock:
                         self._here.pop(code, None)
                         self._regrab()           # its keyboard may go over now
+            if code == KEY_G and (code in self._hot or (
+                    val == 1 and game_keys(self._held))):
+                # Game mode's shortcut (game.py): never sent to the computer
+                # the keys go to, nor its repeats or its release. A keyboard
+                # this computer's desktop has - the pointer here - gets it
+                # too: nothing can be kept from it without taking the
+                # keyboard, and GNOME gives Ctrl+Alt+G to nothing.
+                if val == 1 and code not in self._hot:
+                    self._hot.add(code)
+                    self.sink.on_hotkey("game")
+                elif val == 0:
+                    self._hot.discard(code)
+                return
             # Only a FRESH press can trip the failsafe; otherwise holding both
             # Ctrls would fire it over and over as the repeats arrived.
             if val == 1 and {KEY_LEFTCTRL, KEY_RIGHTCTRL} <= self._held:
@@ -616,6 +631,13 @@ class LinuxCapture:
         if acc is not None and acc.settings != settings:
             acc.configure(*settings)
         return acc
+
+
+def game_keys(held) -> bool:
+    """Ctrl, and the LEFT Alt without the right one (AltGr on many
+    layouts), held: with G, game mode's shortcut."""
+    return (bool(held & {KEY_LEFTCTRL, KEY_RIGHTCTRL}) and KEY_LEFTALT in held
+            and KEY_RIGHTALT not in held)
 
 
 def _hand_back(d) -> None:

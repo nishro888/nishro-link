@@ -1081,3 +1081,37 @@ def test_the_settings_reach_the_reading_thread(cap, monkeypatch):
     finally:
         cap.stop()
         t.join(1)
+
+
+# ------------------------------------------------- game mode's shortcut
+class KeysAndHotkeys(Keys):
+    def __init__(self):
+        super().__init__()
+        self.hot = []
+
+    def on_hotkey(self, name):
+        self.hot.append(name)
+
+
+@pytest.mark.parametrize("ctrl", [29, 97])
+def test_ctrl_left_alt_g_switches_game_mode_and_never_goes_across(cap, ctrl):
+    """Game mode's shortcut (game.py), on the AIO's keyboard: switched, and
+    the G - its repeats and its release too - never sent to the computer
+    the keys go to."""
+    dev = two_devices(cap)["Wireless Keyboard"]
+    cap.sink = KeysAndHotkeys()
+    for code, value in ((ctrl, 1), (56, 1), (34, 1), (34, 2), (34, 0), (56, 0), (ctrl, 0)):
+        press(cap, dev, code, value)
+    assert cap.sink.hot == ["game"]
+    assert not [k for k in cap.sink.keys if k[0] == 34]
+
+
+def test_altgr_g_or_ctrl_g_is_a_g(cap):
+    """The right Alt is AltGr on many layouts; Ctrl+G is a program's own."""
+    dev = two_devices(cap)["Wireless Keyboard"]
+    cap.sink = KeysAndHotkeys()
+    for code, value in ((29, 1), (100, 1), (34, 1), (34, 0), (100, 0),
+                        (34, 1), (34, 0), (29, 0)):
+        press(cap, dev, code, value)
+    assert cap.sink.hot == []
+    assert [k for k in cap.sink.keys if k[0] == 34] == [(34, 1), (34, 0), (34, 1), (34, 0)]

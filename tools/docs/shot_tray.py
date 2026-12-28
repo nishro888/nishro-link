@@ -157,7 +157,7 @@ DEVICES_MARK = 5
 marks = [(1, main[0]),
          (2, main[at["sharing"]]),
          (3, main[at["release"]]),
-         (4, main[at["lite"]]),
+         (4, union(main[at["lite"]], main[at["game"]])),     # Lite, and Game mode under it
          (DEVICES_MARK, union(main[DEVICES], *subr)),
          (6, main[at["open"]]),
          (7, main[at["hide"]]),
@@ -171,6 +171,8 @@ for n, r in marks:
     cx = PADL - 20
     if n == DEVICES_MARK:                    # its box spans both menus: badge at the row
         cy = (main[DEVICES][1] + main[DEVICES][3]) // 2
+    elif n == 4:                             # two rows: the badge at the first
+        cy = (main[at["lite"]][1] + main[at["lite"]][3]) // 2
     d.line((cx + 12, cy, r[0] - 2, cy), fill=AMBER, width=2)
     d.ellipse((cx - 12, cy - 12, cx + 12, cy + 12), fill=AMBER, outline=(20, 20, 20),
               width=2)

@@ -52,6 +52,13 @@ Message shapes:
              {"t":"k","e":N,"c":<evdev code>,"d":1|0|2}  2 = auto-repeat
   caps lock  {"t":"capsnow","on":b,"n":N}             member -> hub: mine changed
              {"t":"caps","on":b,"by":..,"n":N}        hub -> all: the group's
+  game mode  {"t":"gamenow","on":b}                   member -> hub: switched there
+             {"t":"game","on":b,"by":..}              hub -> all: the group's
+             {"t":"held","e":N,"on":b,"s":<screen>,"x":0..1,"y":0..1}
+                 -> the computer driving: a game holds the pointer here (or has
+                    let it go, and it is at x, y)
+             {"t":"r","e":N,"x":dx,"y":dy}            -> that screen's owner: the
+                 driving mouse's own counts, for the game holding the pointer
   health     {"t":"ping","i":N} / {"t":"pong","i":N}
   geometry   {"t":"geom","screens":[..]}
   clipboard  {"t":"clipmeta","origin":..,"seq":N,"formats":[..],"bytes":N}
@@ -438,6 +445,43 @@ def caps(on: bool, by: str = "", n: int = 0) -> dict:
     return {"t": "caps", "on": bool(on), "by": str(by), "n": int(n)}
 
 
+
+# --------------------------------------------------------------- game mode
+# One switch for the whole group, like Caps Lock (NodeCore.set_game): a member
+# says its switch moved, the hub decides and tells everyone. While it is on,
+# a computer whose screen has the pointer watches for a game holding it -
+# hidden and held in place, as a game or a browser's pointer lock does - and
+# tells the computer driving; that one then sends its mouse's own movement,
+# `r`, instead of positions, and the pointer stays in the game: no edge is
+# crossed until the game lets go. All four are new in 1.3.0. An older
+# computer ignores them: it never says `held`, so it is never sent `r`.
+def game_now(on: bool) -> dict:
+    """A member's game mode switch moved there, for the hub to make the
+    group's. An older hub passes it on to everyone, who take no notice."""
+    return {"t": "gamenow", "on": bool(on)}
+
+
+def game(on: bool, by: str = "") -> dict:
+    """The group's game mode, from the hub; `by` switched it (empty for a
+    computer that has just joined)."""
+    return {"t": "game", "on": bool(on), "by": str(by)}
+
+
+def held(on: bool, screen: str, nx: float, ny: float, epoch=None) -> dict:
+    """From the computer the pointer is on, to the one driving it: a game
+    holds the pointer here now - or has let go of it, and it is at nx, ny on
+    `screen` (normalised, as `pos`), where the driving computer picks it up."""
+    return _tag({"t": "held", "on": bool(on), "s": screen,
+                 "x": round(float(nx), 5), "y": round(float(ny), 5)}, epoch)
+
+
+def rel(dx: int, dy: int, epoch=None) -> dict:
+    """Movement for a game that holds the pointer: the driving mouse's own
+    counts, which a game reads as its own mouse's. Unlike a position, no
+    frame of these may be lost - each is part of a turn - so they are added
+    together, never dropped (collapse, LineChannel.send)."""
+    return _tag({"t": "r", "x": int(dx), "y": int(dy)}, epoch)
+
 # ------------------------------------------------------------------ health
 def ping(i: int) -> dict:
     return {"t": "ping", "i": int(i)}
@@ -480,9 +524,10 @@ def geom(screens) -> dict:
 # Messages only the hub may originate. A peer that sends one is not relayed
 # and not believed: every member of the group knows the password, but only the
 # hub decides who holds control, what the arrangement is and who is here - and
-# what the group's Caps Lock is, from what the members say of theirs.
+# what the group's Caps Lock and game mode are, from what the members say.
 HUB_ONLY = frozenset({"baton", "layout", "roster", "welcome", "removed",
-                      "rekey", "rename", "set_policy", "manage_result", "caps"})
+                      "rekey", "rename", "set_policy", "manage_result", "caps",
+                      "game"})
 
 # Answered on the link they arrived on, never routed or relayed.
 HOP_LOCAL = frozenset({"ping", "pong", "err", "ka"})
@@ -530,10 +575,17 @@ def clipdata(seq: int, fmt: str, i: int, n: int, v: str) -> dict:
 def collapse(batch, stats=None) -> list:
     """A batch of queued frames, minus any position superseded by the very
     next frame: same screen, same epoch, same addressee, and nothing else
-    between them. Order is kept; nothing but a stale position is removed."""
+    between them. Order is kept; nothing but a stale position is removed.
+    Movement for a game (`r`) next to more of the same is added into one
+    frame: the same movement, in fewer frames."""
     out = []
     for ev in batch:
         prev = out[-1] if out else None
+        if _adds_to(prev, ev):
+            out[-1] = _added(prev, ev)
+            if stats is not None:
+                stats.coalesced += 1
+            continue
         if (type(ev) is dict and type(prev) is dict and ev.get("t") == "p"
                 and prev.get("t") == "p" and prev.get("s") == ev.get("s")
                 and prev.get("e") == ev.get("e") and prev.get("to") == ev.get("to")
@@ -551,6 +603,19 @@ class _Seal:
 
     def __init__(self, sealer):
         self.sealer = sealer
+
+
+def _adds_to(prev, ev) -> bool:
+    """Is `ev` more game movement for the same computer, in the same epoch,
+    just after `prev`? Then the two are one movement (collapse)."""
+    return (type(ev) is dict and type(prev) is dict and ev.get("t") == "r"
+            and prev.get("t") == "r" and prev.get("e") == ev.get("e")
+            and prev.get("to") == ev.get("to") and len(prev) == len(ev))
+
+
+def _added(prev: dict, ev: dict) -> dict:
+    return dict(prev, x=int(prev.get("x", 0)) + int(ev.get("x", 0)),
+                y=int(prev.get("y", 0)) + int(ev.get("y", 0)))
 
 
 def _sheddable(frame) -> bool:
@@ -637,6 +702,11 @@ class LineChannel:
         # zooming until it was pressed again. Still never a wait (P1).
         with self._q.mutex:
             q = self._q.queue
+            if q and _adds_to(q[-1], event):
+                # A game's movement is never lost: added to the last one
+                # queued, it goes out with it - nothing is dropped.
+                q[-1] = _added(q[-1], event)
+                return
             for i, old in enumerate(q):
                 if _sheddable(old):
                     del q[i]

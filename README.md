@@ -67,6 +67,7 @@ another, and **whichever mouse you touch takes control** - there is no fixed
 | **Arrangement** | drag, snap, resize; bright lines show where the pointer crosses; changes apply everywhere at once, Ctrl+Z undoes |
 | **Wrap-around** | place a copy of a machine: right off the last screen comes back in on the first |
 | **Find the pointer** | shake the mouse: every screen darkens but a circle round the pointer, on whichever computer it is |
+| **Game mode** | games and browser games see the other computer's mouse as their own; the screen's edges wait while a game holds the pointer (Ctrl+Alt+G, the window or the tray) |
 | **Tray icon** | sharing on and off, release input and the devices, from the notification area or the top bar; the state in the icon; a notification when a device connects or drops; the same controls in the Linux dock's right-click menu |
 | **Monitors** | several per computer; plugged in or out, noticed within seconds |
 | **Clipboard** | text, images and files, both ways - copy files or folders on one computer, paste them in a folder on the other |
@@ -145,6 +146,8 @@ by step with pictures.
 - **Moving a window** is off by default; from a Linux computer the window shows
   on both screens (GNOME lets no program hide another's), and GNOME asks which
   window each time. Not for games or smooth video.
+- **Game mode** works for games on Windows for now; a game on Linux sees only
+  that computer's own mouse.
 - **Linux:** after a monitor is plugged in or out, restart Nishro Link on that
   computer for the pointer to use the new size (the arrangement updates on its
   own). *Find the pointer* works on GNOME only, for now.

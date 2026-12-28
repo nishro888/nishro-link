@@ -498,6 +498,19 @@ class App:
         self.btn_release.pack(side="left", padx=(BUTTON_GAP, 0))
         Tooltip(self.btn_release, kit, "Give this computer back its own mouse "
                                        "and keyboard - or press both Ctrl keys")
+        # Game mode (game.py), for every computer at once: here, with what
+        # must always be in reach - it is switched before a game and after.
+        row = tk.Frame(hero.body, bg=C["card"], cursor="hand2")
+        row.pack(anchor="w", pady=(12, 0))
+        self.game = tk.BooleanVar(value=False)
+        self.game_switch = Toggle(row, kit, self.game, command=self._toggle_game)
+        self.game_switch.pack(side="left")
+        self.game_label = tk.Label(row, text="Game mode", font=F["body"], bg=C["card"],
+                                   fg=C["ink"], cursor="hand2", anchor="w")
+        self.game_label.pack(side="left", padx=(10, 0))
+        for w in (row, self.game_label):
+            w.bind("<Button-1>", lambda _e: self.game_switch._flip())
+        Tooltip(self.game_label, kit, "For games - or press Ctrl+Alt+G")
         # The least it may be: its buttons, which are never cut.
         self._control_min = (self.btn_find.winfo_reqwidth() + BUTTON_GAP
                              + self.btn_release.winfo_reqwidth() + hero.edge)
@@ -1144,6 +1157,9 @@ class App:
             self.sharing.set(on)
         put(self.sharing_label, text="Sharing on" if on else "Sharing off",
             fg=C["ink"] if on else C["dim"])
+        game = bool(s.get("game"))
+        if self.game.get() != game:
+            self.game.set(game)
         self._notices(s)
 
         setup = s.get("setup")
@@ -1329,6 +1345,10 @@ class App:
     def _toggle(self) -> None:
         on = bool(self.sharing.get())
         self.api.command("/api/enable" if on else "/api/disable", {})
+        self._poll_now()
+
+    def _toggle_game(self) -> None:
+        self.api.command("/api/game", {"on": bool(self.game.get())})
         self._poll_now()
 
     def _confirm(self, title, text) -> bool:

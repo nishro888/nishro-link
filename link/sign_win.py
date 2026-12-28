@@ -37,8 +37,9 @@ BG = (32, 32, 36)                           # its colour (R, G, B)
 TEXT = (255, 255, 255)
 ACCENT = {"warn": (255, 185, 0)}            # the icon's colour; others ACCENT_OK
 ACCENT_OK = (96, 205, 255)
-# Segoe MDL2 Assets: Copy, Cut, Paste, Warning - Windows 10's own icons.
-GLYPH = {"copy": "\uE8C8", "cut": "\uE8C6", "paste": "\uE77F", "warn": "\uE7BA"}
+# Segoe MDL2 Assets: Copy, Cut, Paste, Warning, Game - Windows 10's own icons.
+GLYPH = {"copy": "\uE8C8", "cut": "\uE8C6", "paste": "\uE77F", "warn": "\uE7BA",
+         "game": "\uE7FC"}
 # In units of 1/96 inch, scaled to the monitor: the badge's padding,
 # corner and text.
 PAD_X, PAD_Y, GAP, RADIUS, POINT_SIZE = 9, 5, 7, 9, 10

@@ -27,7 +27,7 @@ OPACITY = 240                               # at its most, of 255
 # Where it stands: at the tail of the arrow - below it and to its right - in
 # units of 1/96 inch, scaled to the screen.
 TAIL = (14, 20)
-ICONS = ("copy", "cut", "paste", "warn")
+ICONS = ("copy", "cut", "paste", "warn", "game")   # game: game.sign
 
 
 def copied(cut: bool = False) -> tuple:

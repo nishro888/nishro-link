@@ -10,6 +10,20 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+### Added
+- **Game mode, for games played with another computer's mouse.** A game
+  that turns its view with the mouse - and a browser game that takes over
+  the pointer - reads the mouse's own movements, so it saw nothing from a
+  mouse on another computer. Switch on **Game mode** on Home, in the tray
+  icon's menu, or with **Ctrl+Alt+G** (the left Alt): while a game holds the
+  pointer, the mouse's movements go to it as movements, and the edges of the
+  screen wait, so turning round never takes the pointer to the next
+  computer. A sign by the pointer says when it goes on or off. One switch for
+  every computer connected, off at each start. In game mode Nishro Link
+  runs ahead of other programs, and shaking the mouse does not find the
+  pointer. For games on Windows, for now; the computer with the game and the
+  one with the mouse both need this version.
+
 ## [1.2.2] - 2026-12-28
 
 Works with every 1.x.

@@ -252,7 +252,7 @@ save(img, "home", [
     (3, box(app.chip, o)),
     (4, box(app.sharing_switch.master.master, o)),
     (5, box(app.hero_card, o, 0)),
-    (6, box(app.btn_find.master, o)),
+    (6, ubox(o, app.btn_find.master, app.game_switch.master)),
     (7, box(app.stat_card, o, 0)),
     (8, box(app._metrics, o, 0)),
     (9, box(app._prev_card, o, 0))])
