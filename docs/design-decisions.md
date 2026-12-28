@@ -629,7 +629,11 @@ under a window that covers its monitor. That computer says so, every second
 while it lasts, and where the pointer is when it ends. Considered and not
 taken: game mode always sending movement (the edges); an automatic game
 mode with no switch (a hidden pointer over a full-screen video looks the
-same); a list of known games (never complete).
+same); a list of known games (never complete). The counts sent are the
+mouse's own: Linux reads them from evdev, and Windows from raw input, asked
+for only while a game holds the pointer - the hooks see movement after
+Windows' pointer speed, which would make a game's aim depend on how fast
+the hand moved.
 
 ## 13. A system service, and on Windows a desk agent
 

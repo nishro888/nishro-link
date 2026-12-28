@@ -29,6 +29,9 @@ class FakeCapture:
     def set_suppress(self, m, k, here=False):
         self.suppress.append((m, k, here))
 
+    def set_raw(self, on):
+        self.raw = getattr(self, "raw", []) + [on]
+
     def note_injected(self, x, y):
         self.noted.append((x, y))
 
@@ -119,6 +122,17 @@ def test_the_nodes_input_is_played_by_the_agent(relay):
 def test_suppression_follows_the_node(relay):
     relay["cap_proxy"].set_suppress(True, True, False)
     wait(lambda: (True, True, False) in relay["cap"].suppress, "suppression")
+
+
+def test_game_modes_raw_counts_are_asked_of_the_agent_once_a_change(relay):
+    """A game holds the pointer the node drives: the agent's capture sends
+    the mouse's own counts. Asked as often as suppression, sent at a change."""
+    relay["cap_proxy"].set_raw(True)
+    relay["cap_proxy"].set_raw(True)
+    relay["cap_proxy"].set_raw(False)
+    wait(lambda: getattr(relay["cap"], "raw", []) == [True, False], "raw on, then off")
+    time.sleep(0.1)
+    assert relay["cap"].raw == [True, False]
 
 
 def test_the_agent_reports_the_screens_it_sees(relay):

@@ -49,6 +49,7 @@ class AgentHub:
         self.token = secrets.token_hex(16)
         self.sink = None
         self.suppress = (False, False, False)
+        self.raw = False                  # game mode: the mouse's own counts
         self._ch = None
         self._lock = threading.Lock()
         self._desk = None                 # the agent's desktop geometry
@@ -133,6 +134,8 @@ class AgentHub:
                 old.close()
             self._desk_name = hello.get("desk") or self._desk_name
             ch.send({"t": "sup", "a": list(self.suppress)})
+            if self.raw:
+                ch.send({"t": "raw", "a": [True]})
             self.connected.set()
             while not self._stop:
                 msg = ch.recv()
@@ -275,6 +278,12 @@ class AgentCapture:
         if s != self.hub.suppress:
             self.hub.suppress = s
             self.hub.send({"t": "sup", "a": list(s)})
+
+    def set_raw(self, on) -> None:
+        on = bool(on)
+        if on != self.hub.raw:
+            self.hub.raw = on
+            self.hub.send({"t": "raw", "a": [on]})
 
     def set_origin(self, x, y) -> None:
         pass                              # the agent measures its own desktop
@@ -428,6 +437,10 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
                             pass          # a resting place is not worth the reader
                 elif t == "sup":
                     capture.set_suppress(*msg.get("a", [False, False, False]))
+                elif t == "raw":
+                    raw = getattr(capture, "set_raw", None)
+                    if raw is not None:
+                        raw(bool((msg.get("a") or [False])[0]))
                 elif t in ("clip_seq", "clip_get", "clip_set"):
                     rid = msg.get("rid")
 

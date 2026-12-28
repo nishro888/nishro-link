@@ -14,8 +14,8 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("Windows hooks", allow_module_level=True)
 
-from link.capture_win import (WM_LDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL,  # noqa: E402
-                              WinCapture)
+from link.capture_win import (RAW_MISSES, WM_LDOWN, WM_MOUSEMOVE,  # noqa: E402
+                              WM_MOUSEWHEEL, WM_RAW, WinCapture)
 
 
 class FakeUser32:
@@ -28,6 +28,10 @@ class FakeUser32:
 
     def SetCursorPos(self, x, y):
         self.moves.append((x, y))
+        return True
+
+    def PostThreadMessageW(self, tid, msg, wparam, lparam):
+        self.posted = getattr(self, "posted", []) + [(tid, msg, wparam, lparam)]
         return True
 
 
@@ -382,3 +386,83 @@ def test_an_x_button_it_does_not_know_is_left_as_it_was():
     c.set_suppress(True, True)
     assert c._handle_mouse(WM_XDOWN, ev(0, 0, data=7 << 16)) is True
     assert s.buttons == []
+
+
+# ---------------------------------------------- game mode: the mouse's own counts
+def driving_a_game():
+    """Driving another computer, where a game holds the pointer: raw input
+    asked for, and had (as the hook thread's _raw_register leaves it)."""
+    c, u, s = cap()
+    c.set_suppress(True, False, cursor_here=False)
+    move(c, 700, 400)                      # the rest point
+    c.set_raw(True)
+    c._raw = True
+    return c, u, s
+
+
+def test_in_game_mode_the_mouses_own_counts_go_not_the_hooks():
+    """The hook sees a movement after Windows' pointer speed - 7 counts came
+    as 6 pixels on the laptop - and a game wants the counts. Raw input gives
+    them, for the same movement, which the hook still swallows."""
+    c, u, s = driving_a_game()
+    assert move(c, 706, 397) is True       # swallowed: this pointer stays put
+    c._raw_counts(7, -3)
+    assert s.motion == [(7, -3)]
+
+
+def test_counts_too_small_to_move_the_pointer_still_go():
+    """Slowly, Windows moves the pointer by nothing for a count or two; a
+    game turns by them all the same."""
+    c, u, s = driving_a_game()
+    c._raw_counts(1, 0)
+    c._raw_counts(0, 1)
+    assert s.motion == [(1, 0), (0, 1)]
+
+
+def test_raw_counts_go_only_while_a_game_is_driven():
+    c, u, s = cap()
+    c._raw = True
+    c._raw_counts(5, 5)                    # not driving anything
+    c.set_suppress(True, False, cursor_here=True)
+    c._raw_counts(5, 5)                    # the pointer is here, driven by another
+    c.set_suppress(True, False, cursor_here=False)
+    c._raw = False
+    c._raw_counts(5, 5)                    # no game holding it there
+    assert s.motion == []
+
+
+def test_when_raw_input_stops_coming_the_hooks_movement_goes_again():
+    """A mouse whose driver gives no raw input would turn nothing: after a
+    few movements with none, the hook's go as before - and the counts again
+    once raw input is back."""
+    c, u, s = driving_a_game()
+    ax, ay = c._anchor                     # parked in the middle, and pinned there
+    for i in range(1, RAW_MISSES + 1):
+        move(c, ax + i, ay)
+    assert s.motion == []
+    move(c, ax + 5, ay)
+    assert s.motion == [(5, 0)]
+    c._raw_counts(2, 2)
+    s.motion.clear()
+    move(c, ax + 4, ay)
+    assert s.motion == []
+
+
+def test_the_hook_thread_is_asked_only_at_a_change():
+    """set_raw is called as often as set_suppress, several times a second:
+    the hook's thread hears of a change, once."""
+    c, u, s = cap()
+    c._tid = 42
+    c.set_raw(True)
+    c.set_raw(True)
+    c.set_raw(False)
+    assert u.posted == [(42, WM_RAW, 1, 0), (42, WM_RAW, 0, 0)]
+
+
+def test_buttons_and_the_wheel_are_the_hooks_as_ever():
+    c, u, s = driving_a_game()
+    c._handle_mouse(WM_LDOWN, ev(700, 400))
+    c._handle_mouse(WM_MOUSEWHEEL, ev(700, 400, data=120 << 16))
+    c._raw_counts(0, 0)                    # raw input's own button report: no movement
+    assert s.buttons == [("left", True)] and s.wheel == [(0, 1)]
+    assert s.motion == []

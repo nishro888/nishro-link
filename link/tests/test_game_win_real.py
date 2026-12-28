@@ -218,3 +218,61 @@ def test_a_pointer_shut_in_a_rectangle_is_seen_as_held():
     # computer with no mouse plugged in, CI's, may show none at all).
     if not was and _cursor_showing(u):
         assert game.held_now() is False
+
+
+def test_the_capture_sends_a_games_counts_from_raw_input():
+    """capture_win in game mode, against the real Windows: its hidden window
+    gets raw input, and the counts are what it sends. No hook is set here -
+    the person's mouse and keyboard are never held by a test - only the
+    capture's own thread, with its window and its raw input. Movement the
+    person makes meanwhile is sent too, so ours are looked for in order."""
+    from link.capture_win import WinCapture
+
+    class Sink:
+        def __init__(self):
+            self.motion = []
+
+        def on_motion(self, dx, dy):
+            self.motion.append((dx, dy))
+
+    cap = WinCapture()
+    cap.sink = Sink()
+    up = threading.Event()
+
+    def thread():
+        cap._tid = ctypes.windll.kernel32.GetCurrentThreadId()
+        u = ctypes.WinDLL("user32")
+        u.PeekMessageW(ctypes.byref(wt.MSG()), None, 0, 0, 0)   # its message queue
+        up.set()
+        cap._pump()
+
+    t = threading.Thread(target=thread, daemon=True)
+    t.start()
+    assert up.wait(5)
+    inj = WindowsInjector()
+    inj.MARK = MARK
+    home = inj._pos()
+    try:
+        cap.set_suppress(True, False, cursor_here=False)   # flags only: no hook
+        cap.set_raw(True)
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not cap._raw:
+            time.sleep(0.02)
+        assert cap._raw, "raw input was not had"
+        sent = [(7, -3), (5, 4), (-2, 0), (0, -9)]
+        for dx, dy in sent:
+            inj._rel(dx, dy)
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not _in_order(sent, cap.sink.motion):
+            time.sleep(0.02)
+        assert _in_order(sent, cap.sink.motion), cap.sink.motion
+    finally:
+        inj.u.SetCursorPos(*home)
+        cap.stop()
+        t.join(3)
+    assert not t.is_alive() and not cap._raw
+
+
+def _in_order(want, got):
+    it = iter(got)
+    return all(any(g == w for g in it) for w in want)

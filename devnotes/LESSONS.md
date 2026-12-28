@@ -195,6 +195,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   the test passed, and only `-W error::pytest.PytestUnhandledThreadExceptionWarning`
   showed it (2026-12-29). **Works:** the file's own `make()` and a fake
   API.
+- **A stand-in Windows cannot catch a wrong name in a Windows structure.**
+  The capture's message loop read `msg.hwnd`; `ctypes.wintypes.MSG` calls
+  it `hWnd`. Every stand-in test passed; the first run against the real
+  Windows ended the thread with an AttributeError (2026-12-29). **Works:**
+  for new Windows calls, one test that runs them for real, holding nothing
+  of the person's (no hook; a hidden window).
 - **A test that paces its steps by sleeping measures the runner.** The
   frame's resize test sent a step every 50 ms from its own thread; on
   CI two came further apart than the frame's 250 ms wait, and it rightly

@@ -3357,6 +3357,11 @@ class Node:
             opener(True)
             self._mice_open = True
         self.capture.set_suppress(m, k, not self.core.cursor_is_remote())
+        raw = getattr(self.capture, "set_raw", None)
+        if raw is not None:
+            # A game holds the pointer we drive: the mouse's own counts
+            # (capture_win reads them as raw input; Linux's are already).
+            raw(self.core.game_held_there())
         if not open_ and self._mice_open:
             self._mice_open = False
             if opener is not None:
