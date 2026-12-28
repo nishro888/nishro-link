@@ -73,7 +73,12 @@ class Actions:
 
     `inject` entries are ("move_abs", x, y) | ("move_abs", x, y, DRIVEN)
     | ("button", name, down) | ("key", code, down) | ("wheel", dx, dy)
-    | ("caps", on) - Caps Lock made `on` here (NodeCore.local_caps).
+    | ("caps", on) - Caps Lock made `on` here (NodeCore.local_caps)
+    | ("move_rel", dx, dy) - a game's movement, as a mouse's own (NodeCore._on_input)
+    | ("game", on) - game mode on or off here: watch for a game holding the
+      pointer, or stop (NodeCore.set_game).
+    | ("game_watch", on) - the same for the injector alone, switching nothing:
+      a hold here ended with the pointer gone, and is watched for afresh.
     """
     send: list = field(default_factory=list)
     inject: list = field(default_factory=list)
@@ -171,6 +176,17 @@ class NodeCore:
         self._caps_n = 0                  # changes made here, numbered
         self._caps_waiting = None         # (n, on, when): ours, not yet answered
         self._caps_unsaid = False         # one made with nobody to tell
+        # Game mode, one for the group (set_game): the group's as the hub
+        # last said - on the hub, its own. Off whenever the program starts.
+        self.game = False
+        # A game holds the pointer on one of our screens now, as the injector
+        # last said (local_held), and when the computer driving was last told.
+        self.held_here = False
+        self._held_told = None
+        # Driving: computers whose game holds the pointer, owner -> when they
+        # last said so. Movement for one of them goes as its mouse's own
+        # counts, and the pointer stays there (_advance).
+        self._held_there = {}
 
         if is_hub:                       # the hub starts out holding its own baton
             self.baton.apply(self.arbiter.grant)
@@ -457,6 +473,8 @@ class NodeCore:
         """Only movement of a machine that is driving counts: movement that
         merely asks for control has not taken the pointer anywhere yet, and
         the spotlight would go up where the pointer used to be."""
+        if self.game:
+            return     # in a game a mouse shakes all the time: that is playing
         if self.find_on_shake and self.shake.feed(dx, dy, self._clock()):
             self.find(a)
 
@@ -670,6 +688,138 @@ class NodeCore:
         self._caps_n += 1
         return self._caps_n
 
+    # ------------------------------------------------------------ game mode
+    # Asked for (2026-12-29): "start raw mouse for games, also for browser
+    # games, and need a game mode so mouse and keyboard inputs gets
+    # prioritized properly" - switched by the person: in the window, the
+    # tray menu, and a shortcut. One for the group, as Caps Lock is: the hub
+    # decides, in the order the switches reach it, and tells everyone.
+    HELD_SAY_MS = 1000      # a hold is said again this often while it lasts
+    HELD_TTL_MS = 3000      # and forgotten by the driving computer after this
+
+    def set_game(self, on) -> Actions:
+        """This computer's switch moved. The hub's is the group's at once; a
+        member's is taken here too while the hub's answer comes, so with a
+        hub too old to answer, this computer is in game mode all the same."""
+        a = Actions()
+        on = bool(on)
+        if self.is_hub:
+            self._game_decided(a, on, self.node)
+        else:
+            self._game_is(a, on)
+            if self.online:
+                a.send.append(protocol.game_now(on))
+        return a
+
+    def game_reported(self, by: str, on) -> Actions:
+        """The hub: a member's switch moved there (protocol.game_now)."""
+        a = Actions()
+        if self.is_hub:
+            self._game_decided(a, bool(on), by)
+        return a
+
+    def _on_game(self, a: Actions, msg: dict) -> None:
+        if not self.is_hub:
+            self._game_is(a, bool(msg.get("on")))
+
+    def _game_decided(self, a: Actions, on: bool, by: str) -> None:
+        a.send.append(protocol.game(on, by))
+        self._game_is(a, on)
+
+    def _game_is(self, a: Actions, on: bool) -> None:
+        if on == self.game:
+            return
+        self.game = on
+        # The injector watches for a game holding the pointer only now, and
+        # says when one lets go even after this (local_held). A hold there
+        # is not forgotten here at the switch: until that computer says where
+        # the game left the pointer - at once, as its injector lets go - the
+        # moves go on as the game's, or they would be positions from where
+        # the hold began, and the pointer would go back there for a moment.
+        # Never said, it is forgotten all the same (game_tick).
+        a.inject.append(("game", on))
+
+    def local_held(self, on, x=None, y=None) -> Actions:
+        """The injector here: a game holds the pointer on our screen now - or
+        has let it go, and it is at x, y (pixels of our screen). The computer
+        driving is told: it sends its mouse's own movement while a game holds
+        the pointer, and picks the pointer up where the game left it."""
+        a = Actions()
+        on = bool(on) and self.game
+        was, self.held_here = self.held_here, on
+        screen = self.cursor.screen
+        if not self.layout.is_local(screen):
+            self.held_here = False
+            return a
+        if not on and x is not None and y is not None:
+            self.cursor.warp(screen, int(x), int(y))
+        if on == was:
+            return a
+        self._say_held(a)
+        return a
+
+    def _say_held(self, a: Actions) -> None:
+        holder = self.baton.holder
+        self._held_told = self._clock()
+        if holder in (None, self.node):
+            return               # our own mouse: the game has it already
+        nx, ny = self.cursor.norm()
+        a.send.append(dict(protocol.held(self.held_here, self.cursor.screen, nx, ny,
+                                         epoch=self.epoch), to=holder))
+
+    def _on_held(self, a: Actions, msg: dict) -> None:
+        """Driving: a game on that computer holds the pointer, or let it go."""
+        if protocol.is_stale(msg, self.epoch):
+            return
+        s = msg.get("s")
+        if s not in self.layout.names():
+            return
+        owner = self.layout.get(s).owner
+        if owner == self.node or not self.holds():
+            return
+        if msg.get("on"):
+            if self.game and self.layout.get(self.cursor.screen).owner == owner:
+                self._held_there[owner] = self._clock()
+            return
+        self._held_there.pop(owner, None)
+        if self.cursor.screen == s:
+            m = self.layout.get(s)
+            x, y = to_pixels(msg.get("x", 0.5), msg.get("y", 0.5), m.w, m.h)
+            self.cursor.warp(s, x, y)
+            if self.arbiter:
+                self.arbiter.move_cursor(s, x, y)
+
+    def game_tick(self) -> Actions:
+        """On the heartbeat: a hold said again while it lasts - to a new
+        holder at once - and one not said for HELD_TTL_MS forgotten, so a
+        computer that went quiet mid-game cannot keep the pointer for good."""
+        a = Actions()
+        now = self._clock()
+        if self.held_here:
+            if not self.game:
+                # Switched off mid-game: the injector lets go and says where
+                # the game left the pointer (local_held), which the computer
+                # driving carries on from. Not dropped before that - nothing
+                # would be said, and the pointer would jump - only if it
+                # never comes.
+                if self._held_told is None or now - self._held_told > self.HELD_TTL_MS:
+                    self.held_here = False
+            elif not self.layout.is_local(self.cursor.screen):
+                self.held_here = False
+                a.inject.append(("game_watch", True))   # watched afresh, not switched
+            elif self._held_told is None or now - self._held_told >= self.HELD_SAY_MS:
+                self._say_held(a)
+        for owner, at in list(self._held_there.items()):
+            if now - at > self.HELD_TTL_MS:
+                del self._held_there[owner]
+        return a
+
+    def game_held_there(self) -> bool:
+        """Is a game holding the pointer where it is now (we drive it)?"""
+        if not self._held_there or not self.cursor_is_remote():
+            return False
+        return self.layout.get(self.cursor.screen).owner in self._held_there
+
     def local_failsafe(self) -> Actions:
         """Panic hotkey. Give up the baton and stop touching anything.
 
@@ -717,9 +867,13 @@ class NodeCore:
             self._on_geom(a, msg)
         elif t == "caps":
             self._on_caps(a, msg)
+        elif t == "game":
+            self._on_game(a, msg)
+        elif t == "held":
+            self._on_held(a, msg)
         elif t == "ping":
             a.send.append(protocol.pong(msg.get("i", 0)))
-        elif t in ("p", "b", "w", "k"):
+        elif t in ("p", "b", "w", "k", "r"):
             self._on_input(a, msg, t)
         elif t == "find":
             s = msg.get("s")
@@ -750,6 +904,12 @@ class NodeCore:
 
         if not self.may_be_driven():
             return                       # policy: nothing is injected here, ever
+        if t == "r":
+            # A game here holds the pointer: the driving mouse's own counts,
+            # played as a mouse's - which a game reads, and a position is not.
+            if self.layout.is_local(self.cursor.screen):
+                a.inject.append(("move_rel", int(msg.get("x", 0)), int(msg.get("y", 0))))
+            return
         if t == "b":
             down = bool(msg["d"])
             # Always accept an UP, even if we think we should not: refusing one
@@ -948,6 +1108,10 @@ class NodeCore:
             return
         if not self.baton.apply(g):
             return                       # stale grant, ignore
+        # Holds were told to the old holder; the new one hears of a game
+        # still holding here from us (game_tick, at once).
+        self._held_there.clear()
+        self._held_told = None
         if g.holder == self.node:
             # Our request is answered - settled HERE, not when check_claim next
             # looks. Left for it, a handover that came first (the hub taking
@@ -969,6 +1133,16 @@ class NodeCore:
 
     def _advance(self, a: Actions, dx: int, dy: int) -> None:
         """Move the virtual cursor and say what that means on the wire."""
+        if self._held_there and self.cursor_is_remote():
+            owner = self.layout.get(self.cursor.screen).owner
+            if owner in self._held_there:
+                # A game there holds the pointer: its own mouse's movement,
+                # and the cursor stays where it is - no edge, no doorway,
+                # until the game lets go (_on_held). The maintainer's choice
+                # (2026-12-29): "Edge paused".
+                if dx or dy:
+                    a.send.append(self._to_owner(protocol.rel(dx, dy, epoch=self.epoch)))
+                return
         was_remote = self.cursor_is_remote()
         allowed = self.reachable()
         if self.crossing_held and not was_remote:
@@ -1091,6 +1265,7 @@ class NodeCore:
             self.online.add(node)
         else:
             self.online.discard(node)
+            self._held_there.pop(node, None)
 
     def reachable(self) -> set:
         """Machines the pointer may enter now: ours, and connected peers' that
@@ -1108,6 +1283,7 @@ class NodeCore:
         self._keys_on.clear()
         self.baton.lost()
         self.online.clear()
+        self._held_there.clear()
         if self._caps_waiting:
             # A change of ours the hub may never have had: told again when
             # it is back, if the group's is not ours by then (_on_caps).
@@ -1229,6 +1405,10 @@ class Node:
         self.core = core
         self.capture = capture
         self.injector = injector
+        # A game holding the pointer here (game.py): an injector in this
+        # process tells the node; the desk agent's says so over its channel.
+        if hasattr(injector, "on_held"):
+            injector.on_held = self.on_held
         # Bangla from another computer's keyboard (bangla.py). Every key this
         # node plays goes through it; it only does anything while `bangla_ok`
         # says so - set by whoever starts the node, because only they know
@@ -2574,6 +2754,18 @@ class Node:
     def on_wheel(self, dx, dy):
         self._act(self.core.local_wheel, dx, dy)
 
+    def on_held(self, on, x=None, y=None):
+        """The injector: a game holds the pointer here now, or let it go
+        (NodeCore.local_held). From the desk agent's relay, never a hook."""
+        self._act(self.core.local_held, bool(on), x, y)
+
+    def on_hotkey(self, name):
+        """A shortcut of ours was pressed, on this computer's keyboard: the
+        capture has kept it from the programs. From a hook or a capture
+        thread, so all it does is start a thread (P1)."""
+        if name == "game":
+            threading.Thread(target=self.toggle_game, daemon=True).start()
+
     def on_key(self, code, down):
         if down:
             self.typing.interrupted()       # this computer's own keyboard
@@ -3139,6 +3331,17 @@ class Node:
                 keep = getattr(self.injector, "caps", None)
                 if keep:
                     keep(what[1])
+            elif kind == "move_rel":
+                # A game's movement, as a mouse's own (Injector.move_rel); an
+                # injector without it moves the pointer by as much.
+                rel = getattr(self.injector, "move_rel", None)
+                (rel or self.injector.move)(what[1], what[2])
+            elif kind in ("game", "game_watch"):
+                watch = getattr(self.injector, "game", None)
+                if watch:
+                    watch(bool(what[1]))
+                if kind == "game":           # a switch: said, and shown
+                    self._game_changed(bool(what[1]))
         except Exception as e:
             self._log_async(f"inject {kind} failed: {e!r}")
 
@@ -3633,6 +3836,10 @@ class Node:
                     if a:
                         self._apply(a)
                         self._sync_suppression()
+                    held = self.core.game_tick()
+                    if held:
+                        self._apply(held)
+                        self._sync_suppression()
                 if a is not None and a.gave_up:
                     self._log_async(
                         "asked for control repeatedly and did not get it - "
@@ -3692,6 +3899,40 @@ class Node:
                 links = list(self.links.values())
             for l in links:
                 l.ch.send(protocol.keep_awake())
+
+    def set_game(self, on: bool) -> None:
+        """Game mode on or off - for the whole group (NodeCore.set_game)."""
+        self._act(self.core.set_game, bool(on))
+
+    def toggle_game(self) -> bool:
+        with self._lock:
+            on = not self.core.game
+        self.set_game(on)
+        return on
+
+    def _game_changed(self, on: bool) -> None:
+        """Game mode has just come on or gone off here, whoever switched it:
+        said in the log, raised in priority (game_priority), and shown for a
+        moment on the screen that has the pointer - "a notification or
+        something like that should come for short time for user to see the
+        current state" (the maintainer, 2026-12-29). Off the lock: the sign
+        is a message to whatever draws it."""
+        self._log_async(f"game mode {'on' if on else 'off'}")
+        threading.Thread(target=self._game_said, args=(on,), daemon=True).start()
+
+    def _game_said(self, on: bool) -> None:
+        from . import game
+        game.priority(on)
+        if self.sign is None:
+            return
+        with self._lock:
+            if self.core.cursor_is_remote():
+                return               # that computer shows it, if it can
+            x, y = self.core.cursor.x, self.core.cursor.y
+        try:
+            self.sign(*game.sign(on), int(x), int(y))
+        except Exception as e:
+            self._log_async(f"the game mode sign could not be shown: {e!r}")
 
     def driving_elsewhere(self) -> bool:
         """Is this machine's mouse driving another machine's screen now?"""
@@ -4130,6 +4371,9 @@ class Node:
             # once there is one: nothing is pressed on a guess.
             if self.core.caps_group is not None:
                 ch.send(protocol.caps(self.core.caps_group))
+            # The group's game mode, on or off, as for Caps Lock: one that
+            # kept it on through the hub's restart (it starts off) is told.
+            ch.send(protocol.game(self.core.game))
             self.trusted_peer = who
             self.core.peer_online(who)
             # Registered before the lock is let go: "who else is here?" above
@@ -4787,6 +5031,11 @@ class Node:
                             "may_drive": bool(msg.get("may_drive", True)),
                             "may_be_driven": bool(msg.get("may_be_driven", True))}
                     self._broadcast_group()
+                    continue
+                if hub and t == "gamenow":
+                    # A member's game mode switch moved there: the group's is
+                    # decided here and told to everyone (NodeCore.set_game).
+                    self._act(self.core.game_reported, name, msg.get("on"))
                     continue
                 if hub and t == "capsnow":
                     # A member's Caps Lock changed there: the group's is

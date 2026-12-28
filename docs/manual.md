@@ -205,7 +205,8 @@ Fedora, Arch and others install from source, for your own user. See
    one, and which screen the pointer is on. A name too long for the card ends
    in "…"; **Status** shows it whole.
 6. **Find the pointer** and **Release input** ([§11](#11-finding-the-pointer),
-   [§13](#13-getting-your-computer-back)).
+   [§13](#13-getting-your-computer-back)), and under them **Game mode**
+   ([§9](#games-game-mode)).
 7. **Status.** Sharing, connection, encryption and control, each with a
    coloured dot. Hover over **ⓘ** for more.
 8. **At a glance:** devices online; the **round trip** (how long a message takes
@@ -553,6 +554,29 @@ treat it as away. Turn it back on to carry on; the group is kept.
 
 ![Sharing is off](manual/sharing-off.png)
 
+### Games: game mode
+
+A game that turns its view with the mouse - and a game in a web browser that
+takes over the pointer - reads the mouse's own movements, not where the
+arrow is on the screen. Another computer's mouse only places the arrow, so
+on its own such a game sees nothing from it. **Game mode** fixes that:
+
+- **Switch it on** with **Game mode** on Home, **Game mode** in the tray
+  icon's menu, or **Ctrl+Alt+G** (the left Alt) on any keyboard. A sign by
+  the pointer says **Game mode on** or **Game mode off** for a moment.
+- **While a game holds the pointer**, the mouse's movements go to it as
+  movements, and the edges of the screen stop leading to the next computer,
+  so turning round in a game never takes the pointer away. When the game
+  lets go - its menu, or **Esc** in a browser - the pointer is where the
+  game left it, and the edges work again.
+- **One switch for all the computers connected**, like Caps Lock. It is off
+  each time Nishro Link starts. Switched on, Nishro Link also runs ahead of
+  other programs, so the mouse and keyboard are not kept waiting, and
+  shaking the mouse does not look for the pointer.
+- **For now, for games on Windows.** A game on Linux still sees only that
+  computer's own mouse. The computer with the game and the one whose mouse
+  you use both need 1.3.0; with an older one, the mouse works as before.
+
 ---
 
 ## 10. The tray icon and the dock
@@ -571,6 +595,7 @@ controls.)
    switch on Home ([§9](#9-everyday-use)).
 3. **Release input** ([§13](#13-getting-your-computer-back)).
 4. **Lite mode:** tick it for Lite, untick it for Full ([§15](#15-settings)).
+   Under it, **Game mode**: tick it for games ([§9](#games-game-mode)).
 5. **Devices:** every device in the group, and whether it is online
    (● online, ○ offline). **Add a device…** opens the window at adding one
    ([§6](#6-connecting-your-computers)).
@@ -917,6 +942,7 @@ or what you type.
 |---|---|
 | **Both Ctrl keys** | Release input, on every computer |
 | **Shake the mouse** | Find the pointer |
+| **Ctrl+Alt+G** (the left Alt) | Game mode on or off, on every computer ([§9](#games-game-mode)) |
 | **Ctrl+1 … Ctrl+6** | Go to a page (Home, Devices, Arrangement, Activity, Settings, Help) |
 | **Ctrl+N** | Add a device |
 | **Arrow keys** | Move the selected screen (hold **Shift** for more) |

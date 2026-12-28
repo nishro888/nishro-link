@@ -4,6 +4,38 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - game mode, phase 1, on the laptop
+
+- **What a game reads** (`test_game_win_real.py`, the real Windows 10,
+  with Nishro Link 1.2.2 running as installed): a hidden window registered
+  for raw mouse input, as a game's is. The injector's movement for a game
+  (`move_rel`) reached it exactly: (7,-3), (5,4), (-2,0), (0,-9), relative,
+  carrying the test's mark. A placed pointer (`move_abs`, how another
+  computer's mouse has always moved this one) reached it as no movement at
+  all - one absolute event, from keeping the arrow drawn: why a game saw
+  nothing. With `move_rel` put back to placing the pointer, the test fails
+  (only `(23155, 56251)`, absolute). Positions while a game holds the
+  pointer became (6,0), (4,0), (-3,0). The pointer shut in the primary
+  screen less a pixel (`ClipCursor`) is seen as held. The pointer was put
+  back after each.
+- **For phase 2:** a low-level mouse hook that swallows a movement does
+  not keep it from raw input - (7,-3), (5,4), (-2,0) all arrived, and the
+  pointer did not move. The hook saw them after Windows' pointer speed:
+  7 counts came as 6 pixels. (Injected movement; a real mouse's is to
+  check by hand.)
+- **The laptop's whole suite** (`feat/game-mode`, before the real-Windows
+  file was added): 3,120 passed, 10 skipped, exit 0, 12 min 24 s. Ruff
+  clean.
+- **Read again before the merge:** five bugs, each fixed with a test that
+  failed first. Watching afresh after the pointer left was logged as a
+  switch (a second sign could show). Game mode off mid-game: the computer
+  with the game dropped the hold before saying where the pointer was, and
+  the driving computer, forgetting it at once, sent positions from where
+  the hold began. A computer that joined was told game mode only when on
+  (a live three-computer test). On Linux a thread started in game mode
+  kept its priority after. Then the whole suite: 3,132 passed, 10 skipped,
+  exit 0.
+
 ## 2026-12-28 - 1.2.2 built, installed, published
 
 - **The tests, on `release/1.2.2` (`fc74495`, #78):** the two new tests

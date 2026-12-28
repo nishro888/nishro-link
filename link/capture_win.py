@@ -46,6 +46,8 @@ WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x010
 LLMHF_INJECTED, LLKHF_INJECTED = 0x00000001, 0x00000010
 LLKHF_EXTENDED = 0x00000001     # the number pad's Enter, told from the main one
 VK_LCTRL, VK_RCTRL = 0xA2, 0xA3
+VK_LMENU, VK_RMENU = 0xA4, 0xA5        # the left Alt; the right one, AltGr on many layouts
+VK_G = 0x47                            # game mode: Ctrl + left Alt + G (game.py)
 
 ULONG_PTR = ctypes.c_size_t
 LRESULT = ctypes.c_ssize_t
@@ -86,6 +88,7 @@ class WinCapture:
         self._anchor = None          # where the pointer is pinned while suppressed
         self._last = None            # last seen position, for deltas
         self._down_ctrl = set()
+        self._hot = set()            # a shortcut's key, kept from the programs
         self._down_keys = set()      # to tell a repeat from a fresh press
         self._keys_here = set()      # pressed while Windows had the keyboard
         self._keys_away = set()      # pressed for another computer
@@ -236,6 +239,11 @@ class WinCapture:
             pass                                          # P4: fail open
         return self._u.CallNextHookEx(None, nCode, wParam, lParam)
 
+    def _game_keys(self, down: bool, vk: int) -> bool:
+        """A fresh G with Ctrl and the left Alt held: the shortcut."""
+        return (down and vk not in self._down_keys
+                and _game_keys_held(self._down_keys, self._down_ctrl))
+
     def _handle_key(self, msg, kb) -> bool:
         down = msg in (WM_KEYDOWN, WM_SYSKEYDOWN)
         vk = kb.vkCode
@@ -244,6 +252,16 @@ class WinCapture:
             if len(self._down_ctrl) == 2:                 # failsafe: both Ctrls
                 self.sink.on_failsafe()
                 return False                              # never swallow the escape
+        if vk == VK_G and (vk in self._hot or self._game_keys(down, vk)):
+            # Game mode's shortcut (game.py): kept from every program - here,
+            # and from the computer the keys go to - with its repeats and its
+            # release. Ctrl and Alt went as they were; alone they do nothing.
+            if down and vk not in self._hot:
+                self._hot.add(vk)
+                self.sink.on_hotkey("game")
+            elif not down:
+                self._hot.discard(vk)
+            return True
         # KBDLLHOOKSTRUCT carries no "this is a repeat" flag, so we work it out:
         # a keydown for a key we already hold IS the auto-repeat. Forwarding those
         # as fresh presses is what made a held key type exactly one character on
@@ -277,6 +295,12 @@ class WinCapture:
         # A release whose press was never seen - held before this started:
         # Windows may have the key down, and one release too many is harmless.
         return self._sup_kb and down
+
+
+def _game_keys_held(down_keys, down_ctrl) -> bool:
+    """Ctrl, and the LEFT Alt without the right one: AltGr is Ctrl and the
+    right Alt to Windows, and AltGr+G types a letter on some layouts."""
+    return bool(down_ctrl) and VK_LMENU in down_keys and VK_RMENU not in down_keys
 
 
 def _wheel_delta(mouse_data: int) -> int:

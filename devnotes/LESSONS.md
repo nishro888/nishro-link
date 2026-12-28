@@ -184,7 +184,17 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   the agent's new Caps Lock reading, four times a second, would have
   filled its record of what was played (2026-12-25). **Works:** give a
   fake its own method for a reading (`capslock_now`), so only what is
-  done is recorded.
+  done is recorded. Seen again (2026-12-29): the agent asking its
+  injector whether a game holds the pointer (`holding`, `where`) was
+  recorded as played, and a test waiting for three calls timed out.
+  **Works** too: ask the injector's class (`type(injector)`), which only
+  a real injector's answers.
+- **An object made without its `__init__` fails in its threads.** A tray
+  test built `Tray.__new__(Tray)` and set two fields; the tray's own
+  threads then failed on a missing one (`born`) - in the background, so
+  the test passed, and only `-W error::pytest.PytestUnhandledThreadExceptionWarning`
+  showed it (2026-12-29). **Works:** the file's own `make()` and a fake
+  API.
 - **A test that paces its steps by sleeping measures the runner.** The
   frame's resize test sent a step every 50 ms from its own thread; on
   CI two came further apart than the frame's 250 ms wait, and it rightly

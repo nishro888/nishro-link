@@ -145,6 +145,18 @@ class Injector:
     def capslock_now(self): ...                       # True, False; None: cannot tell
     def close(self) -> None: ...
 
+    # Game mode (game.py). `on_held(on, x, y)` is told when a program here
+    # starts or stops holding the pointer, as a game does; an injector that
+    # cannot tell says nothing, and is never sent a game's movement.
+    on_held = None
+
+    def move_rel(self, dx: int, dy: int) -> None:
+        """A game's movement, played as a mouse's own where there is a way."""
+        self.move(dx, dy)
+
+    def game(self, on: bool) -> None:
+        """Game mode on or off: watch for a game holding the pointer, or stop."""
+
 
 # ------------------------------------------------------------------- Windows
 class WindowsInjector(Injector):
@@ -192,6 +204,12 @@ class WindowsInjector(Injector):
         self._mods = {}
         self._swallowed = set()
         self._caps = CapsKeeper(self._caps_state, self._caps_press)
+        # Game mode (game.py): watching for a game holding the pointer, one
+        # holding it now, and the last position asked for while one does.
+        self._game = False
+        self._held = False
+        self._abs_last = None
+        self.held_now = None          # () -> bool; game.held_now, or a test's
 
     def _types(self):
         """The structures SendInput takes. INPUT must be EXACTLY the size
@@ -280,9 +298,79 @@ class WindowsInjector(Injector):
         self._keep_the_arrow_drawn(int(x + dx), int(y + dy))
 
     def move_abs(self, x, y):
+        if self._game and self._check_held():
+            # A game holds the pointer, and the computer driving does not
+            # know yet - it is told (on_held), and sends the mouse's own
+            # movement from then on - or is older than game mode. Put
+            # anywhere, the pointer would turn the game's view; so the move
+            # is played as movement, by as much as the position moved.
+            last, self._abs_last = self._abs_last, (int(x), int(y))
+            if last is not None and (x, y) != last:
+                self._rel(int(x) - last[0], int(y) - last[1])
+            return
+        self._abs_last = None
         where = (int(x) + self.ox, int(y) + self.oy)
         self.u.SetCursorPos(*where)
         self._keep_the_arrow_drawn(*where)
+
+    # ------------------------------------------------- game mode (game.py)
+    def game(self, on: bool) -> None:
+        """Game mode on or off. A hold under way ends here either way - said,
+        so the computer driving picks the pointer up where it is - and the
+        next movement looks again."""
+        from . import game
+        self._game = bool(on)
+        self._abs_last = None
+        if self._held:
+            self._held = False
+            self._tell_held(False)
+        game.priority(on)
+
+    def holding(self) -> bool:
+        """Does a game hold the pointer here, as last seen?"""
+        return self._held
+
+    def where(self):
+        """Where the pointer is now, in the link's pixels."""
+        x, y = self._pos()
+        return x - self.ox, y - self.oy
+
+    def move_rel(self, dx, dy):
+        """The driving mouse's own counts, played as mouse movement: Windows'
+        raw input - what games and a browser's pointer lock read - sees it as
+        it sees a mouse's. Looked at first: a game that has let go is told at
+        its first movement after (on_held)."""
+        self._check_held()
+        self._rel(dx, dy)
+
+    def _rel(self, dx, dy) -> None:
+        one = self._INPUT(type=self.INPUT_MOUSE)
+        one.u.mi = self._MOUSEINPUT(int(dx), int(dy), 0, self.MOVE, 0, self.MARK or None)
+        self._send(one)
+
+    def _check_held(self) -> bool:
+        if not self._game:
+            return False
+        from . import game
+        try:
+            now = bool((self.held_now or game.held_now)())
+        except Exception:
+            now = False               # cannot tell: as a desktop, as before
+        if now != self._held:
+            self._held = now
+            self._abs_last = None
+            self._tell_held(now)
+        return now
+
+    def _tell_held(self, on: bool) -> None:
+        tell = self.on_held
+        if tell is None:
+            return
+        try:
+            x, y = (None, None) if on else self.where()
+            tell(bool(on), x, y)
+        except Exception:
+            pass                      # never worth failing a move over
 
     # ------------------------------------------------- the arrow, after a boot
     def _keep_the_arrow_drawn(self, x, y) -> None:

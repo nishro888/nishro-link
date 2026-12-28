@@ -67,12 +67,34 @@ def test_the_menu_holds_the_everyday_controls():
     items = tray.menu(tray.state(status()))
     labels = [it.get("label") for it in items if it["kind"] != "sep"]
     assert labels == ["Connected · 2 of 3 online", "Sharing",
-                      "Release input", "Lite mode", "Devices", "Open Nishro Link",
+                      "Release input", "Lite mode", "Game mode", "Devices", "Open Nishro Link",
                       "Hide this icon", "Quit Nishro Link"]
     sharing = next(it for it in items if it.get("action") == "sharing")
     assert sharing["kind"] == "check" and sharing["checked"]
     assert next(it for it in items if it.get("default"))["action"] == "open"
     assert not items[0]["enabled"], "the first line is a statement, not a button"
+
+
+def test_game_mode_is_ticked_while_it_is_on_and_switches_it():
+    """Game mode (game.py), for every computer at once: the maintainer asked
+    for it in the tray icon's menu too (2026-12-29)."""
+    def game(items):
+        return next(it for it in items if it.get("action") == "game")
+    assert game(tray.menu(tray.state(status())))["checked"] is False
+    assert game(tray.menu(tray.state(status(game=True))))["checked"] is True
+    asked = []
+
+    class API(FakeAPI):
+        def command(self, path, body):
+            asked.append((path, body))
+            self.s = dict(self.s, game=body["on"])
+            return {"ok": True, "game": body["on"]}
+    t, ui = make(API(status(game=False)))
+    t.poll_once()
+    t.act("game")
+    t.poll_once()
+    t.act("game")
+    assert asked == [("/api/game", {"on": True}), ("/api/game", {"on": False})]
 
 
 def test_lite_mode_is_ticked_while_it_is_on_and_switches_it():
@@ -331,7 +353,7 @@ def test_the_windows_menu_is_built_from_the_same_data():
         assert h and default
         assert ids[default] == "open"
         assert set(a for a in ids.values() if a) == {
-            "sharing", "release", "lite", "add", "open", "hide", "quit"}
+            "sharing", "release", "lite", "game", "add", "open", "hide", "quit"}
     finally:
         tray_win.u32.DestroyMenu(h)
 

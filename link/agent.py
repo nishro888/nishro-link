@@ -317,6 +317,15 @@ class AgentInjector:
         (WindowsInjector.caps)."""
         self._do("caps", bool(on))
 
+    def move_rel(self, dx, dy):
+        """A game's movement, played by the agent as a mouse's own."""
+        self._do("move_rel", int(dx), int(dy))
+
+    def game(self, on):
+        """Game mode on or off where the agent plays the input: it watches
+        for a game holding the pointer, and says so (on_held)."""
+        self._do("game", bool(on))
+
     def capslock_now(self):
         return None             # the agent reads it there and says so (run)
 
@@ -377,6 +386,11 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
         capture = WinCapture(origin=(d.x, d.y))
     capture.start(_Relay(ch))
     note = getattr(capture, "note_injected", None)
+    # A game holding the pointer here, or letting it go: the service is told,
+    # and tells the computer driving (NodeCore.local_held).
+    if hasattr(injector, "on_held"):
+        injector.on_held = lambda on, x=None, y=None: ch.send(
+            {"t": "ev", "k": "held", "a": [bool(on), x, y]})
     result = {"code": 0}
 
     def reader():
@@ -395,8 +409,23 @@ def run(port: int, token: str, capture=None, injector=None, detect=None,
                         # must not end this reader: every key after it would
                         # be lost, with the desk agent still connected.
                         continue
-                    if k == "move_abs" and note:
-                        note(*a)
+                    if k in ("move_abs", "move_rel") and note:
+                        # Where the pointer rests while this computer's own
+                        # mouse is held off. While a game holds it, that is
+                        # where the game has it, not where it was asked to be.
+                        # Asked of the injector's class: only one that
+                        # can tell (WindowsInjector) is asked at all.
+                        kind = type(injector)
+                        held = getattr(kind, "holding", None)
+                        where = getattr(kind, "where", None)
+                        try:
+                            if where is not None and (
+                                    k == "move_rel" or (held is not None and held(injector))):
+                                note(*where(injector))
+                            elif k == "move_abs":
+                                note(*a)
+                        except Exception:
+                            pass          # a resting place is not worth the reader
                 elif t == "sup":
                     capture.set_suppress(*msg.get("a", [False, False, False]))
                 elif t in ("clip_seq", "clip_get", "clip_set"):

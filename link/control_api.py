@@ -259,6 +259,10 @@ class ControlAPI:
             "trusted_peer": n.trusted_peer,
             "encrypted": True,       # every link: secure.py
             "find_on_shake": bool(self.node.core.find_on_shake),
+            # Game mode (game.py): the group's switch, and whether a game
+            # holds the pointer now - here, or where this computer drives it.
+            "game": bool(core.game),
+            "game_held": bool(core.held_here or core.game_held_there()),
             "notify": bool(self.cfg.get("notify", True)),
             "move_windows": bool(self.node.move_windows),
             # Full or Lite, and that mode's switches (features.py).
@@ -368,6 +372,10 @@ class ControlAPI:
             return self._password(bool(body.get("new")))
         if path == "/api/placement":
             return self._place(body.get("boxes") or [])
+        if path == "/api/game":
+            # Game mode, for the whole group: the window's switch, the tray's.
+            self.node.set_game(bool(body.get("on")))
+            return {"ok": True, "game": bool(self.node.core.game)}
         if path == "/api/find":
             # Show where the pointer is, on whichever machine it is on.
             self.node._act(self.node.core.find)
