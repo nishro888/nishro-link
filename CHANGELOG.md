@@ -21,8 +21,10 @@ change the protocol, and a group had to run the same minor version.
   computer. A sign by the pointer says when it goes on or off. One switch for
   every computer connected, off at each start. In game mode Nishro Link
   runs ahead of other programs, and shaking the mouse does not find the
-  pointer. For games on Windows, for now; the computer with the game and the
-  one with the mouse both need this version.
+  pointer. On Linux, which does not tell when a game takes the pointer, a
+  Linux screen holds it the whole time game mode is on, and the edges wait
+  until it is switched off. The computer with the game and the one with the
+  mouse both need this version.
 
 ## [1.2.2] - 2026-12-28
 

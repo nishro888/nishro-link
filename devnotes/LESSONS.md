@@ -171,6 +171,15 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **A live test that joins two computers waits for both ends.** The
+  three-computer game mode test waited for the hub to list the member,
+  then switched on the member: under load the switch came while the
+  member had the hub online but no link yet to tell it, and was lost -
+  the hub's word then turned it off. 15 of 32 failed run eight at once,
+  12 of 32 waiting for the member's `online` too; it failed once in a run
+  of fifteen files (2026-12-29). **Works:** wait for the member's
+  `connected()` as well: 64 of 64. To see a race, run the test eight at
+  once (`&` and `wait`) rather than alone.
 - **A fake whose presses land at once hides what a lag does.** The Caps
   Lock keeper's first tests pressed a fake that changed at once, or set it
   back by hand to look late, and one held "nor the other way on top of

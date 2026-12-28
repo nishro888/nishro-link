@@ -34,6 +34,15 @@ def test_another_vendors_device_is_not_mistaken_for_ours():
     assert is_own_virtual_device(None) is False
 
 
+def test_game_modes_mouse_is_never_read_back():
+    """P6 for game mode's relative mouse (inject.GAME_DEVICE_NAME): read
+    back, a game's movement would look like this computer's own mouse and
+    take the pointer."""
+    from link.inject import GAME_DEVICE_NAME
+    assert is_own_virtual_device(GAME_DEVICE_NAME) is True
+    assert should_capture(GAME_DEVICE_NAME, [BTN_LEFT], [REL_X]) is False
+
+
 def test_a_name_merely_containing_ours_is_still_refused_only_by_prefix():
     """Prefix, not substring: someone else's 'My Nishro Link Tester' is theirs."""
     assert is_own_virtual_device("My Nishro Link Virtual Input") is False
