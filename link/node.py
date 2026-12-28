@@ -1939,7 +1939,7 @@ class Node:
                 self._files_done(rec, True, items=len(sent.items))
                 self._files_sent(sent, offer, who)
             elif kind == "push":
-                rec, progress = self._files_track("in", who)
+                rec, progress = self._files_track("in", who, paste=target is not None)
                 told = {}
                 dest = target.dest if target else self._files_folder()
                 with self.writing_as():
@@ -1968,10 +1968,12 @@ class Node:
             self._log(f"files: {len(left)} item(s) copied here could not go: {shown}"
                       + (f" and {more} more" if more > 0 else ""))
 
-    def _files_track(self, way: str, who: str):
+    def _files_track(self, way: str, who: str, paste: bool = False):
         """One copy crossing, as the status shows it: its record, and the
-        progress callback that keeps it current."""
-        rec = {"way": way, "who": who, "done": 0, "total": 0, "since": time.time()}
+        progress callback that keeps it current. `paste`: brought for a
+        paste here, which shows it coming - the tray says nothing of it."""
+        rec = {"way": way, "who": who, "done": 0, "total": 0, "since": time.time(),
+               "paste": bool(paste)}
         self.files_now = rec
 
         def progress(done, total):
@@ -1988,7 +1990,8 @@ class Node:
         self._files_seq += 1
         self.files_last = {"id": self._files_seq, "way": rec["way"], "who": rec["who"],
                            "ok": bool(ok), "why": why, "items": int(items),
-                           "total": rec["total"], "left_n": left_n, "left": left}
+                           "total": rec["total"], "left_n": left_n, "left": left,
+                           "paste": rec["paste"]}
         if left_n:
             self._log(f"files: {left_n} item(s) {rec['who']} copied could not come: "
                       + ", ".join(f"{p} ({w})" for p, w in told.get("left_out") or []))
@@ -2023,6 +2026,7 @@ class Node:
         sync.offer_files = self._clip_offer_files
         sync.fetch_files = self._clip_fetch_files
         sync.offer_paste = self._clip_offer_paste
+        sync.deliver = self._clip_deliver
         sync.ours = self._clip_ours
         sync.images = lambda: self.copy_images
 
@@ -2031,9 +2035,24 @@ class Node:
     FILE_OFFERS_KEPT = 4
 
     def _clip_offer_paste(self, msg: dict) -> bool:
-        """Files copied over there, the pointer here: onto this clipboard as
-        a promise, fetched at a paste - where there is a paste helper."""
+        """Onto this clipboard as a promise, fetched at a paste - where there
+        is a paste helper: files copied over there once the pointer is here,
+        text and images as soon as they are copied."""
         return self.paste is not None and self.paste.offer(msg)
+
+    def clip_ask(self, offer: dict) -> None:
+        """A paste here wants text or an image promised from over there
+        (paste.py): asked for on the clipboard's thread, which sends it to
+        the computer that copied it. From the broker's threads; never waits."""
+        self._clip_q.put({"t": "_clipask", "seq": offer.get("seq"),
+                          "origin": offer.get("origin"), "from": offer.get("from")})
+
+    def _clip_deliver(self, seq, fmt, value, who) -> None:
+        """What that paste asked for has come: to the paste helper - and the
+        sign by the pointer, as for files pasted. On the clipboard's thread."""
+        paste = self.paste
+        if paste is not None and paste.value(who, seq, fmt, value):
+            self._show_sign(*signs.pasted(who))
 
     def _clip_ours(self) -> bool:
         return self.paste is not None and self.paste.owned()
@@ -2126,7 +2145,7 @@ class Node:
         """A member takes the hub's copy `seq`; the top-level paths it saved -
         in the folder, or for a paste (`target`, files_fetch)."""
         ch, hub = self._files_channel("pull", seq)
-        rec, track = self._files_track("in", hub)
+        rec, track = self._files_track("in", hub, paste=target is not None)
 
         def both(done, total):
             track(done, total)
@@ -4085,7 +4104,16 @@ class Node:
             self._sign_due = {"what": what, "at": at, "until": at + signs.WAIT_S,
                               "looks": [at + s for s in signs.LOOKS_S]}
             return []
-        if (self.clip.ours is not None and self.clip.ours()) or self.clip.theirs() is None:
+        if self.clip.ours is not None and self.clip.ours():
+            # Our promise - not read: that would be reading ourselves. Text
+            # or an image a paste has brought already: this is one more of
+            # it (the first was signed as it came, _clip_deliver). Files say
+            # how their paste went themselves (paste.py).
+            who = self.clip.promise_came()
+            if who is not None:
+                self._show_sign(*signs.pasted(who))
+            return []
+        if self.clip.theirs() is None:
             return []
         out = self.clip.poll(force=not self.clip.cheap())
         who = self.clip.theirs()

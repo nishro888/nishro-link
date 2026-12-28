@@ -1006,15 +1006,15 @@ def test_the_tray_waits_as_long_as_gnomes_dialog_may_take(monkeypatch):
 MB = 1024 * 1024
 
 
-def copying(done, total, way="in", who="aio", since=1.0):
+def copying(done, total, way="in", who="aio", since=1.0, paste=False):
     return {"files": {"now": {"way": way, "who": who, "done": done, "total": total,
-                              "since": since}, "last": None}}
+                              "since": since, "paste": paste}, "last": None}}
 
 
-def arrived(id_, ok=True, why=None, way="in", items=3):
+def arrived(id_, ok=True, why=None, way="in", items=3, paste=False):
     return {"files": {"now": None, "last": {"id": id_, "way": way, "who": "aio",
                                             "ok": ok, "why": why, "items": items,
-                                            "total": 5 * MB}}}
+                                            "total": 5 * MB, "paste": paste}}}
 
 
 def test_a_copy_shows_in_the_menu_and_its_progress_in_quarters():
@@ -1052,6 +1052,31 @@ def test_files_that_arrive_or_fail_are_said_once_even_with_notifications_off():
     api.s = dict(status(**arrived(2, ok=False, why="the connection dropped")), notify=False)
     t.poll_once()
     assert ui.notes == ["Files are here", "Files did not arrive"]
+
+
+def test_files_brought_for_a_paste_are_never_announced():
+    """The paste itself shows them coming, and the sign by the pointer says
+    "Pasted from ..." or "Not pasted". The maintainer, of a notice that
+    files arrived: "I don't want that"."""
+    api = FakeAPI(status())
+    t, ui = make(api)
+    t.poll_once()
+    api.s = status(**copying(1 * MB, 300 * MB, paste=True))
+    t.poll_once()
+    api.s = status(**arrived(1, paste=True))
+    t.poll_once()
+    api.s = status(**arrived(2, ok=False, why="the connection dropped", paste=True))
+    t.poll_once()
+    assert ui.notes == []
+    # what could not come is still said: nothing else tells it
+    s = arrived(3, paste=True)
+    s["files"]["last"].update(left_n=2, left=["nishro room/", "notes/link"])
+    api.s = status(**s)
+    t.poll_once()
+    assert ui.notes == ["Not all of the files came"]
+    # while it comes, the tooltip still says so, quietly
+    assert tray.state(status(**copying(10 * MB, 40 * MB, paste=True)))["tooltip"] == \
+        "Nishro Link - receiving files from aio (25%)"
 
 
 def test_files_sent_from_here_are_not_announced_here():

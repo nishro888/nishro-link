@@ -8,6 +8,15 @@ hand-over. Instead we announce that something changed (`clipmeta`) and send the
 data only if the other side asks for it (`clipget` -> `clipdata`). Copying a
 20 MB image must not stall a screen switch.
 
+ASKED FOR ONLY AT A PASTE. "Ubuntu or Windows or anyone shouldn't start
+copying unless user [does] it" (the maintainer, 2026-12-29). Where a paste
+helper can hold it (paste.py), text or an image copied over there goes on
+this clipboard as a promise of that kind only - nothing is fetched - and is
+asked for when a program reads it, a paste: the helper says so, the node
+asks here (`_clipask`), and what comes goes to that paste (`deliver`), never
+onto the clipboard, which still holds the promise. Where none can, it is
+fetched at the copy, as before - pasting must still work.
+
 LOOP-FREE. Any machine may originate a change, and setting the clipboard from a
 remote update would otherwise look exactly like a fresh local copy and bounce
 straight back. `origin` stops the echo, and remembering what we just wrote stops
@@ -348,7 +357,7 @@ class ClipboardSync:
         self._native = None           # last OS clipboard sequence number
         self._last = None             # what we last knew of, either direction
         self._offer = None            # (seq, format, data) we have announced
-        self._incoming = {}           # seq -> {index: chunk}
+        self._incoming = {}           # (from, seq) -> {index: chunk}
         # Files do not ride the input channel: the node carries them on a
         # files connection of their own (files.py). It offers what was
         # copied here - offer_files(seq, paths) gives the bytes, or raises -
@@ -362,6 +371,17 @@ class ClipboardSync:
         # is what the clipboard holds: then it is not read here.
         self.offer_paste = None
         self.ours = None
+        # Text and images go the same way: offer_paste(the announcement, of
+        # the one kind offered) -> True if a helper holds it; then a paste
+        # asks (`_clipask`), and what comes is handed to it:
+        # deliver(seq, format, value, who copied it).
+        self.deliver = None
+        # Known by who copied it and its number: every computer numbers its
+        # own copies from 1, so in a group of three two can share one.
+        self._promised = {}           # (who, seq) -> format: promised here, not come yet
+        self._waiting = {}            # (who, seq) -> True: asked for, its data to come
+        self._promise_key = None      # the newest, while nothing newer was copied
+        self._promise_came = None     # who copied it, once a paste has brought it
         # () -> are images copied here and over there brought across? Off
         # (features.py), one copied here is not even read, and one copied
         # over there is not asked for. Unset: they are.
@@ -420,7 +440,14 @@ class ClipboardSync:
         if self._moved or self._copies != copies:
             self.changed_at = time.monotonic()      # something was copied here
             self._theirs = None
+            self._promise_came = None
         return out
+
+    def promise_came(self):
+        """Who copied the text or image promised on this clipboard, once a
+        paste here has brought it - else None. A paste after that is one
+        more of the same (Node._sign_asked)."""
+        return self._promise_came
 
     def _poll(self, force: bool) -> list:
         if self.ours is not None and self.ours():
@@ -497,6 +524,8 @@ class ClipboardSync:
         self._copies += 1
         self._files_waiting = None
         self._theirs = None
+        self._promise_key = None
+        self._promise_came = None
 
     def pointer_here(self) -> None:
         """The pointer is on this computer: files copied over there and
@@ -554,6 +583,8 @@ class ClipboardSync:
             return self._on_get(msg)
         if t == "clipdata":
             return self._on_data(msg)
+        if t == "_clipask":
+            return self._ask(msg)
         return []
 
     def _on_meta(self, msg) -> list:
@@ -579,9 +610,53 @@ class ClipboardSync:
             self.log(f"clipboard: {who} copied {_what(fmt)} of {_size(size)} - "
                      f"too big to bring across")
             return []                 # too big to be worth the input channel
+        if self._promise(msg, fmt, who, size):
+            return []
         self.log(f"clipboard: {who} copied {_what(fmt)} ({_size(size)}) - asking for it")
         self._asked = {msg["seq"]: who}   # only the newest is wanted
         return [protocol.clipget(msg["seq"], fmt)]
+
+    # A paste under way may still be waiting for an older copy's data.
+    PROMISES_KEPT = 4
+
+    def _promise(self, msg, fmt, who, size) -> bool:
+        """Onto this clipboard as a promise of `fmt` only - True - where a
+        paste helper can hold one; else False, and it is fetched now."""
+        if self.offer_paste is None or self.deliver is None:
+            return False
+        try:
+            ok = bool(self.offer_paste(dict(msg, formats=[fmt])))
+        except Exception as e:
+            self.log(f"clipboard: {_what(fmt)} {who} copied could not be offered "
+                     f"for pasting ({e!r}) - asking for it now")
+            return False
+        if not ok:
+            return False
+        seq = msg["seq"]
+        key = (who, seq)
+        self._promised.pop(key, None)
+        self._promised[key] = fmt     # the newest last
+        for old in list(self._promised)[:-self.PROMISES_KEPT]:
+            self._promised.pop(old, None)
+        self._promise_key = key
+        # What this clipboard holds now: that promise - so whatever is read
+        # here next, once something has taken its place, is a new copy.
+        self._last = ("promised", who, seq)
+        self.log(f"clipboard: {who} copied {_what(fmt)} ({_size(size)}) - "
+                 f"ready to paste here, brought at the paste")
+        return True
+
+    def _ask(self, msg) -> list:
+        """A paste here wants a copy promised from over there (Node.clip_ask)."""
+        seq = msg.get("seq")
+        who = msg.get("origin") or msg.get("from") or "another device"
+        fmt = self._promised.get((who, seq))
+        if fmt is None:
+            return []                 # not ours, or long gone: the paste is told (paste.py)
+        self._waiting = {k: True for k in self._waiting if k in self._promised}
+        self._waiting[(who, seq)] = True
+        self.log(f"clipboard: a paste here asks {who} for {_what(fmt)}")
+        return [protocol.clipget(seq, fmt)]
 
     def _on_get(self, msg) -> list:
         if not self._offer or self._offer[0] != msg.get("seq"):
@@ -599,12 +674,14 @@ class ClipboardSync:
 
     def _on_data(self, msg) -> list:
         seq, i, n = msg["seq"], msg["i"], msg["n"]
-        buf = self._incoming.setdefault(seq, {})
+        # Two computers' answers can share a number: each says who sent it.
+        frm = msg.get("from")
+        buf = self._incoming.setdefault((frm, seq), {})
         buf[i] = msg.get("v", "")
         if len(buf) < n:
             return []
         body = "".join(buf[k] for k in sorted(buf))
-        self._incoming.pop(seq, None)
+        self._incoming.pop((frm, seq), None)
         fmt = msg.get("format") or "text"
         if fmt == IMAGE:
             try:
@@ -615,6 +692,26 @@ class ClipboardSync:
         elif fmt == "text":
             value = key = body
         else:
+            return []
+        # By its sender: another computer's copy of the same number, come the
+        # old way, is not this paste's. By its number alone only when it does
+        # not say who sent it, and only one waits.
+        mine = [k for k in self._waiting if k[1] == seq]
+        promise = next((k for k in mine if k[0] == frm), None)
+        if promise is None and frm is None and len(mine) == 1:
+            promise = mine[0]
+        self._waiting.pop(promise, None)
+        if promise is not None and promise in self._promised:
+            # For a paste: to it, never onto the clipboard - which holds the
+            # promise still, or something copied since.
+            self._promised.pop(promise)
+            who = promise[0]
+            if promise == self._promise_key:
+                self._theirs = self._promise_came = who
+            self.log(f"clipboard: {_what(fmt)} from {who} "
+                     f"({_size(_bytes(fmt, value[1] if fmt == IMAGE else value))}) "
+                     f"- given to the paste")
+            self.deliver(seq, fmt, value, who)
             return []
         # Remember it BEFORE writing: the write is what our own poll() would
         # otherwise see as a brand new local copy and announce straight back.

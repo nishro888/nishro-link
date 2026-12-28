@@ -34,6 +34,9 @@ class FakeHelper:
     its test ends (helpers_closed)."""
 
     made = []
+    # What it says it can hold (paste_win.KINDS, paste_tk.KINDS). None: it
+    # says nothing, as a helper that holds only files.
+    KINDS = None
 
     def __init__(self, port, token, hello=True, listed=None):
         """`listed` puts it where its test looks for it, before it says
@@ -47,7 +50,10 @@ class FakeHelper:
         self.sock.settimeout(None)
         self.ch = protocol.LineChannel(self.sock)
         FakeHelper.made.append(self)
-        self.ch.send({"t": "hello", "token": token if hello else "wrong"})
+        hi = {"t": "hello", "token": token if hello else "wrong"}
+        if self.KINDS is not None:
+            hi["kinds"] = list(self.KINDS)
+        self.ch.send(hi)
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
@@ -75,6 +81,14 @@ class FakeHelper:
     def gone(self, seq):
         self.ch.send({"t": "gone", "seq": seq})
 
+    def value(self, seq):
+        """Text or an image (base64) handed over for a paste of `seq`, once
+        all of it has come - else None."""
+        parts = [m for m in self.got if m["t"] == "value" and m["seq"] == seq]
+        if not parts or len(parts) < parts[0]["n"]:
+            return None
+        return "".join(m["v"] for m in sorted(parts, key=lambda m: m["i"]))
+
 
 @pytest.fixture(autouse=True)
 def helpers_closed():
@@ -88,6 +102,18 @@ def helpers_closed():
 
 @pytest.fixture
 def pair(tmp_path):
+    yield from _pair(tmp_path)
+
+
+@pytest.fixture
+def ppair(tmp_path, monkeypatch):
+    """The same, with helpers that hold text and images too, as the real
+    ones say they do."""
+    monkeypatch.setattr(FakeHelper, "KINDS", ["files", "text", "image"])
+    yield from _pair(tmp_path)
+
+
+def _pair(tmp_path):
     p = Pair(pin=PASSWORD)
     p.hub.files_dest = lambda: str(tmp_path / "laptop" / files.FOLDER)
     p.aio.files_dest = lambda: str(tmp_path / "aio" / files.FOLDER)
@@ -163,6 +189,7 @@ def test_a_paste_on_the_member_fetches_the_hubs_copy_file_by_file(pair, src, tmp
     tops = next(m for m in helper.got if m["t"] == "done")["tops"]
     assert tree(Path(tops[0])) == tree(src / "Album")
     assert not (tmp_path / "aio" / files.FOLDER).exists(), "never into the folder"
+    assert pair.aio.files_last["paste"] is True, "the tray says nothing of it (tray.py)"
 
 
 def test_a_paste_on_the_hub_asks_the_member_for_its_copy(pair, src, tmp_path):
@@ -173,6 +200,7 @@ def test_a_paste_on_the_hub_asks_the_member_for_its_copy(pair, src, tmp_path):
     tops = next(m for m in helper.got if m["t"] == "done")["tops"]
     assert open(tops[0], "rb").read() == (src / "letter.docx").read_bytes()
     assert not (tmp_path / "laptop" / files.FOLDER).exists()
+    assert pair.hub.files_last["paste"] is True, "the tray says nothing of it (tray.py)"
 
 
 class Writing:
@@ -279,9 +307,13 @@ class FetchesNothing:
 
     def __init__(self):
         self.targets = []
+        self.asked = []                 # text and images a paste asked for
 
     def files_fetch(self, msg, target):
         self.targets.append(target)
+
+    def clip_ask(self, offer):
+        self.asked.append(offer)
 
 
 @pytest.fixture
@@ -1762,3 +1794,99 @@ def test_files_pasted_or_not_are_told_to_the_node_for_its_sign(tmp_path):
         assert node.pasted_said == [("desktop-1", True), ("aio", False)]
     finally:
         broker.stop()
+
+
+# =========================================== text and images, at a paste
+# "Ubuntu or Windows or anyone shouldn't start copying unless user [does]
+# it" (2026-12-29): text and images too are only promised, and brought for
+# the paste - never onto the clipboard, which holds the promise.
+PNG = b"\x89PNG\r\n\x1a\n" + os.urandom(40_000)
+
+
+def text_promised(pair, name, kind="text"):
+    pair.wait(lambda: name in pair.helpers and any(
+        m.get("kind") == kind for m in pair.helpers[name].offered()),
+        what=f"a promise of {kind} on {name}'s clipboard")
+    helper = pair.helpers[name]
+    return helper, [m for m in helper.offered() if m.get("kind") == kind][-1]
+
+
+def test_text_copied_over_there_is_brought_only_at_a_paste(ppair):
+    signs = []
+    ppair.aio.sign = lambda *a: signs.append(a[:2])
+    ppair.hub_cap.sink.on_pointer(0, 384, -5, 0)             # the pointer on the AIO
+    ppair.wait(lambda: ppair.aio.core.cursor.screen == "aio", what="the pointer there")
+    ppair.hub_board.copy("copied on the laptop")
+    helper, offer = text_promised(ppair, "aio")
+    assert offer["who"] == "laptop"
+    time.sleep(0.3)
+    assert not any("sending text" in m for m in ppair.logs["hub"]), "fetched at the copy"
+    assert ppair.aio_board.text == ""
+    helper.paste(offer["seq"])
+    ppair.wait(lambda: helper.value(offer["seq"]) is not None, what="the text for the paste")
+    assert helper.value(offer["seq"]) == "copied on the laptop"
+    assert ppair.aio_board.text == "", "the clipboard keeps the promise"
+    ppair.wait(lambda: ("Pasted from laptop", "paste") in signs, what="the sign")
+
+
+def test_an_image_copied_over_there_is_brought_whole_at_a_paste(ppair):
+    import base64
+    ppair.aio_board.copy(("image/png", PNG))
+    helper, offer = text_promised(ppair, "laptop", kind="image")
+    helper.paste(offer["seq"])
+    ppair.wait(lambda: helper.value(offer["seq"]) is not None, timeout=10,
+               what="the image for the paste")
+    assert base64.b64decode(helper.value(offer["seq"])) == PNG
+    assert ppair.hub_board.text == ""
+
+
+def test_a_helper_that_holds_only_files_gets_text_as_before(pair):
+    pair.hub_board.copy("copied on the laptop")
+    pair.wait(lambda: pair.aio_board.text == "copied on the laptop", what="the text, at once")
+    assert "aio" not in pair.helpers or not pair.helpers["aio"].offered()
+
+
+def test_a_paste_the_other_computer_never_answers_fails_and_says_so(ppair, monkeypatch):
+    monkeypatch.setattr(paste, "VALUE_S", 0.5)
+    monkeypatch.setattr(paste, "VALUE_RATE", 10 ** 12)
+    ppair.hub.clip._on_get = lambda msg: []                  # asked, and silent
+    ppair.hub_board.copy("never sent")
+    helper, offer = text_promised(ppair, "aio")
+    helper.paste(offer["seq"])
+    ppair.wait(lambda: any(m["t"] == "failed" and m["seq"] == offer["seq"]
+                           for m in helper.got), what="the paste told it failed")
+
+
+def test_a_newer_copy_there_fails_a_paste_still_waiting_for_the_last(ppair):
+    """The computer that copied gives only its newest copy: a paste of the
+    one before, still waiting, would wait for nothing."""
+    ppair.hub.clip._on_get = lambda msg: []
+    ppair.hub_board.copy("first")
+    helper, first = text_promised(ppair, "aio")
+    helper.paste(first["seq"])
+    ppair.wait(lambda: any("asks laptop" in m for m in ppair.logs["aio"]), what="the ask")
+    ppair.hub_board.copy("second")
+    ppair.wait(lambda: any(m["t"] == "failed" and m["seq"] == first["seq"]
+                           for m in helper.got), what="the waiting paste let go of")
+
+
+
+def test_two_computers_copies_of_the_same_number_are_two_promises(broker, monkeypatch):
+    """Each computer numbers its own copies from 1, so two in a group can
+    share one: the helper is told of two, and each gets its own."""
+    monkeypatch.setattr(FakeHelper, "KINDS", ["files", "text", "image"])
+    broker.keep(True)
+    wait_for(broker.ready, "the helper")
+    helper = broker.helpers[0]
+    assert broker.offer({"seq": 1, "origin": "aio", "bytes": 1, "formats": ["text"]})
+    assert broker.offer({"seq": 1, "origin": "desktop-1", "bytes": 1, "formats": ["text"]})
+    wait_for(lambda: len(helper.offered()) == 2, "both offered")
+    first, second = helper.offered()
+    assert first["seq"] != second["seq"]
+    helper.paste(first["seq"])
+    wait_for(lambda: broker.node.asked, "the paste asked for")
+    assert broker.node.asked[-1]["origin"] == "aio"
+    assert broker.value("aio", 1, "text", "from the aio")
+    wait_for(lambda: helper.value(first["seq"]) is not None, "the AIO's text to its paste")
+    assert helper.value(first["seq"]) == "from the aio"
+    assert helper.value(second["seq"]) is None

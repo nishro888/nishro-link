@@ -1,4 +1,4 @@
-"""The Linux half of pasting files copied on another computer (paste.py).
+"""The Linux half of pasting what was copied on another computer (paste.py).
 
 GNOME's Files pastes files that are on this computer: the clipboard holds
 their addresses (x-special/gnome-copied-files, text/uri-list), and Files
@@ -12,6 +12,17 @@ X11's clipboard, through XWayland - the one a program not in front may own,
 which GNOME joins with Wayland's - answered by Tk's `selection handle`,
 which asks for the data only when someone wants it. One Tk, on the helper's
 main thread; the service's messages arrive on another, and wake it.
+
+Text could be promised the same way - the clipboard answering the text
+types only (handlers), asked of the service and handed over as it comes
+(`value`) - but is not offered (KINDS): GNOME reads every copy the moment
+it is made, to keep it should its program quit (mutter's clipboard manager:
+text/plain and image/* at each change of the clipboard's owner, and no way
+to be left out but to offer neither), and KDE's Klipper does as well. A
+promise of text would be brought at the copy all the same, and cost a
+helper kept up for it. So text comes at the copy, as before; an image too,
+which Tk could not hand over anyway. A promise of files lists the file
+types only, which no clipboard manager reads.
 """
 from __future__ import annotations
 
@@ -25,6 +36,8 @@ import time
 import urllib.parse
 
 POLL_MS = 100
+KINDS = ("files",)              # what this helper offers to hold (paste.py's hello):
+HOLDS = ("files", "text")       # what it can - text kept for a desktop that reads no copy
 FETCH_S = 6 * 3600.0            # how long a paste may wait for a big copy
 # Files copies from the staging folder after it has the addresses, and says
 # nothing when it has finished: staged files stay this long after the last
@@ -46,13 +59,42 @@ def uri_list(tops) -> str:
     return "".join(uri(t) + "\r\n" for t in tops)
 
 
+def handlers(kind: str) -> dict:
+    """What a promise of `kind` answers on the clipboard: type -> the
+    format Tk sends it in. Only that kind's: a promise of text lists no
+    file types, so a folder offers no paste of it."""
+    if kind == "text":
+        return {"UTF8_STRING": "UTF8_STRING", "text/plain;charset=utf-8": "UTF8_STRING",
+                "STRING": "STRING", "TEXT": "STRING", "text/plain": "STRING"}
+    return {"x-special/gnome-copied-files": "STRING", "text/uri-list": "STRING"}
+
+
+EVERY_TYPE = frozenset(handlers("files")) | frozenset(handlers("text"))
+
+
+def serve(root, kind: str, answers: dict, text_answer: str) -> None:
+    """The clipboard's answers for a promise of `kind`: its own types, each
+    to its Tcl command (`answers` for the file types, `text_answer` for the
+    text ones) - and the other kind's taken away (an empty command)."""
+    want = handlers(kind)
+    for kind_type in EVERY_TYPE - set(want):
+        root.tk.call("selection", "handle", "-selection", "CLIPBOARD",
+                     "-type", kind_type, root._w, "")
+    for kind_type, fmt in want.items():
+        root.tk.call("selection", "handle", "-selection", "CLIPBOARD", "-type", kind_type,
+                     "-format", fmt, root._w, answers.get(kind_type, text_answer))
+
+
 class Promise:
     """One copy from another computer, promised on this clipboard."""
 
-    def __init__(self, seq, ask):
+    def __init__(self, seq, ask, kind="files"):
         self.seq, self.ask = seq, ask
+        self.kind = kind if kind in HOLDS else "files"
         self.cond = threading.Condition()
         self.tops = None
+        self.value = None               # the text, once it has come
+        self._pieces = {}
         self.error = None
         self.asked = False
         self.handed = None              # when a paste was last given the addresses
@@ -63,8 +105,8 @@ class Promise:
         clipboard, and never pasted - or not for GRACE_S."""
         if self.released is None:
             return False
-        if not self.asked:
-            return True
+        if not self.asked or self.kind != "files":
+            return True                 # text: handed over whole, and read then
         return now - max(self.released, self.handed or 0.0) >= GRACE_S
 
     def event(self, msg: dict) -> None:
@@ -73,6 +115,11 @@ class Promise:
                 self.tops = [str(t) for t in msg.get("tops") or []]
             elif msg.get("t") == "failed":
                 self.error = str(msg.get("why") or "failed")
+            elif msg.get("t") == "value" and self.value is None:
+                self._pieces[int(msg.get("i") or 0)] = str(msg.get("v") or "")
+                if len(self._pieces) >= int(msg.get("n") or 1):
+                    self.value = "".join(self._pieces[i] for i in sorted(self._pieces))
+                    self._pieces = {}
             self.cond.notify_all()
 
     def wait(self, timeout: float = FETCH_S):
@@ -85,6 +132,17 @@ class Promise:
             self.cond.wait_for(lambda: self.tops is not None or self.error is not None,
                                timeout=timeout)
             return self.tops
+
+    def wait_value(self, timeout: float = FETCH_S):
+        """The text, asked for first if nobody has yet - or None if that
+        failed. The service gives up first, and says so (paste.VALUE_S)."""
+        with self.cond:
+            if not self.asked:
+                self.asked = True
+                self.ask(self.seq)
+            self.cond.wait_for(lambda: self.value is not None or self.error is not None,
+                               timeout=timeout)
+            return self.value
 
 
 class PictureProcess:
@@ -215,18 +273,26 @@ def run(ch) -> int:
     def handler(render):
         def answer(offset, length):
             promise = now["promise"]
-            tops = promise.wait() if promise is not None else None
-            if not tops:
+            if promise is None:
+                return ""
+            if promise.kind == "text":
+                text = promise.wait_value()
+            else:
+                tops = promise.wait()
+                text = render(tops) if tops else None
+            if not text:
                 return ""
             promise.handed = time.monotonic()
-            text = render(tops)
             offset, length = int(offset), int(length)
             return text[offset:offset + length]
         return answer
 
-    root.selection_handle(handler(gnome_copied), selection="CLIPBOARD",
-                          type="x-special/gnome-copied-files")
-    root.selection_handle(handler(uri_list), selection="CLIPBOARD", type="text/uri-list")
+    # Each answer made a Tcl command once; a promise only chooses which of
+    # them the clipboard has (serve) - not one more command for every copy.
+    answers = {"x-special/gnome-copied-files": root.register(handler(gnome_copied)),
+               "text/uri-list": root.register(handler(uri_list))}
+    text_answer = root.register(handler(None))
+    serve(root, "files", answers, text_answer)
 
     def lost(promise):
         # Another program took the clipboard from this promise. Bound to the
@@ -250,13 +316,14 @@ def run(ch) -> int:
             seq = offer.get("seq")
             promise = promises.get(seq)
             if promise is None:
-                promise = promises[seq] = Promise(seq, ask)
+                promise = promises[seq] = Promise(seq, ask, str(offer.get("kind") or "files"))
             promise.released = None
             old, now["promise"] = now["promise"], promise
             if old is promise and ours():
                 continue                # offered again, and still on the clipboard
             if old is not None and old is not promise:
                 let_go(old)             # Tk tells only of another program taking it
+            serve(root, promise.kind, answers, text_answer)
             root.selection_own(selection="CLIPBOARD",
                                command=lambda p=promise: lost(p))
         moment = time.monotonic()
@@ -280,6 +347,9 @@ def run(ch) -> int:
             promise = promises.get(msg.get("seq"))
             if promise is not None:
                 promise.event(msg)
+        # The service has gone: a paste waiting for it would wait for nothing.
+        for promise in list(promises.values()):
+            promise.event({"t": "failed", "why": "Nishro Link has stopped"})
         inbox.put(None)
 
     picture = PictureProcess(tell=say)

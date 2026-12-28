@@ -109,7 +109,8 @@ def files_now(now) -> dict:
     done = int(now.get("done") or 0)
     step = (done * 4 // total) * 25 if total else 0
     return {"way": now.get("way"), "who": now.get("who") or "another device",
-            "total": total, "step": min(step, 75), "since": now.get("since")}
+            "total": total, "step": min(step, 75), "since": now.get("since"),
+            "paste": bool(now.get("paste"))}
 
 
 def copy_label(c: dict) -> str:
@@ -289,32 +290,39 @@ def file_changes(before: dict, after: dict) -> list:
     """(title, text) for files that started, arrived or failed to arrive
     here since the last look. Not behind the setting for devices coming and
     going: these answer something the person did - a copy - not something
-    that happened to them."""
+    that happened to them. Never for files a paste brought: the paste shows
+    them coming, and the sign by the pointer says "Pasted from ..." or "Not
+    pasted" (the maintainer, of a notice that files arrived: "I don't want
+    that") - except what could not come, which nothing else tells."""
     if not (before and after and before["reachable"] and after["reachable"]):
         return []
     out = []
     now, was = after.get("files_now"), before.get("files_now")
-    if (now and now["way"] == "in" and now["total"] >= BIG_COPY
+    if (now and now["way"] == "in" and not now.get("paste") and now["total"] >= BIG_COPY
             and not (was and was["since"] == now["since"] and was["total"] >= BIG_COPY)):
         out.append(("Copying files", f"{_size(now['total'])} from {now['who']} - "
                                      f"ready to paste when it is done."))
     last, seen = after.get("files_last"), before.get("files_last")
     if last and last.get("way") == "in" and (not seen or seen.get("id") != last.get("id")):
         who = last.get("who") or "another device"
-        if last.get("ok"):
-            n = last.get("items") or 0
-            text = (f"{n} item{'' if n == 1 else 's'} from {who}: paste them in any "
-                    f"folder. They are also in Nishro Link Files, on the Desktop.")
-            left_n = last.get("left_n") or 0
+        n, left_n = last.get("items") or 0, last.get("left_n") or 0
+        left = ""
+        if left_n:
+            names = ", ".join((last.get("left") or [])[:3])
+            left = (f"{left_n} could not come: {names}{', ...' if left_n > 3 else ''}. "
+                    f"Links, and folders {who}'s Nishro Link may not read, are "
+                    f"left out.")
+        if last.get("paste"):
+            if last.get("ok") and left_n:
+                out.append(("Not all of the files came", f"From {who}, {left}"))
+        elif last.get("ok"):
             if left_n:
-                names = ", ".join((last.get("left") or [])[:3])
-                text = (f"{n} item{'' if n == 1 else 's'} from {who} - but {left_n} "
-                        f"could not come: {names}{', ...' if left_n > 3 else ''}. "
-                        f"Links, and folders {who}'s Nishro Link may not read, are "
-                        f"left out.")
-                out.append(("Files are here, not all of them", text))
+                out.append(("Files are here, not all of them",
+                            f"{n} item{'' if n == 1 else 's'} from {who} - but {left}"))
             else:
-                out.append(("Files are here", text))
+                out.append(("Files are here",
+                            f"{n} item{'' if n == 1 else 's'} from {who}: paste them in any "
+                            f"folder. They are also in Nishro Link Files, on the Desktop."))
         else:
             out.append(("Files did not arrive", f"From {who}: {last.get('why')}"))
     return out

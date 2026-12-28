@@ -833,6 +833,52 @@ until a paste asks for it.
   the manual (the maintainer's choice, 2026-11-03); fetching a file only
   when it is opened - a FUSE staging folder, as Windows' virtual files do
   it - would end it.
+- **Text and images come only at a paste too** (2026-12-29: "Ubuntu or
+  Windows or anyone shouldn't start copying unless user [does] it ... if I
+  copy a text and go to another PC and on the file explorer click the right
+  click it should not show the paste option"). They used to be asked for
+  the moment they were announced: every copy crossed, pasted or not, and the
+  other clipboard held real text - fine, but not what was asked. Now the
+  same helper holds a promise of that one kind (Windows: CF_UNICODETEXT, or
+  "PNG" and CF_DIB, from the same data object as files), and a read of it
+  is the paste. The wire is as it was - only the
+  `clipget` waits - so an older computer is asked as before.
+- What comes goes **to the paste, never onto the clipboard**, which still
+  holds the promise: written there, it would be a new copy here, announced
+  back - and a late answer for an older promise would put old text over a
+  newer copy. The paste gets it once; the helper keeps it for the next.
+- The computer that copied gives only its newest copy, so a paste still
+  waiting for the one before is failed at once when a newer copy from there
+  arrives, and any paste is given up on after 15 s plus a second a MB: a
+  paste never hangs on a computer that went away. That one has to be
+  connected at the paste - the price of nothing crossing before it.
+- **Kept out of Windows' clipboard history.** The history reads every copy
+  as it is made; a promise read by it would be brought at the copy. Each
+  promise says so in Windows' own formats (`CanIncludeInClipboardHistory`
+  0, `CanUploadToCloudClipboard` 0, `ExcludeClipboardContentFromMonitorProcessing`).
+  So a copy from another computer is not in Win+V.
+- Where no helper holds the kind, it is fetched at once, as before - a
+  paste must still work. The helper says what it holds when it starts
+  (`kinds`).
+- **Not on Linux.** Promising text there was built, and worked in a test.
+  Then mutter's own source showed that GNOME's clipboard manager reads
+  every copy the moment it is made: `owner_changed_cb` transfers text/plain
+  and image/* (up to 4 MB and 200 MB) at each change of the clipboard's
+  owner, so that the copy outlives its program. No program is left out
+  unless it offers neither, and then nothing could paste it. KDE's Klipper
+  does the same by default. A promise of text would be brought at the copy
+  all the same, and would only cost a helper kept running for it. So the
+  Linux helper offers files only (`paste_tk.KINDS`). Its text code is kept
+  for a desktop that reads no copy.
+- **A promise is known by who copied it and its number**, and an answer by
+  who sent it. Every computer numbers its own copies from 1, so in a group
+  of three the AIO's first copy and desktop-1's share a number. Found by
+  reading the change before it went anywhere: keyed by the number alone,
+  the second copy took the first one's promise, and a paste could have got
+  the wrong computer's text.
+- **No notification for what a paste brought.** The paste shows it coming,
+  and the sign by the pointer says how it went. Only files that could not
+  come are still said, as nothing else tells it.
 - **Reading copied files as the person.** Windows hides the list of copied
   files (`CF_HDROP`) from a process running as SYSTEM, even one in the
   person's session; text and images it does not hide. So the service asks a

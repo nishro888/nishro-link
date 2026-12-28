@@ -165,3 +165,78 @@ def test_with_no_display_to_open_it_says_so_in_one_line(monkeypatch, capsys):
     said = capsys.readouterr()
     lines = (said.out + said.err).strip().splitlines()
     assert len(lines) == 1 and '":0"' in lines[0], lines
+
+
+# =========================================== text, at a paste (2026-12-29)
+def test_text_is_asked_for_once_and_comes_in_pieces():
+    asked = []
+    promise = paste_tk.Promise(5, asked.append, "text")
+    for i, part in ((1, "ঠি and more"), (0, "চি")):
+        threading.Timer(0.1, promise.event,
+                        args=({"t": "value", "i": i, "n": 2, "v": part},)).start()
+    assert promise.wait_value(timeout=5) == "চিঠি and more"
+    assert promise.wait_value(timeout=5) == "চিঠি and more"
+    assert asked == [5]
+
+
+def test_a_text_paste_that_failed_gives_nothing():
+    promise = paste_tk.Promise(5, lambda seq: None, "text")
+    threading.Timer(0.1, promise.event, args=({"t": "failed", "why": "gone"},)).start()
+    assert promise.wait_value(timeout=5) is None
+
+
+def test_each_kind_is_answered_as_its_own_types_only():
+    """Text copied over there is no file to paste in a folder: the
+    clipboard lists text, and no file types - as when it is copied here."""
+    files, text = paste_tk.handlers("files"), paste_tk.handlers("text")
+    assert set(files) == {"x-special/gnome-copied-files", "text/uri-list"}
+    assert {"UTF8_STRING", "STRING", "text/plain;charset=utf-8"} <= set(text)
+    assert not set(files) & set(text)
+    assert text["UTF8_STRING"] == "UTF8_STRING" and text["STRING"] == "STRING"
+    assert "text" in paste_tk.HOLDS and "image" not in paste_tk.HOLDS
+
+
+def test_the_linux_helper_offers_to_hold_files_only():
+    """GNOME reads every copy the moment it is made (mutter's clipboard
+    manager: text/plain and image/*, at each change of owner), and KDE's
+    Klipper too: a promise of text would be brought at the copy anyway, and
+    cost a helper kept up. Files' types no clipboard manager reads."""
+    assert paste_tk.KINDS == ("files",)
+
+
+def test_a_text_promise_is_done_with_as_soon_as_it_leaves_the_clipboard():
+    """Nothing reads text after Tk has handed it over - unlike staged
+    files, which Files copies on afterwards."""
+    promise = paste_tk.Promise(5, lambda seq: None, "text")
+    promise.asked, promise.handed, promise.released = True, 100.0, 100.0
+    assert promise.finished(100.0)
+
+
+def test_tk_lists_only_the_kind_on_offer_and_asks_for_it_only_when_read():
+    """Tk's own selection, read from the same program - which Tk answers
+    itself, on every system: the real `selection handle`, its removal with
+    an empty command, and the answer asked for only by a read."""
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    try:
+        root.withdraw()
+        read = []
+        answers = {t: root.register(lambda o, n, t=t: read.append(t) or "file:///x"[int(o):])
+                   for t in ("x-special/gnome-copied-files", "text/uri-list")}
+        text = root.register(lambda o, n: read.append("text") or "সালাম"[int(o):int(o) + int(n)])
+        paste_tk.serve(root, "text", answers, text)
+        root.selection_own(selection="CLIPBOARD")
+        targets = set(str(root.selection_get(selection="CLIPBOARD", type="TARGETS")).split())
+        assert {"UTF8_STRING", "STRING"} <= targets
+        assert not targets & {"x-special/gnome-copied-files", "text/uri-list"}
+        assert read == [], "listing what is there asks for none of it"
+        assert root.selection_get(selection="CLIPBOARD", type="UTF8_STRING") == "সালাম"
+        assert read == ["text"]
+        paste_tk.serve(root, "files", answers, text)
+        targets = set(str(root.selection_get(selection="CLIPBOARD", type="TARGETS")).split())
+        assert "x-special/gnome-copied-files" in targets and "UTF8_STRING" not in targets
+    finally:
+        root.destroy()

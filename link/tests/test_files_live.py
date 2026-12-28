@@ -303,6 +303,7 @@ def test_a_copy_being_received_shows_its_progress_and_then_how_it_ended(pair, sr
     assert pair.aio.files_now is None
     last = pair.aio.files_last
     assert (last["ok"], last["way"], last["who"], last["items"]) == (True, "in", "laptop", 2)
+    assert last["paste"] is False and seen[-1]["paste"] is False, "into the folder"
     assert [k for k, _ in said] == ["files_in"] and said[0][1]["items"] == 2
     pair.wait(lambda: pair.hub.files_last, what="the hub to note the copy it sent")
     assert (pair.hub.files_last["ok"], pair.hub.files_last["way"]) == (True, "out")

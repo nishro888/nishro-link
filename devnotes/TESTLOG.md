@@ -27,6 +27,71 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   made then is lost - is older than game mode; left for its own fix.
 - **Not yet:** a real game on the AIO - it needs the build installed.
 
+## 2026-12-29 - text and images at the paste, step 1, on the laptop
+
+- **The real clipboard** (`test_paste_win.py`, Windows 10, the helper in a
+  process of its own as it runs for real): a promise of text offers
+  CF_UNICODETEXT and nothing of files or images - no Paste in a folder -
+  and the history's three formats, DWORD 0. Read with `GetClipboardData`,
+  as any program reads, it was asked for once and came - Bengali and an
+  emoji whole - and read again it came without asking. An image promised
+  came as its PNG, byte for byte, and as a 2 by 2 CF_DIB. A paste that
+  failed gave nothing in under 5 s. 16 of 16.
+- **Tk, read by itself** (`test_paste_tk.py`, on Windows' Tk): a promise
+  of text lists UTF8_STRING and STRING and no file types; listing asked for
+  nothing; a read asked once; turned to files, the text types went.
+- **Seen on the laptop:** Nishro Link 1.2.2 installed and linked reads
+  every copy at once - its read brings a promise as a paste would. The
+  real test allows for that only when NishroLink.exe runs (LESSONS).
+- **Found reading the change, before any push:** in a group of three, two
+  computers' copies share a number (each counts its own from 1), and the
+  second reused the first's promise - a paste could have got the wrong
+  computer's text. Three tests, which failed (`assert 1 != 1`; handed to
+  desktop-1, not the AIO; two answers' pieces mixed), pass now: a promise
+  is known by who copied it and its number, an answer by its sender.
+- The related suites (clip, paste, paste_win, paste_tk, signs, node,
+  node_live, multi_live, agent, clip_win_files, service): 472 passed,
+  exit 0. Ruff clean.
+- **The laptop's whole suite** (Windows 10, Python 3.11): 3,101 passed,
+  9 skipped, 1 failed - the new paste watchdog was not in
+  `features.LOOPS`, which every loop that looks again must be. Listed;
+  `test_features.py` 28 passed. Again on the pushed `cd36ec2`: 3,102
+  passed, 9 skipped, exit 0, 12 min. CI 15 of 15.
+- **No notice for files a paste brought:** four tests failed first (the
+  tray said "Copying files", "Files are here", "Files did not arrive";
+  `files_last` had no `paste`), then a fifth for files that could not
+  come, which are still said. tray, paste, files_live, control_api, node:
+  all passed. Ruff clean. CI 15 of 15.
+- **Read again, one more found:** an answer was matched by its number
+  alone whenever one paste waited with that number - so the AIO's image,
+  come the old way (a helper that cannot hold images), went to the paste
+  waiting for desktop-1's text of the same number. The test failed so;
+  now an answer that says who sent it goes only to that computer's
+  promise. clip, paste, signs, node, node_live, multi_live: 370 passed.
+  The whole suite on `293a535`: 3,104 passed, 9 skipped, exit 0. CI 15 of
+  15.
+- **Not on Linux, from mutter's source:** GNOME's clipboard manager reads
+  every copy as it is made (`owner_changed_cb`, text/plain and image/*),
+  so a text promise there is brought at the copy. The Linux helper now
+  offers files only; two tests fail with it as first pushed. paste_tk,
+  paste, clip, signs, features: 276 passed. To be seen on the AIO: a probe
+  that counts GNOME's reads of a copy (asked, not yet answered).
+- **The AIO's memory with 1.2.2** (up 1 day 3 h, no restart): the
+  service's whole unit 19.4 MiB (on 2026-12-25, 71.2 MiB at 16 h 42 min);
+  the service 17.6 MB, the paste helper 8.3, the drag picture 11.4, the
+  tray 13.9. The laptop at 6 h: service 25.7 MB, desk agent 15.5, tray
+  18.6, paste helper 14.4 - as on 2026-12-01.
+- **The whole suite on `b61debb`** (the laptop, Windows 10): 3,104
+  passed, 9 skipped, 1 failed - `test_inject_win`'s real-pointer test,
+  run while the laptop was in use, with a second screen just added
+  (the pointer landed elsewhere; again alone, the same). Not this
+  change's code; to run again with nobody at the laptop. CI 15 of 15.
+- **On game mode** (moved onto it before the merge; only the notes
+  clashed, both kept): the fifteen files the two touch - clip, paste,
+  paste_tk, signs, node, node_live, multi_live, tray, features, game,
+  files_live, control_api, inject, capture_linux, protocol - 847 passed,
+  1 skipped, exit 0. Ruff clean.
+
 ## 2026-12-29 - game mode, phase 1, on the laptop
 
 - **What a game reads** (`test_game_win_real.py`, the real Windows 10,

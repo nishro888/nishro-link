@@ -92,8 +92,10 @@ class FakeService:
     """The service's side of the helper's channel (paste.py), played by the
     test: it starts the helper, and answers its paste from a folder."""
 
-    def __init__(self, staging, items, paths, fails=None, hold=False, code=None, skips=None):
+    def __init__(self, staging, items, paths, fails=None, hold=False, code=None, skips=None,
+                 value=None):
         self.staging, self.items, self.paths, self.fails = staging, items, paths, fails
+        self.value = value              # text, or base64 of an image: what a paste gets
         self.skips = skips or {}        # index -> why: files that will not come
         self.hold = hold                # the files come only when land() is called
         self.held = []
@@ -126,6 +128,12 @@ class FakeService:
             self.got.append(msg)
             if msg.get("t") == "paste" and self.fails:
                 self.ch.send({"t": "failed", "seq": msg["seq"], "why": self.fails})
+            elif msg.get("t") == "paste" and self.value is not None:
+                v, n = self.value, 3            # in pieces, as the service sends it
+                step = -(-len(v) // n) or 1
+                for i in range(n):
+                    self.ch.send({"t": "value", "seq": msg["seq"], "i": i, "n": n,
+                                  "v": v[i * step:(i + 1) * step]})
             elif msg.get("t") == "paste":
                 seq = msg["seq"]
                 self.ch.send({"t": "listed", "seq": seq, "items": self.items})
@@ -147,8 +155,11 @@ class FakeService:
         for seq in held:
             self._land(seq)
 
-    def offer(self, seq):
-        self.ch.send({"t": "offer", "seq": seq, "who": "aio", "bytes": 1})
+    def offer(self, seq, kind=None):
+        msg = {"t": "offer", "seq": seq, "who": "aio", "bytes": 1}
+        if kind is not None:
+            msg["kind"] = kind
+        self.ch.send(msg)
 
     def stop(self):
         self.ch.close()
@@ -673,3 +684,122 @@ def test_the_pad_says_it_is_up_once_settled_for_its_showing(tmp_path):
         wait(lambda: 7 in ups(), "up while it lingers, for the release still to come")
     finally:
         service.stop()
+
+
+# =========================================== text and images, at a paste
+# "if I copy a text and go to another PC and on the file explorer click the
+# right click it should not show the paste option" (2026-12-29): only the
+# kind copied is offered, and nothing is brought until a program reads it.
+CF_UNICODETEXT, CF_TEXT, CF_DIB = 13, 1, 8
+CF_PNG = user32.RegisterClipboardFormatW("PNG")
+CF_HISTORY = user32.RegisterClipboardFormatW("CanIncludeInClipboardHistory")
+CF_CLOUD = user32.RegisterClipboardFormatW("CanUploadToCloudClipboard")
+CF_NO_MONITOR = user32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
+
+
+def tiny_png() -> bytes:
+    """A real PNG, two pixels by two, red green blue white - made here."""
+    import zlib
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+    rows = b"\0\xff\0\0\0\xff\0" + b"\0\0\0\xff\xff\xff\xff"
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def pastes(service):
+    return [m for m in service.got if m.get("t") == "paste"]
+
+
+def another_reader() -> bool:
+    """Nishro Link installed and running here reads every copy the moment
+    it is made (when it is linked), as any clipboard watcher may - and its
+    read brings the copy, as a paste would. Seen on the laptop
+    (2026-12-29). Then "nothing is brought before a read" cannot be told
+    from its read; in CI, where none runs, it is checked."""
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq NishroLink.exe", "/NH"],
+                         capture_output=True, text=True, creationflags=0x08000000)
+    return "NishroLink.exe" in out.stdout
+
+
+def history_says(cf):
+    from link import clip_win
+    assert clip_win._open()
+    try:
+        data = clip_win._read(cf)
+    finally:
+        user32.CloseClipboard()
+    return struct.unpack("<I", data[:4])[0] if data else None
+
+
+def test_text_from_over_there_is_offered_as_text_only_and_brought_at_a_paste(
+        borrowed_clipboard, tmp_path):
+    from link import clip_win
+    text = "from the aio - সালাম \U0001F600"
+    service = FakeService(tmp_path, [], {}, value=text)
+    try:
+        service.offer(8, kind="text")
+        # Its own marker: the clipboard may have held text already.
+        wait(lambda: user32.IsClipboardFormatAvailable(CF_NO_MONITOR), "the text promised")
+        assert user32.IsClipboardFormatAvailable(CF_UNICODETEXT)
+        for cf in (15, CF_DESCRIPTOR, CF_DIB, CF_PNG):     # no files, no image: no Paste
+            assert not user32.IsClipboardFormatAvailable(cf), cf     # in a folder
+        assert not pastes(service) or another_reader(), \
+            "nothing is brought until a program reads it"
+        # Kept out of Windows' clipboard history (Win+V), which reads each
+        # copy at once - and would bring it at the copy.
+        assert history_says(CF_HISTORY) == 0 and history_says(CF_CLOUD) == 0
+        assert not pastes(service) or another_reader(), "asking about history brought it"
+        assert clip_win.get_text() == text
+        assert len(pastes(service)) == 1
+        assert clip_win.get_text() == text, "pasted again"
+        assert clip.get() == text
+        assert len(pastes(service)) == 1, "brought once"
+        clip.set("something else, copied here")
+        wait(lambda: told(service, "released", 8), "the service told it left the clipboard")
+    finally:
+        service.stop()
+
+
+def test_an_image_from_over_there_is_offered_as_png_and_a_bitmap(borrowed_clipboard, tmp_path):
+    import base64
+    from link import clip_win
+    png = tiny_png()
+    service = FakeService(tmp_path, [], {}, value=base64.b64encode(png).decode("ascii"))
+    try:
+        service.offer(9, kind="image")
+        wait(lambda: user32.IsClipboardFormatAvailable(CF_NO_MONITOR), "the image promised")
+        assert user32.IsClipboardFormatAvailable(CF_PNG)
+        assert user32.IsClipboardFormatAvailable(CF_DIB)
+        for cf in (15, CF_DESCRIPTOR, CF_UNICODETEXT):
+            assert not user32.IsClipboardFormatAvailable(cf), cf
+        assert not pastes(service) or another_reader()
+        assert clip_win.get_image() == png
+        assert clip_win._open()
+        try:
+            dib = clip_win._read(CF_DIB)             # what Paint and most programs take
+        finally:
+            user32.CloseClipboard()
+        assert dib, "no bitmap"
+        width, height = struct.unpack("<iii", dib[:12])[1:]
+        assert (width, abs(height)) == (2, 2)
+        assert len(pastes(service)) == 1
+    finally:
+        service.stop()
+
+
+def test_a_text_paste_that_fails_gives_nothing_and_never_hangs(borrowed_clipboard, tmp_path):
+    from link import clip_win
+    service = FakeService(tmp_path, [], {}, fails="the aio did not send it")
+    try:
+        service.offer(10, kind="text")
+        wait(lambda: user32.IsClipboardFormatAvailable(CF_NO_MONITOR), "the text promised")
+        start = time.monotonic()
+        assert not clip_win.get_text()
+        assert time.monotonic() - start < 5
+        assert len(pastes(service)) == 1
+    finally:
+        service.stop()
+
