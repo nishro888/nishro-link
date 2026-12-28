@@ -696,6 +696,11 @@ class NodeCore:
     # decides, in the order the switches reach it, and tells everyone.
     HELD_SAY_MS = 1000      # a hold is said again this often while it lasts
     HELD_TTL_MS = 3000      # and forgotten by the driving computer after this
+    # Set from the injector (Injector.GAME_BY_HAND): it cannot tell a game
+    # holding the pointer - on Wayland only the desktop knows - so in game
+    # mode this screen holds the pointer from when it comes until game mode
+    # goes off. The maintainer's choice (2026-12-29): "only switchable mode".
+    game_by_hand = False
 
     def set_game(self, on) -> Actions:
         """This computer's switch moved. The hub's is the group's at once; a
@@ -738,6 +743,19 @@ class NodeCore:
         # the hold began, and the pointer would go back there for a moment.
         # Never said, it is forgotten all the same (game_tick).
         a.inject.append(("game", on))
+        self._by_hand(a)
+
+    def _by_hand(self, a: Actions) -> None:
+        """Held by hand (game_by_hand): in game mode, while the pointer is on
+        our screen. Let go, the driving computer carries on from where the
+        hold began - where a game left the pointer nobody can read."""
+        if not self.game_by_hand:
+            return
+        on = self.game and self.layout.is_local(self.cursor.screen)
+        if on == self.held_here:
+            return
+        self.held_here = on
+        self._say_held(a)
 
     def local_held(self, on, x=None, y=None) -> Actions:
         """The injector here: a game holds the pointer on our screen now - or
@@ -795,6 +813,7 @@ class NodeCore:
         computer that went quiet mid-game cannot keep the pointer for good."""
         a = Actions()
         now = self._clock()
+        self._by_hand(a)
         if self.held_here:
             if not self.game:
                 # Switched off mid-game: the injector lets go and says where
@@ -1409,6 +1428,7 @@ class Node:
         # process tells the node; the desk agent's says so over its channel.
         if hasattr(injector, "on_held"):
             injector.on_held = self.on_held
+        core.game_by_hand = bool(getattr(injector, "GAME_BY_HAND", False))
         # Bangla from another computer's keyboard (bangla.py). Every key this
         # node plays goes through it; it only does anything while `bangla_ok`
         # says so - set by whoever starts the node, because only they know

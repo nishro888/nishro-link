@@ -32,7 +32,7 @@ import threading
 import time
 
 from . import keymap, pointer_accel
-from .inject import VIRTUAL_DEVICE_NAME
+from .inject import GAME_DEVICE_NAME, VIRTUAL_DEVICE_NAME
 
 KEY_LEFTCTRL, KEY_RIGHTCTRL = 29, 97
 KEY_LEFTALT, KEY_RIGHTALT, KEY_G = 56, 100, 34   # game mode: Ctrl + left Alt + G
@@ -80,9 +80,11 @@ def is_own_virtual_device(name: str) -> bool:
     """P6: is this the uinput device WE created?
 
     Prefix, not equality, because the kernel may suffix a name when a stale
-    device from a crashed run still holds the original.
+    device from a crashed run still holds the original. Game mode's mouse is
+    ours too: read back, a game's movement would claim the pointer.
     """
-    return (name or "").startswith(VIRTUAL_DEVICE_NAME)
+    name = name or ""
+    return name.startswith(VIRTUAL_DEVICE_NAME) or name.startswith(GAME_DEVICE_NAME)
 
 
 def should_capture(name: str, key_codes, rel_codes) -> bool:
