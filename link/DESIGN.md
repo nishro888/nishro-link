@@ -649,6 +649,23 @@ Announce on change, transfer on request, chunked, capped. Copying a 20 MB image
 must not stall a screen switch. Any node may originate; `origin` + `seq` stop a
 change echoing back to the machine it came from.
 
+**The request waits for a paste.** Asked for (2026-12-29): "Ubuntu or Windows
+or anyone shouldn't start copying unless user [does] it". An announcement
+puts a *promise* on the receiving clipboard - held by the paste helper in the
+person's session (`paste.py`; files have always been promised this way) and
+offering that one kind only, so a folder offers no paste of copied text. A
+program reading it is the paste: the helper says so, the node sends the
+`clipget`, and the `clipdata` goes to the helper for that paste, never onto
+the clipboard. Nothing changes on the wire - an older computer is asked as
+it always was, only later. Where no helper holds the kind (none could
+start, or it does not offer it - Linux, below), the request goes at once,
+as before. On Windows a promise says "not for the clipboard history"
+(`CanIncludeInClipboardHistory` 0, and the formats beside it): the history
+reads every copy as it is made. On Linux text and images are not promised:
+GNOME's own clipboard manager reads every copy as it is made, and no
+program may be left out of it but by offering no text or image at all
+(`paste_tk`), so they come at the copy, as before.
+
 ### Moved windows — a separate channel, and a process with a screen
 
 A window's program stays where it is; the window is shown, and driven, on the

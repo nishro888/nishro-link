@@ -1,4 +1,5 @@
 """Clipboard sharing: lazy, chunked, loop-free. See DESIGN.md section 6."""
+import base64
 import sys
 
 import pytest
@@ -960,3 +961,180 @@ def test_what_arrived_copied_again_here_is_this_computers_own():
     b.copy("the same")
     s.poll()
     assert s.theirs() is None
+
+
+# ============================================ brought only at a paste
+# Asked for (2026-12-29): "Ubuntu or Windows or anyone shouldn't start
+# copying unless user [does] it ... if only user pastes it there, then it
+# will paste only. Otherwise, the file or data will not be copied. Just the
+# information will be copied that something like a photo or something is on
+# clipboard." Text and images copied over there go on this clipboard as a
+# promise held by the paste helper (paste.py), and are asked for when a
+# program reads it.
+def promising(node="laptop", **kw):
+    """A clipboard with a paste helper that takes every promise; what it was
+    offered and what was handed to it, written down."""
+    s, b = sync(node, **kw)
+    s.offered, s.handed = [], []
+    s.offer_paste = lambda msg: s.offered.append(msg) or True
+    s.deliver = lambda seq, fmt, value, who: s.handed.append((seq, fmt, value, who))
+    return s, b
+
+
+def asked(s, meta):
+    """What a paste of that copy makes this clipboard send (Node.clip_ask)."""
+    return s.on_message({"t": "_clipask", "seq": meta["seq"],
+                         "origin": meta.get("origin"), "from": meta.get("from")})
+
+
+def test_text_copied_over_there_is_promised_not_fetched():
+    s, b = promising()
+    meta = protocol.clipmeta("aio", 4, ["text"], 5)
+    assert s.on_message(meta) == [], "nothing is asked for at the copy"
+    assert [(m["seq"], m["formats"]) for m in s.offered] == [(4, ["text"])]
+    assert b.writes == 0
+
+
+def test_an_image_copied_over_there_is_promised_as_an_image_only():
+    """Only what was copied is offered - text wins, as when it is fetched -
+    so a paste in a folder is offered only for files."""
+    s, b = promising()
+    s.on_message(protocol.clipmeta("aio", 5, ["image/png"], len(PNG)))
+    s.on_message(protocol.clipmeta("aio", 6, ["text", "image/png"], 9))
+    assert [m["formats"] for m in s.offered] == [["image/png"], ["text"]]
+
+
+def test_a_paste_asks_for_the_copy_and_it_goes_to_the_paste_not_the_clipboard():
+    a, ab = sync("aio")
+    s, b = promising()
+    ab.copy("copied on the aio")
+    meta = only(a.poll(), "clipmeta")[0]
+    s.on_message(meta)
+    get = asked(s, meta)
+    assert [(m["t"], m["seq"], m["format"]) for m in get] == [("clipget", meta["seq"], "text")]
+    for data in a.on_message(get[0]):
+        assert s.on_message(data) == []
+    assert s.handed == [(meta["seq"], "text", "copied on the aio", "aio")]
+    assert b.writes == 0, "the clipboard holds the promise; the paste has the text"
+    assert s.theirs() == "aio"                   # for the sign by the pointer
+    assert a.poll() == [] and s.poll() == []     # and nothing comes back
+
+
+def test_an_image_comes_whole_to_the_paste():
+    a, ab = sync("aio")
+    s, b = promising()
+    ab.copy(("image/png", PNG))
+    meta = only(a.poll(), "clipmeta")[0]
+    s.on_message(meta)
+    _deliver(s, a, asked(s, meta))
+    assert s.handed == [(meta["seq"], "image/png", ("image/png", PNG), "aio")]
+    assert b.writes == 0
+
+
+def test_without_a_helper_to_hold_it_a_copy_is_fetched_as_before():
+    """None could start (the login screen), or it cannot hold that kind:
+    the copy is brought at once, as it was - pasting still works."""
+    for refuse in (lambda msg: False, lambda msg: 1 / 0):
+        s, b = sync("laptop")
+        s.offer_paste = refuse
+        out = s.on_message(protocol.clipmeta("aio", 4, ["text"], 5))
+        assert [m["t"] for m in out] == ["clipget"]
+
+
+def test_what_is_too_big_or_switched_off_is_not_promised():
+    s, b = promising(max_bytes=10)
+    s.images = lambda: False
+    assert s.on_message(protocol.clipmeta("aio", 4, ["text"], 11)) == []
+    assert s.on_message(protocol.clipmeta("aio", 5, ["image/png"], 11)) == []
+    assert s.offered == []
+
+
+def test_an_older_promises_data_never_goes_on_the_clipboard():
+    """A paste of the last copy still under way when a newer one comes:
+    its data goes to that paste - and the clipboard, holding the newer
+    promise, is left alone."""
+    s, b = promising()
+    old = protocol.clipmeta("aio", 4, ["text"], 3)
+    s.on_message(old)
+    asked(s, old)
+    s.on_message(protocol.clipmeta("aio", 5, ["text"], 3))
+    s.on_message(protocol.clipdata(4, "text", 0, 1, "old"))
+    assert s.handed == [(4, "text", "old", "aio")]
+    assert b.writes == 0
+    assert s.theirs() is None, "what the clipboard holds now has not come yet"
+
+
+def test_a_paste_of_a_copy_not_promised_asks_nothing():
+    s, b = promising()
+    assert s.on_message({"t": "_clipask", "seq": 99, "origin": "aio"}) == []
+
+
+def test_whose_promise_it_is_is_who_copied_it_not_the_hub_that_passed_it_on():
+    s, b = promising("aio1")
+    meta = dict(protocol.clipmeta("aio2", 4, ["text"], 2), **{"from": "laptop"})
+    s.on_message(meta)
+    asked(s, meta)
+    s.on_message(protocol.clipdata(4, "text", 0, 1, "hi"))
+    assert s.handed[0][3] == "aio2"
+
+
+def test_a_copy_here_of_what_a_paste_brought_is_still_announced():
+    """Pasted here, then something newer promised from over there, then
+    the first text copied again here: that is the newest copy, and must
+    go - the clipboard never held what was pasted, only promises."""
+    s, b = promising()
+    s.on_message(protocol.clipmeta("aio", 4, ["text"], 1))
+    s.on_message({"t": "_clipask", "seq": 4, "origin": "aio"})
+    s.on_message(protocol.clipdata(4, "text", 0, 1, "X"))
+    s.on_message(protocol.clipmeta("aio", 5, ["text"], 1))
+    b.copy("X")
+    assert only(s.poll(), "clipmeta"), "the copy made here was kept back"
+
+
+def test_two_computers_first_copies_are_two_promises():
+    """Every computer numbers its own copies, from 1: in a group of three,
+    the AIO's first copy and desktop-1's share a number - and each paste
+    must bring its own."""
+    s, b = promising("laptop")
+    s.on_message(protocol.clipmeta("aio", 1, ["text"], 1))
+    s.on_message(protocol.clipmeta("desktop-1", 1, ["text"], 1))
+    get = s.on_message({"t": "_clipask", "seq": 1, "origin": "aio"})
+    assert [m["t"] for m in get] == ["clipget"], "the AIO's copy was forgotten"
+    s.on_message(protocol.clipdata(1, "text", 0, 1, "from the aio"))
+    assert s.handed == [(1, "text", "from the aio", "aio")]
+
+
+def test_two_answers_of_the_same_number_each_reach_their_own_paste():
+    """Both pastes asked, and the two answers come in pieces at the same
+    time: each says who sent it, and nothing of one goes into the other."""
+    s, b = promising("laptop")
+    s.on_message(protocol.clipmeta("aio", 1, ["text"], 1))
+    s.on_message(protocol.clipmeta("desktop-1", 1, ["text"], 1))
+    s.on_message({"t": "_clipask", "seq": 1, "origin": "aio"})
+    s.on_message({"t": "_clipask", "seq": 1, "origin": "desktop-1"})
+
+    def piece(who, i, v):
+        return dict(protocol.clipdata(1, "text", i, 2, v), **{"from": who})
+    s.on_message(piece("desktop-1", 0, "from "))
+    s.on_message(piece("aio", 0, "from "))
+    s.on_message(piece("desktop-1", 1, "desktop-1"))
+    s.on_message(piece("aio", 1, "the aio"))
+    assert s.handed == [(1, "text", "from desktop-1", "desktop-1"),
+                        (1, "text", "from the aio", "aio")]
+    assert b.text == "", "a promised answer went onto the clipboard"
+
+
+def test_an_answer_from_another_computer_never_goes_to_a_paste_waiting_here():
+    """A paste waits for desktop-1's text number 2; the AIO's image number 2
+    comes the old way, at its copy (a helper that cannot hold images). It
+    says who sent it: onto the clipboard, not to that paste."""
+    s, b = promising("laptop")
+    s.offer_paste = lambda msg: "text" in msg["formats"]
+    s.on_message(protocol.clipmeta("desktop-1", 2, ["text"], 1))
+    s.on_message({"t": "_clipask", "seq": 2, "origin": "desktop-1"})
+    got = s.on_message(protocol.clipmeta("aio", 2, [clip.IMAGE], 4))
+    assert [m["t"] for m in got] == ["clipget"], "the image is asked for at once"
+    png = base64.b64encode(b"\x89PNG").decode()
+    s.on_message(dict(protocol.clipdata(2, clip.IMAGE, 0, 1, png), **{"from": "aio"}))
+    assert s.handed == [], "the AIO's image went to desktop-1's paste"
+    assert b.text == (clip.IMAGE, b"\x89PNG")

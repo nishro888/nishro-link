@@ -171,6 +171,24 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **GNOME reads every copy the moment it is made.** mutter's clipboard
+  manager (`owner_changed_cb`) transfers text/plain and image/* at each
+  change of the clipboard's owner, to keep the copy should its program
+  quit; KDE's Klipper does the same. So on Linux a clipboard owner that
+  answers "only when asked" is asked at once: promising text there brings
+  it at the copy. Read the desktop's own source before counting on lazy
+  clipboard data (2026-12-29).
+- **A real clipboard already holds something.** The first text test waited
+  for CF_UNICODETEXT to be there - and the laptop's clipboard had text
+  already, so it read that, before the promise was put (2026-12-29).
+  **Works:** wait for a format only the thing under test offers (the
+  promise's `ExcludeClipboardContentFromMonitorProcessing`).
+- **Nishro Link installed and running reads the clipboard too.** Linked,
+  it reads every copy the moment it is made - so on the laptop a promise
+  was "pasted" by it before the test read anything, and what it read went
+  to the AIO, as any copy there does. **Works:** a real-clipboard test of
+  "nothing before a read" allows for it only while NishroLink.exe runs
+  (`test_paste_win.another_reader`); CI checks it strictly.
 - **A live test that joins two computers waits for both ends.** The
   three-computer game mode test waited for the hub to list the member,
   then switched on the member: under load the switch came while the

@@ -116,8 +116,8 @@ nothing yet.
 
 ## Copied files did not arrive
 
-The tray icon on the computer you paste on says **Files did not arrive**, with
-the reason, when a copy fails. Otherwise:
+When a paste of files fails, the sign by the pointer says **Not pasted**,
+and the log on the computer you paste on says why. Otherwise:
 
 - **Copy, move the pointer across, then paste.** Files are offered for
   pasting when the pointer arrives on the computer you paste on, and the

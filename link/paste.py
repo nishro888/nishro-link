@@ -1,4 +1,4 @@
-"""Pasting files copied on another computer: nothing moves until a paste.
+"""Pasting what was copied on another computer: nothing moves until a paste.
 
 Asked for: "ctrl + c from a device and ctrl + v to other device should
 work ... paste will work in explorer or related software" - and not, as
@@ -15,13 +15,22 @@ paste itself puts them where it was made. When something else is copied,
 here or there, the promise leaves the clipboard - but a paste still taking
 from it finishes, and only once nothing holds it does its staging folder go.
 
+Text and images the same way (2026-12-29: "Ubuntu or Windows or anyone
+shouldn't start copying unless user [does] it"): promised as soon as they
+are copied over there, as that kind only, and asked for over the link the
+clipboard always used (clip.py) when a program reads them. What comes is
+handed to the helper - never put on the clipboard, which holds the promise.
+A helper says which kinds it can hold; one it cannot is fetched as before.
+
     service (here)  <-- loopback, a token -->  helper (the person)
-      offer {seq, who, bytes}       -->  the promise goes on the clipboard
-      <-- paste {seq}                    a paste wants the files
-      listed {items}                -->  names, sizes, folders: first
+      <-- hello {token, kinds}           what it can hold: files, text, image
+      offer {seq, who, bytes, kind} -->  the promise goes on the clipboard
+      <-- paste {seq}                    a paste wants it
+      listed {items}                -->  files: names, sizes, folders, first
       landed {i, path}              -->  each file, the moment it is whole
       skipped {i, why}              -->  or that it will not come (gone, in use)
       done {tops} | failed {why}    -->
+      value {i, n, v}               -->  text, or an image in base64, in pieces
       <-- released {seq}                 something else was copied
       <-- gone {seq}                     and no paste is taking from it
       <-- log {msg}                      a line for this log: the helper has no output
@@ -33,6 +42,7 @@ the computer can read a command line there (window_service.SECRET_ON_STDIN).
 """
 from __future__ import annotations
 
+import base64
 import contextlib
 import os
 import secrets
@@ -54,14 +64,25 @@ REST_S = 10.0                   # a helper nothing needs is let go of after this
 REVIVE_S = 2.0                  # a helper kept up that went is started again after this
 REVIVE_MAX_S = 300.0            # long - and, while none can start, less often, up to this
 UP_S = 60.0                     # up this long, a helper had worked; one gone sooner had not
+# Text or an image asked for at a paste comes in one go over the link: the
+# paste is given up on if it has not come in VALUE_S, plus its size at
+# VALUE_RATE (bytes a second) - an image of 16 MB is paced (Node.CLIP_RATE).
+VALUE_S = 15.0
+VALUE_RATE = 1_000_000
+# A piece of it on the helper's channel, in characters: a line there is at
+# most protocol.MAX_LINE, and JSON writes an emoji as 12.
+TEXT_PIECE, BASE64_PIECE = 8192, 65536
 
 
 class _Copy:
     """One copy the helper has promised, and how its fetch is going."""
 
-    def __init__(self, offer: dict):
+    def __init__(self, offer: dict, seq=None):
         self.offer = dict(offer)
-        self.seq = offer.get("seq")
+        # What the helper knows it by: the copy's own number - unless another
+        # computer's copy of that number is promised too (_name).
+        self.seq = offer.get("seq") if seq is None else seq
+        self.kind = kind_of(offer)
         self.events = []                # what the helper has been told of the fetch
         self.fetching = False
         self.dest = None                # its staging folder, once fetched into
@@ -109,6 +130,16 @@ class _Target:
         self.broker._event(self.copy, {"t": "failed", "why": str(why)}, last=True)
 
 
+def kind_of(offer: dict) -> str:
+    """What a copy announced is, for its promise: files, text or an image
+    (clip.py offers the one kind it chose)."""
+    from . import clip
+    formats = offer.get("formats")
+    if not formats or clip.FILES in formats:
+        return "files"                          # what an offer always was
+    return "text" if "text" in formats else "image"
+
+
 class PasteBroker:
     """The service's side: one helper; one promise on the clipboard at a
     time, and any older one a paste is still taking from."""
@@ -121,11 +152,13 @@ class PasteBroker:
         self.token = secrets.token_hex(16)
         self._lock = threading.Lock()
         self._ch = None                 # the helper, once it has proved itself
+        self._kinds = frozenset(["files"])  # what it says it can hold
         self._proc = None
         self._hello = threading.Event()
         self._launching = threading.Lock()  # one start at a time
         self._tried = None              # when the pad last asked for a start
         self._copies = {}               # seq -> _Copy, while the helper holds its promise
+        self._names = {}                # (who, its number, kind) -> that seq
         self._current = None            # the seq whose promise is on the clipboard
         self._keep = True               # up all the time, for drags - or only when needed
         self._used = time.monotonic()   # when it was last needed
@@ -148,27 +181,76 @@ class PasteBroker:
 
     def offer(self, msg: dict) -> bool:
         """Put the copy announced in `msg` on this clipboard as a promise.
-        False if no helper can be had: the caller then does it the old way."""
+        False if no helper can be had, or it cannot hold that kind: the
+        caller then does it the old way."""
         with self._lock:
             self._used = time.monotonic()       # before asking for it: see _rest
         ch = self._helper()
-        if ch is None:
+        kind = kind_of(msg)
+        if ch is None or kind not in self._kinds:
             return False
-        seq = msg.get("seq")
         who = msg.get("origin") or msg.get("from") or "another device"
         with self._lock:
+            seq = self._name(who, msg.get("seq"), kind)
             if seq not in self._copies:
-                self._copies[seq] = _Copy(msg)
+                self._copies[seq] = _Copy(msg, seq)
             self._current = seq
+            # The computer that copied gives only its newest copy (clip.py):
+            # a paste still waiting for one it made before waits for nothing.
+            stale = [c for c in self._copies.values()
+                     if c.seq != seq and c.kind != "files" and c.fetching and not c.over()
+                     and (c.offer.get("origin") or c.offer.get("from")) == who]
+        for old in stale:
+            self._event(old, {"t": "failed", "why": f"{who} has copied something newer"},
+                        last=True)
         try:
             ch.send({"t": "offer", "seq": seq, "who": who,
-                     "bytes": int(msg.get("bytes") or 0)})
+                     "bytes": int(msg.get("bytes") or 0), "kind": kind})
         except (OSError, protocol.ProtocolError):
             with self._lock:
                 if self._current == seq:
                     self._current = None
             return False
-        self.log(f"clipboard: the files {who} copied are ready to paste here")
+        if kind == "files":
+            self.log(f"clipboard: the files {who} copied are ready to paste here")
+        return True
+
+    def _name(self, who, number, kind):
+        """What the helper knows a copy by. Every computer numbers its own
+        copies from 1, so in a group of three the AIO's first and
+        desktop-1's share a number: the copy's own, unless that is taken by
+        another's, then one of ours. Lock held."""
+        key = (who, number, kind)
+        seq = self._names.get(key)
+        if seq is not None and seq in self._copies:
+            return seq                          # offered again
+        if number in self._copies or not isinstance(number, int):
+            seq = max([0] + [s for s in self._copies if isinstance(s, int)]) + 1
+            while seq in self._copies:
+                seq += 1
+        else:
+            seq = number
+        self._names[key] = seq
+        return seq
+
+    def value(self, who, number, fmt: str, value) -> bool:
+        """Text or an image a paste here asked for has come (clip.py's
+        deliver), copied on `who` as its copy `number`: to the helper, in
+        pieces. False if nothing waits for it any more."""
+        kind = "text" if fmt == "text" else "image"
+        with self._lock:
+            seq = self._names.get((who, number, kind))
+            copy = self._copies.get(seq) if seq is not None else None
+            if copy is None or copy.gone or copy.over():
+                return False
+            copy.events.append({"t": "done", "seq": copy.seq})   # over: the watchdog stops
+        if fmt == "text":
+            body, piece = str(value), TEXT_PIECE
+        else:
+            body, piece = base64.b64encode(value[1]).decode("ascii"), BASE64_PIECE
+        parts = [body[i:i + piece] for i in range(0, len(body), piece)] or [""]
+        for i, part in enumerate(parts):
+            self._send({"t": "value", "seq": copy.seq, "i": i, "n": len(parts), "v": part})
         return True
 
     def ready(self) -> bool:
@@ -374,7 +456,10 @@ class PasteBroker:
                                                        self.token):
                 return                          # not ours: say nothing
             sock.settimeout(None)
+            kinds = hello.get("kinds")
             with self._lock:
+                self._kinds = frozenset(str(k) for k in kinds) if isinstance(
+                    kinds, list) else frozenset(["files"])
                 old, self._ch = self._ch, ch
                 self._used = up_at = time.monotonic()
             if old is not None:
@@ -455,6 +540,9 @@ class PasteBroker:
         self.node.drag_news(None, gen)
 
     def _paste(self, copy: _Copy) -> None:
+        if copy.kind != "files":
+            self._paste_value(copy)
+            return
         with self._lock:
             if copy.gone:
                 return
@@ -481,6 +569,33 @@ class PasteBroker:
             self._event(copy, {"t": "failed", "why": str(e)}, last=True)
             return
         threading.Thread(target=self._watchdog, args=(copy,), daemon=True).start()
+
+    def _paste_value(self, copy: _Copy) -> None:
+        """A paste of text or an image: asked for on the clipboard's own
+        link (Node.clip_ask), and handed over when it comes (value). Asked
+        once; a paste given up on is told, never left waiting."""
+        with self._lock:
+            if copy.gone or copy.fetching:
+                return
+            copy.fetching = True
+        ask = getattr(self.node, "clip_ask", None)
+        if ask is None:
+            self._event(copy, {"t": "failed", "why": "nothing here can ask for it"}, last=True)
+            return
+        ask(copy.offer)
+        limit = VALUE_S + int(copy.offer.get("bytes") or 0) / VALUE_RATE
+        threading.Thread(target=self._value_watchdog, args=(copy, limit), daemon=True,
+                         name="paste-value").start()
+
+    def _value_watchdog(self, copy: _Copy, limit: float) -> None:
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            with self._lock:
+                if copy.gone or copy.over():
+                    return
+            time.sleep(0.1)
+        who = copy.offer.get("origin") or copy.offer.get("from") or "the other computer"
+        self._event(copy, {"t": "failed", "why": f"{who} did not send it"}, last=True)
 
     def _sweep(self, root: Path) -> None:
         """Staging folders no promise owns - left by a fetch that was cut
@@ -542,6 +657,8 @@ class PasteBroker:
         is stopped if still going (_Target). Lock held."""
         copy.gone = True
         self._copies.pop(copy.seq, None)
+        for key in [k for k, s in self._names.items() if s == copy.seq]:
+            del self._names[key]
         if copy.dest is not None and (not copy.fetching or copy.over()):
             return [copy.dest]
         return []
@@ -602,9 +719,10 @@ def helper_main(port: int, token: str) -> int:
         return 1
     sock.settimeout(None)
     ch = protocol.LineChannel(sock)
-    ch.send({"t": "hello", "token": token, "pid": os.getpid()})
     if sys.platform == "win32":
-        from . import paste_win
-        return paste_win.run(ch)
-    from . import paste_tk
-    return paste_tk.run(ch)
+        from . import paste_win as half
+    else:
+        from . import paste_tk as half
+    # What it can hold: a kind it cannot is fetched by the service as before.
+    ch.send({"t": "hello", "token": token, "pid": os.getpid(), "kinds": list(half.KINDS)})
+    return half.run(ch)

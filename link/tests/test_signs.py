@@ -419,3 +419,22 @@ def test_copied_on_one_computer_and_pasted_on_the_other_both_are_signed():
             "no sign for a copy that did not happen"
     finally:
         p.stop()
+
+
+def test_text_promised_from_over_there_is_signed_at_each_paste_once_it_has_come(node):
+    """The first paste brings it, and is signed as it comes (_clip_deliver);
+    one after that is signed at its key - the clipboard still holds the
+    promise, which is never read here."""
+    from link import protocol
+    node.clip.ours = lambda: True
+    node.clip.offer_paste = lambda msg: True
+    node.clip.deliver = lambda *a: None
+    node.clip.on_message(protocol.clipmeta("aio", 4, ["text"], 2))
+    typed(node, CTRL, V)
+    run_copy(node, copy=False)
+    assert node.sign == [], "not come yet: its arrival is signed"
+    node.clip.on_message({"t": "_clipask", "seq": 4, "origin": "aio"})
+    node.clip.on_message(protocol.clipdata(4, "text", 0, 1, "hi"))
+    typed(node, CTRL, V)
+    run_copy(node, copy=False)
+    assert node.sign == [("Pasted from aio", "paste")]

@@ -26,6 +26,19 @@ change the protocol, and a group had to run the same minor version.
   until it is switched off. The computer with the game and the one with the
   mouse both need this version.
 
+### Changed
+- **Text and images come only when you paste them.** A copy on one computer
+  now only tells the others that there is something to paste, and what
+  kind; the paste brings it. So a computer offers to paste only what was
+  copied - text copied over there, and a folder offers no Paste - and
+  nothing crosses the network for a copy nobody pastes. On Windows a copy
+  from another computer stays out of the clipboard history (Win+V), which
+  would bring every copy at once. On Ubuntu, text and images still come
+  at the copy: GNOME itself reads every copy as it is made, to keep it.
+- **No notification for pasted files.** The paste shows them coming, and the
+  sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
+  says when some of them could not come, and which.
+
 ## [1.2.2] - 2026-12-28
 
 Works with every 1.x.

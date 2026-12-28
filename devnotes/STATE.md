@@ -2,7 +2,32 @@
 
 **Last updated:** 2026-12-29
 
-## Now - game mode
+## Now - the clipboard at the paste, step 1
+
+The maintainer's plan (2026-12-29), item 2: "Ubuntu or Windows or anyone
+shouldn't start copying unless user [does] it". Branch
+`feat/clipboard-at-paste`, from `main`:
+
+- **Done:** text and images copied on another computer are promised on
+  Windows, as that kind only, and brought at the paste. Kept out of
+  Windows' clipboard history. Not on Linux: GNOME's clipboard manager
+  reads every copy as it is made (mutter's source), so there they come at
+  the copy, as before - the Tk code for text is kept, not offered
+  (`paste_tk.KINDS`). DESIGN section 6, design-decisions section 16.
+- **Checked** on the laptop's real clipboard (TESTLOG 2026-12-29). Asked
+  of the AIO (a probe that counts GNOME's reads of a copy; no answer yet):
+  what mutter's source says, seen.
+- **No notification for files a paste brought** (`files_last["paste"]`,
+  tray.file_changes): the sign says how it went; only what could not come
+  is still said. A failed paste: the sign only - question 3's
+  recommendation, one line to turn.
+- **Next, in this item** - the maintainer's answers (2026-12-29): a
+  helper that cannot start: files wait for it, with no early fetch and
+  without holding the clipboard thread (`_helper` waits up to HELLO_S);
+  files on Ubuntu as stand-ins, held until their content comes; Win+V
+  left out and a failed paste shows the sign only (both built).
+
+## Merged just before - game mode
 
 Asked for by the maintainer (2026-12-29): "raw mouse for games, also for
 browser games, and ... a game mode so mouse and keyboard inputs gets
@@ -501,7 +526,7 @@ window capture.
      below) - the maintainer's choice (2026-12-25).
    - **Files on Ubuntu only at the paste**: a staging folder that fetches a
      file when it is opened (FUSE), so Files' look at the clipboard no
-     longer brings the copy. And the Linux paste helper waits inside a
+     longer brings the copy. (Text and images: Now, above.) And the Linux paste helper waits inside a
      paste while a big copy comes, answering nothing else meanwhile - a
      second paste at that moment could fail.
    - **The keyboard sign** - done, on the local branch `feat/keyboard-sign`

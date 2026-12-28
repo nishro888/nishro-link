@@ -474,6 +474,20 @@ key; it sees that Caps Lock did not change, and presses it there no more.
 **Copy and paste.** Copy text or an image (a screenshot, a photo, an image
 from a web page) on one computer, move to another, paste. Images up to 16 MB.
 
+Nothing travels until you paste. When you copy, the other computers only
+learn that there is something to paste, and of what kind; the paste brings
+it from the computer you copied on. So the other computers offer to paste
+only what you copied, as one computer does: copy text, and a folder there
+offers no **Paste**. A copy from another computer is not kept in Windows'
+clipboard history (**Win+V**), which would otherwise bring each copy at
+once. The computer you copied on has to be connected when you paste.
+
+On Ubuntu, text and images still come as soon as they are copied, as they
+always have. GNOME itself reads every copy the moment it is made, so that
+it can still be pasted after the program it was copied in has closed.
+Nishro Link cannot change that without stopping your programs from
+pasting.
+
 Files and folders too: copy them in Explorer or Files, move to the other
 computer, and paste them where you want them - in a folder, or in a program
 that takes pasted files. On Windows nothing travels until you paste: the
@@ -481,9 +495,10 @@ paste fetches them from the other computer, and Explorer shows its usual
 progress while they come. On Ubuntu they usually come as soon as the
 pointer arrives: Files looks at the clipboard whenever it changes, and
 that fetches them, so the paste is quick. Paste again somewhere else and
-they come at once, from the first paste. Up to 2 GB a copy. In a group of
-three or more, files go to and from the hub, not yet between two other
-devices.
+they come at once, from the first paste. No notification says they have
+come: the paste shows it, and so does the sign by the pointer. Up to 2 GB a
+copy. In a group of three or more, files go to and from the hub, not yet
+between two other devices.
 
 What a paste gets is the files as they are when you paste, as in Explorer
 and Files: change a file after copying it, and the paste brings the

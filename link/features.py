@@ -88,7 +88,10 @@ HELPER = ("drag_files", "copy_signs")   # the paste helper: signs only on Linux
 PROCESSES = {               # start.HELPERS
     "--tray": ALWAYS,
     "--agent": ALWAYS,                  # Windows: its hands on the desktop
-    "--paste-helper": HELPER,           # and while copied files may be pasted here
+    # And while what was copied on another computer - files, text, an image
+    # - may be pasted here: it holds the promise (paste.py). About 14 MB
+    # (the laptop, 2026-12-29); it goes 10 s after the promise does.
+    "--paste-helper": HELPER,
     "--drag-picture": HELPER,           # Linux
     "--window-host": "move_windows",
     "--list-windows": BRIEFLY,
@@ -134,6 +137,8 @@ LOOPS = {                   # module.function: one that pauses and looks again
     "node.Node._clip_room": BRIEFLY,
     "node.Node.invite": BRIEFLY,
     "paste.PasteBroker._watchdog": BRIEFLY,
+    # While a paste waits for text or an image: 15 s and a second a MB at most.
+    "paste.PasteBroker._value_watchdog": BRIEFLY,
     "service.control": BRIEFLY,
 }
 

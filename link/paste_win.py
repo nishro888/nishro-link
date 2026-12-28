@@ -1,4 +1,4 @@
-"""The Windows half of pasting files copied on another computer (paste.py).
+"""The Windows half of pasting what was copied on another computer (paste.py).
 
 On this clipboard they are Explorer's own kind of promise: "virtual files",
 the way an e-mail attachment or a file in Remote Desktop is pasted. Nothing
@@ -13,6 +13,15 @@ copy's list has come over; each file, as a stream on its staging copy
 "move", as the paste's effect. It runs as the person, in their session - a
 clipboard's data belongs to a program there, and Explorer calls back into
 it - on one thread with a message loop, as OLE requires.
+
+Text and images are promised by the same data object, as that kind only:
+text as CF_UNICODETEXT (Windows makes the other text formats from it), an
+image as "PNG" and as CF_DIB - so a paste in a folder is offered only for
+files, as on one computer. Asked for, the object asks the service, waits for
+what comes (`value`), and keeps it for the next paste. Every promise says
+"not for the clipboard's history": Windows' history (Win+V) reads each copy
+the moment it is made, which would bring it across at the copy - the
+maintainer asked for nothing to come before a paste (2026-12-29).
 
 It also holds the drop pad: files dragged from here over the edge, let go
 of on another computer, go to that computer's folder. While the pointer is
@@ -34,6 +43,7 @@ Every Win32 and COM call has its argument and return types declared
 """
 from __future__ import annotations
 
+import base64
 import ctypes
 import queue
 import struct
@@ -75,6 +85,11 @@ PUT_S = 3.0
 CLIPBRD_E_CANT_OPEN = _hr(0x800401D0)
 LISTED_S = 120.0                # how long a paste waits for the list
 LANDED_S = 6 * 3600.0           # and for one file (a big file on slow Wi-Fi)
+# And for text or an image: the service gives up first (paste.VALUE_S) and
+# says so; this is only for a service that went quiet without going.
+VALUE_WAIT_S = 300.0
+KINDS = ("files", "text", "image")  # what this helper can hold (paste.py's hello)
+CF_UNICODETEXT, CF_DIB = 13, 8
 
 
 class GUID(ctypes.Structure):
@@ -256,8 +271,27 @@ def _api():
                 kernel32=kernel32,
                 descriptor=user32.RegisterClipboardFormatW("FileGroupDescriptorW"),
                 contents=user32.RegisterClipboardFormatW("FileContents"),
-                effect=user32.RegisterClipboardFormatW("Preferred DropEffect"))
+                effect=user32.RegisterClipboardFormatW("Preferred DropEffect"),
+                png=user32.RegisterClipboardFormatW("PNG"),
+                # Windows' own words for "not in the history, not to the
+                # cloud, not for clipboard monitors": a DWORD 0, and any data.
+                history=user32.RegisterClipboardFormatW("CanIncludeInClipboardHistory"),
+                cloud=user32.RegisterClipboardFormatW("CanUploadToCloudClipboard"),
+                unmonitored=user32.RegisterClipboardFormatW(
+                    "ExcludeClipboardContentFromMonitorProcessing"))
     return _API
+
+
+def formats(kind: str) -> list:
+    """What a promise of `kind` offers: (format, medium) - that kind only,
+    and the words that keep it out of the clipboard's history."""
+    api = _api()
+    own = {"files": [(api["descriptor"], TYMED_HGLOBAL), (api["contents"], TYMED_ISTREAM),
+                     (api["effect"], TYMED_HGLOBAL)],
+           "text": [(CF_UNICODETEXT, TYMED_HGLOBAL)],
+           "image": [(api["png"], TYMED_HGLOBAL), (CF_DIB, TYMED_HGLOBAL)]}[kind]
+    return own + [(api["history"], TYMED_HGLOBAL), (api["cloud"], TYMED_HGLOBAL),
+                  (api["unmonitored"], TYMED_HGLOBAL)]
 
 
 def descriptors(items) -> bytes:
@@ -298,9 +332,13 @@ class Promise:
     these methods through pointers into it, and a paste still running when
     something else is copied must not find it freed (run)."""
 
-    def __init__(self, seq, who, ask):
+    def __init__(self, seq, who, ask, kind="files"):
         self.seq, self.who, self.ask = seq, who, ask
+        self.kind = kind if kind in KINDS else "files"
         self.cond = threading.Condition()
+        self.value = None               # the text, or the PNG, once it has come
+        self._pieces = {}
+        self._dib = None
         self.items = None               # the list, once it has come
         self.landed = {}                # list index -> the file, whole, in staging
         self.skipped = set()            # list indexes that will not come (gone over there)
@@ -338,6 +376,15 @@ class Promise:
                 self.over = True
             elif t == "failed":
                 self.error = str(msg.get("why") or "failed")
+            elif t == "value" and self.value is None:
+                self._pieces[int(msg.get("i") or 0)] = str(msg.get("v") or "")
+                if len(self._pieces) >= int(msg.get("n") or 1):
+                    body = "".join(self._pieces[i] for i in sorted(self._pieces))
+                    self._pieces = {}
+                    try:
+                        self.value = body if self.kind == "text" else base64.b64decode(body)
+                    except ValueError:
+                        self.error = "what came was not an image"
             self.cond.notify_all()
 
     def _wait(self, ready, timeout):
@@ -372,6 +419,16 @@ class Promise:
             if not pfe or not pmed:
                 return E_POINTER
             api, fe = _api(), pfe.contents
+            offered = dict(formats(self.kind))
+            if fe.cfFormat not in offered:
+                return DV_E_FORMATETC
+            if not fe.tymed & offered[fe.cfFormat]:
+                return DV_E_TYMED
+            if fe.cfFormat in (api["history"], api["cloud"], api["unmonitored"]):
+                self._fill(pmed, TYMED_HGLOBAL, _hglobal(struct.pack("<I", 0)))
+                return S_OK
+            if self.kind != "files":
+                return self._get_value(fe.cfFormat, pmed)
             if fe.cfFormat == api["effect"]:
                 if not fe.tymed & TYMED_HGLOBAL:
                     return DV_E_TYMED
@@ -408,6 +465,26 @@ class Promise:
         except Exception:
             return E_FAIL
 
+    def _get_value(self, cf, pmed):
+        """Text or an image, asked for now if nobody has yet. On the
+        helper's thread, as every call into the object: a paste waits for
+        it, as it waits for a big file."""
+        if not self._wait(lambda: self.value is not None, VALUE_WAIT_S):
+            return E_FAIL
+        if self.kind == "text":
+            data = (self.value + "\0").encode("utf-16-le")
+        elif cf == CF_DIB:
+            if self._dib is None:
+                from . import clip_win
+                self._dib = clip_win._png_to_dib(self.value) or b""
+            if not self._dib:
+                return E_FAIL
+            data = self._dib
+        else:
+            data = self.value
+        self._fill(pmed, TYMED_HGLOBAL, _hglobal(data))
+        return S_OK
+
     @staticmethod
     def _fill(pmed, tymed, handle):
         pmed.contents.tymed = tymed
@@ -417,12 +494,11 @@ class Promise:
     def _query_get_data(self, this, pfe):
         if not pfe:
             return E_POINTER
-        api, fe = _api(), pfe.contents
-        if fe.cfFormat in (api["effect"], api["descriptor"]):
-            return S_OK if fe.tymed & TYMED_HGLOBAL else DV_E_TYMED
-        if fe.cfFormat == api["contents"]:
-            return S_OK if fe.tymed & TYMED_ISTREAM else DV_E_TYMED
-        return DV_E_FORMATETC
+        fe = pfe.contents
+        offered = dict(formats(self.kind))
+        if fe.cfFormat not in offered:
+            return DV_E_FORMATETC
+        return S_OK if fe.tymed & offered[fe.cfFormat] else DV_E_TYMED
 
     def _set_data(self, this, pfe, pmed, release):
         # What Explorer tells the source after a paste ("Paste Succeeded",
@@ -436,12 +512,10 @@ class Promise:
             return E_POINTER
         if direction != DATADIR_GET:
             return E_NOTIMPL
-        api = _api()
-        formats = (FORMATETC * 3)(
-            FORMATETC(api["descriptor"], None, DVASPECT_CONTENT, -1, TYMED_HGLOBAL),
-            FORMATETC(api["contents"], None, DVASPECT_CONTENT, -1, TYMED_ISTREAM),
-            FORMATETC(api["effect"], None, DVASPECT_CONTENT, -1, TYMED_HGLOBAL))
-        return api["shell32"].SHCreateStdEnumFmtEtc(3, formats, ppenum)
+        mine = formats(self.kind)
+        table = (FORMATETC * len(mine))(*[FORMATETC(cf, None, DVASPECT_CONTENT, -1, tymed)
+                                          for cf, tymed in mine])
+        return _api()["shell32"].SHCreateStdEnumFmtEtc(len(mine), table, ppenum)
 
     def _not_implemented3(self, this, a, b):
         return E_NOTIMPL
@@ -721,9 +795,10 @@ def run(ch) -> int:
         if promise is None:
             return
         who = promise.who or "another computer"
+        what = {"files": "the files", "text": "the text", "image": "the image"}[promise.kind]
         if api["user32"].GetClipboardSequenceNumber() != waiting["count"]:
             waiting["promise"] = None
-            tell(f"the files {who} copied were not put on the clipboard: something "
+            tell(f"{what} {who} copied did not go on the clipboard: something "
                  f"was copied here while it was busy, and that is newer")
             let_go(promise)
             return
@@ -738,7 +813,7 @@ def run(ch) -> int:
                 why = f"another program had it open for {waited:.1f} s"
             else:
                 why = f"Windows refused them for {waited:.1f} s"
-            tell(f"the files {who} copied could not be put on the clipboard: {why} "
+            tell(f"{what} {who} copied could not go on the clipboard: {why} "
                  f"(0x{hr & 0xFFFFFFFF:08X})")
             let_go(promise)
 
@@ -754,7 +829,10 @@ def run(ch) -> int:
             promise = promises.get(msg.get("seq"))
             if promise is not None:
                 promise.event(msg)
-        inbox.put(None)                 # the service has gone
+        # The service has gone: a paste waiting for it would wait for nothing.
+        for promise in list(promises.values()):
+            promise.event({"t": "failed", "why": "Nishro Link has stopped"})
+        inbox.put(None)
         api["user32"].PostThreadMessageW(tid, WM_APP, 0, 0)
 
     threading.Thread(target=reader, daemon=True, name="paste-reader").start()
@@ -810,7 +888,8 @@ def run(ch) -> int:
                 seq = offer.get("seq")
                 promise = promises.get(seq)
                 if promise is None:
-                    promise = promises[seq] = Promise(seq, offer.get("who"), ask)
+                    promise = promises[seq] = Promise(seq, offer.get("who"), ask,
+                                                      str(offer.get("kind") or "files"))
                 promise.hold(True)
                 put(promise)
         elif msg.message == WM_TIMER and follow["timer"] and msg.wParam == follow["timer"]:
