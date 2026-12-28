@@ -20,6 +20,19 @@ from . import keymap
 # injections (P6). Defined here, next to the UInput() call that uses it, so the
 # two can never drift apart.
 VIRTUAL_DEVICE_NAME = "Nishro Link Virtual Input"
+# Game mode's relative mouse on Linux (LinuxInjector.game). Not named after
+# the one above: X.Org's setting for that one (MatchProduct, which matches
+# any name containing it) would make this one absolute too.
+GAME_DEVICE_NAME = "Nishro Link Game Mouse"
+
+
+def game_device_caps(e) -> dict:
+    """What the game mouse declares: relative axes and nothing absolute -
+    a device with both is taken by libinput for neither. Buttons declared and
+    never sent (they are the main device's): with none, udev calls it no
+    mouse, and the desktop does not take it."""
+    return {e.EV_REL: [e.REL_X, e.REL_Y],
+            e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE]}
 
 REPEAT = 2      # evdev's auto-repeat value, as it arrives on the wire
 
@@ -147,8 +160,11 @@ class Injector:
 
     # Game mode (game.py). `on_held(on, x, y)` is told when a program here
     # starts or stops holding the pointer, as a game does; an injector that
-    # cannot tell says nothing, and is never sent a game's movement.
+    # cannot tell says nothing - and with GAME_BY_HAND, in game mode its
+    # screen holds the pointer from when it comes until game mode goes off
+    # (NodeCore._by_hand).
     on_held = None
+    GAME_BY_HAND = False
 
     def move_rel(self, dx: int, dy: int) -> None:
         """A game's movement, played as a mouse's own where there is a way."""
@@ -616,6 +632,8 @@ def brightness_script(step: int) -> str:
 
 # --------------------------------------------------------------------- Linux
 class LinuxInjector(Injector):
+    # On Wayland only the desktop knows a window has taken the pointer.
+    GAME_BY_HAND = True
     def __init__(self, screen=None):
         # screen=(w,h) -> ABSOLUTE device (edge-crossing, drift-free). None ->
         # relative device (L1 / hotkey mode). Mixing REL_X/REL_Y with ABS_X/ABS_Y
@@ -664,6 +682,53 @@ class LinuxInjector(Injector):
         # is: the keyboard it was typed on has decided (keymap.NumpadDigits).
         self._numpad = keymap.NumpadDigits()
         self._caps = CapsKeeper(self._caps_light, self._caps_press)
+        # Game mode's relative mouse: made the first time game mode comes on.
+        self._game_ui = None
+        self._game_lock = threading.Lock()
+        self._game_making = False
+
+    def game(self, on: bool) -> None:
+        """Game mode: a game reads its mouse's own movement, which this
+        device's absolute axes do not give, and one device cannot have both.
+        So a second one, relative only, is made the first time game mode
+        comes on - in the background: the kernel and the desktop take a
+        moment over a new device - and kept until the program ends."""
+        if not (on and self.abs):
+            return
+        with self._game_lock:
+            if self._game_ui is not None or self._game_making:
+                return
+            self._game_making = True
+        threading.Thread(target=self._make_game_device, daemon=True).start()
+
+    def _make_game_device(self) -> None:
+        try:
+            ui = self._new_game_device()
+        except Exception:
+            ui = None                 # tried again the next time game mode comes on
+        with self._game_lock:
+            self._game_ui, self._game_making = ui, False
+
+    def _new_game_device(self):
+        from evdev import UInput, ecodes as e
+        return UInput(game_device_caps(e), name=GAME_DEVICE_NAME)
+
+    def move_rel(self, dx, dy):
+        """A game's movement: the driving mouse's counts, on the game mouse,
+        which the desktop gives a game that holds the pointer as its own
+        mouse's. Before that device is there, nothing: moved by a position
+        instead, the pointer would turn the game's view."""
+        ui = self._game_ui
+        if ui is None:
+            if not self.abs:
+                self.move(dx, dy)     # a relative main device can do it itself
+            return
+        e = self.e
+        if dx:
+            ui.write(e.EV_REL, e.REL_X, int(dx))
+        if dy:
+            ui.write(e.EV_REL, e.REL_Y, int(dy))
+        ui.syn()
 
     def move(self, dx, dy):
         if self.abs:
@@ -798,10 +863,12 @@ class LinuxInjector(Injector):
         threading.Thread(target=locate_gnome, args=(self,), daemon=True).start()
 
     def close(self):
-        try:
-            self.ui.close()
-        except Exception:
-            pass
+        for ui in (self.ui, getattr(self, "_game_ui", None)):
+            try:
+                if ui is not None:
+                    ui.close()
+            except Exception:
+                pass
 
 
 # GNOME's Locate Pointer as it is being shown (locate_gnome): is one showing,

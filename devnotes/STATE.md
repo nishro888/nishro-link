@@ -22,10 +22,12 @@ window capture.
   counts, read as raw input while a game holds the pointer it drives, in
   place of the hook's movement after Windows' pointer speed. Checked on
   the real Windows (TESTLOG 2026-12-29).
-- **Next, phase 2b:** a game on Linux - the virtual device has no relative
-  axes (`REL=140`, the wheels only, on the AIO), and on Wayland only the
-  desktop knows that a window has locked the pointer; how to tell is the
-  maintainer's choice.
+- **Phase 2b, `feat/game-mode-linux`** (on phase 2a): a game on Linux.
+  The maintainer's choice (2026-12-29): "only switchable mode" - in game
+  mode a Linux screen holds the pointer from when it comes until game
+  mode goes off; the movement on a second, relative-only virtual device
+  (the first has no relative axes: `REL=140`, the wheels only, on the
+  AIO), which the capture refuses (P6).
 - **Not yet:** a real game on either computer - it needs the build
   installed on both.
 
