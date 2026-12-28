@@ -18,12 +18,14 @@ window capture.
   computer sending its mouse's counts (`r`) with the edges paused, the
   program's priority raised, the signs. Real raw input on the laptop gets
   exactly the counts sent (TESTLOG 2026-12-29).
-- **Next, phase 2:** the counts of a Windows mouse before Windows' pointer
-  speed (Raw Input in the capture: it still sees what the hook swallows,
-  TESTLOG 2026-12-29), and a game on Linux - the virtual device has no
-  relative axes (`REL=140`, the wheels only, on the AIO), and on Wayland
-  only the desktop knows that a window has locked the pointer; how to tell
-  is the maintainer's choice.
+- **Phase 2a, `feat/game-mode-raw`** (on phase 1): a Windows mouse's own
+  counts, read as raw input while a game holds the pointer it drives, in
+  place of the hook's movement after Windows' pointer speed. Checked on
+  the real Windows (TESTLOG 2026-12-29).
+- **Next, phase 2b:** a game on Linux - the virtual device has no relative
+  axes (`REL=140`, the wheels only, on the AIO), and on Wayland only the
+  desktop knows that a window has locked the pointer; how to tell is the
+  maintainer's choice.
 - **Not yet:** a real game on either computer - it needs the build
   installed on both.
 

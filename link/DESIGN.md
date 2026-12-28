@@ -252,6 +252,15 @@ and with a shortcut, with a sign for a moment at each change.
 - **When the game lets go**, the computer the pointer is on says where the
   pointer is, and the driving computer carries on from there, so nothing
   jumps.
+- **The mouse's own counts.** A Linux computer's capture reads them from
+  evdev already. A Windows one's hooks see a movement only after Windows'
+  pointer speed (on the laptop, 7 counts arrived as 6 pixels), so while a
+  game holds the pointer it drives, the capture registers for raw input -
+  a hidden window on the hook's own thread, `RIDEV_INPUTSINK` - and sends
+  the counts it gets (`WinCapture.set_raw`). The hook still swallows the
+  movement, which raw input sees all the same, so this computer's pointer
+  stays still. A mouse that gives no raw input is noticed after four
+  movements, and the hook's are sent again.
 - **No frame of movement is lost.** A position may be dropped from a full
   queue, as the next one replaces it; a movement cannot, as each is part of
   a turn. Movements one after another are added together instead, in the
@@ -265,8 +274,7 @@ and with a shortcut, with a sign for a moment at each change.
   a game holding its pointer plays as the movement between them.
 - **Not yet**: a game on Linux (the virtual device has no relative axes, and
   on Wayland only the desktop knows whether a window has locked the
-  pointer), and the counts of a Windows mouse before Windows' pointer speed
-  (the hooks see them after it; Raw Input would give them as they come).
+  pointer).
 
 ---
 

@@ -465,3 +465,25 @@ def test_one_still_in_game_mode_takes_the_hubs_word_as_it_joins():
         assert trio.core("laptop").game is False
     finally:
         trio.stop()
+
+
+# ============================================ the driving computer's capture
+def test_the_capture_sends_the_mouses_own_counts_while_a_game_holds_the_pointer():
+    """The node tells its capture whenever it looks at suppression: raw counts
+    while a game holds the pointer it drives (capture_win reads them as raw
+    input), and not once the game lets go."""
+    from link.node import Node
+    from test_node_live import FakeCapture, FakeInjector
+
+    class Capture(FakeCapture):
+        def set_raw(self, on):
+            self.raw = getattr(self, "raw", []) + [bool(on)]
+
+    d = aio_driving_the_laptop()
+    n = Node(d, Capture(), FakeInjector())
+    n._sync_suppression()
+    d.on_message(p.held(True, "laptop", 0.5, 0.5, epoch=2))
+    n._sync_suppression()
+    d.on_message(p.held(False, "laptop", 0.5, 0.5, epoch=2))
+    n._sync_suppression()
+    assert n.capture.raw == [False, True, False]

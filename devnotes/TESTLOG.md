@@ -23,6 +23,14 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   pointer did not move. The hook saw them after Windows' pointer speed:
   7 counts came as 6 pixels. (Injected movement; a real mouse's is to
   check by hand.)
+- **Phase 2a, the capture against the real Windows** (no hook set: only
+  its thread, its hidden window and raw input): asked for raw input, it
+  had it, and sent exactly (7,-3), (5,4), (-2,0), (0,-9) for the test's
+  movements; asked to stop, its thread ended with raw input given back.
+  That test found `MSG.hWnd` written `hwnd`, which no stand-in could. The
+  stand-in test fails without the change: the hook's (23,13) went along
+  with the counts. Its whole suite: 3,133 passed, 10 skipped, exit 0,
+  10 min 22 s. Phase 1's pull request: CI 15 of 15.
 - **The laptop's whole suite** (`feat/game-mode`, before the real-Windows
   file was added): 3,120 passed, 10 skipped, exit 0, 12 min 24 s. Ruff
   clean.
