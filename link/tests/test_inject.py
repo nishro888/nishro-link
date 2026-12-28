@@ -616,3 +616,92 @@ def test_x_orgs_evdev_driver_would_take_it_for_a_touchpad(monkeypatch):
     made = _fake_evdev(monkeypatch)
     LinuxInjector(screen=(1920, 1080))
     assert _what_x_evdev_takes_it_for(made["cap"]) == "touchpad"
+
+
+# ------------------------------------------------- game mode's mouse (Linux)
+def game_injector(made=None):
+    """A LinuxInjector with an absolute main device and no game mouse yet;
+    `made` collects each game mouse it makes."""
+    import threading
+    inj, ui = linux_injector()
+    inj.e = types.SimpleNamespace(EV_KEY=EV_KEY, EV_REL=2, REL_X=0, REL_Y=1)
+    inj._game_ui, inj._game_making = None, False
+    inj._game_lock = threading.Lock()
+
+    def new():
+        d = FakeUInput()
+        if made is not None:
+            made.append(d)
+        return d
+    inj._new_game_device = new
+    return inj, ui
+
+
+def wait_made(inj):
+    import time
+    end = time.monotonic() + 3
+    while time.monotonic() < end and (inj._game_making or inj._game_ui is None):
+        time.sleep(0.01)
+
+
+def test_game_modes_mouse_is_made_once_and_kept():
+    """A game reads its mouse's own movement; the absolute device cannot
+    give it, so a second, relative one is made - once - when game mode first
+    comes on, and kept when it goes off."""
+    made = []
+    inj, ui = game_injector(made)
+    inj.game(True)
+    wait_made(inj)
+    inj.game(False)
+    inj.game(True)
+    wait_made(inj)
+    assert len(made) == 1 and inj._game_ui is made[0]
+
+
+def test_a_games_movement_goes_to_the_game_mouse_not_the_main_one():
+    inj, ui = game_injector()
+    inj.game(True)
+    wait_made(inj)
+    inj.move_rel(5, -3)
+    assert inj._game_ui.writes == [(2, 0, 5), (2, 1, -3), ("syn",)]
+    assert ui.writes == []
+
+
+def test_before_the_game_mouse_is_there_a_games_movement_is_dropped():
+    """Placed instead, the pointer would turn the game's view."""
+    inj, ui = game_injector()
+    inj.move_rel(5, -3)
+    assert ui.writes == []
+
+
+def test_the_game_mouse_is_relative_only_and_named_apart():
+    """Relative axes and no absolute ones: libinput takes a device with both
+    for neither (inject.py). And a name X.Org's setting for the main device
+    does not match, which would make this one absolute."""
+    from link.inject import GAME_DEVICE_NAME, VIRTUAL_DEVICE_NAME, game_device_caps
+    e = types.SimpleNamespace(EV_REL=2, EV_KEY=1, EV_ABS=3, REL_X=0, REL_Y=1,
+                              BTN_LEFT=272, BTN_RIGHT=273, BTN_MIDDLE=274)
+    caps = game_device_caps(e)
+    assert caps[2] == [0, 1] and 3 not in caps
+    assert 272 in caps[1]                  # a mouse to udev, so the desktop takes it
+    assert VIRTUAL_DEVICE_NAME not in GAME_DEVICE_NAME
+
+
+def test_without_game_mode_no_game_mouse_is_made():
+    made = []
+    inj, ui = game_injector(made)
+    inj.game(False)
+    inj.abs = False
+    inj.game(True)                         # a relative main device needs none
+    assert made == []
+
+
+def test_closing_closes_the_game_mouse_too():
+    inj, ui = game_injector()
+    inj.game(True)
+    wait_made(inj)
+    closed = []
+    inj.ui.close = lambda: closed.append("main")
+    inj._game_ui.close = lambda: closed.append("game")
+    inj.close()
+    assert closed == ["main", "game"]

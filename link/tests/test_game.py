@@ -441,7 +441,13 @@ def test_game_mode_reaches_every_computer_and_one_that_joins_later():
     trio = Trio()
     try:
         trio.start("laptop", "aio1")
-        trio.wait(lambda: "aio1" in trio.core("laptop").online, "aio1 to join")
+        # Joined at both ends, the member's link up: a switch before that
+        # never reaches the hub, and the hub's word then turns it off.
+        # Waiting on the hub's side alone, under load, the switch came first
+        # - 15 failed of 32 run eight at once; waiting for the member to
+        # have the hub online, 12 of 32 (it is, a moment before its link is).
+        trio.wait(lambda: "aio1" in trio.core("laptop").online
+                  and trio["aio1"].connected(), "aio1 to join")
         trio["aio1"].set_game(True)                    # a member's switch
         trio.wait(lambda: trio.core("laptop").game and trio.core("aio1").game,
                   "the group's game mode on")
@@ -487,3 +493,97 @@ def test_the_capture_sends_the_mouses_own_counts_while_a_game_holds_the_pointer(
     d.on_message(p.held(False, "laptop", 0.5, 0.5, epoch=2))
     n._sync_suppression()
     assert n.capture.raw == [False, True, False]
+
+
+# ============================================ Linux: game mode held by hand
+# On Wayland only the desktop knows a window has taken the pointer, so a
+# Linux computer cannot tell a game holding it. The maintainer's choice
+# (2026-12-29): "only switchable mode" - in game mode a Linux screen holds
+# the pointer from when it comes until game mode goes off.
+def aio_driven_by_the_laptop(clock=None, epoch=2):
+    """The laptop holds control, the pointer on the AIO's screen; the AIO's
+    injector cannot tell a game (LinuxInjector.GAME_BY_HAND): as the AIO
+    sees it."""
+    d = peer(clock=clock)
+    d.game_by_hand = True
+    d.on_message(grant_to("laptop", epoch, "aio", 960, 540))
+    assert d.baton.holder == "laptop" and d.cursor.screen == "aio"
+    return d
+
+
+def test_in_game_mode_a_linux_screen_holds_the_pointer_at_once():
+    d = aio_driven_by_the_laptop()
+    a = d.on_message(p.game(True, "laptop"))
+    assert sent(a, "held") == [dict(p.held(True, "aio", *d.cursor.norm(), epoch=2),
+                                    to="laptop")]
+    assert d.held_here
+
+
+def test_game_mode_off_lets_the_pointer_go_where_it_was():
+    """Where a game left it nobody can read under Wayland: the driving
+    computer carries on from where the hold began."""
+    d = aio_driven_by_the_laptop()
+    d.on_message(p.game(True, "laptop"))
+    a = d.on_message(p.game(False, "laptop"))
+    assert sent(a, "held") == [dict(p.held(False, "aio", *d.cursor.norm(), epoch=2),
+                                    to="laptop")]
+    assert not d.held_here
+
+
+def test_the_pointer_coming_in_game_mode_is_held_at_the_next_tick():
+    clock = FakeClock()
+    d = peer(clock=clock)
+    d.game_by_hand = True
+    d.on_message(grant_to("laptop", 2, "laptop", 683, 384))
+    a = d.on_message(p.game(True, "laptop"))
+    assert not sent(a, "held"), "the pointer is not here: nothing to hold"
+    d.on_message(p.pos("aio", 0.25, 0.5, epoch=2))
+    assert d.cursor.screen == "aio"
+    a = d.game_tick()
+    assert sent(a, "held") == [dict(p.held(True, "aio", *d.cursor.norm(), epoch=2),
+                                    to="laptop")]
+    # said again while it lasts, so the laptop does not forget it
+    clock.advance(d.HELD_SAY_MS)
+    assert sent(d.game_tick(), "held")
+
+
+def test_a_computer_that_can_tell_a_game_holds_nothing_by_itself():
+    d = aio_driven_by_the_laptop()
+    d.game_by_hand = False                       # Windows: it watches instead
+    a = d.on_message(p.game(True, "laptop"))
+    assert not sent(a, "held") and not d.held_here
+    assert not sent(d.game_tick(), "held")
+
+
+def test_the_laptop_driving_a_linux_screen_in_game_mode_sends_counts_and_stays():
+    """Both ends: the AIO's hold reaches the laptop, whose mouse then sends
+    its own counts - however far, never across the edge - until game mode
+    goes off, and the edge is there again."""
+    h = hub()
+    d = aio_driven_by_the_laptop(epoch=h.epoch)
+    h.cursor.warp("aio", 960, 540)
+    h.set_game(True)
+    for m in sent(d.on_message(p.game(True, "laptop")), "held"):
+        h.on_message({k: v for k, v in m.items() if k != "to"})
+    assert h.game_held_there()
+    a = h.local_motion(5000, 0)
+    assert sent(a, "r") == [dict(p.rel(5000, 0, epoch=h.epoch), to="aio")]
+    assert h.cursor.screen == "aio"
+    for m in sent(d.on_message(p.game(False, "laptop")), "held"):
+        h.on_message({k: v for k, v in m.items() if k != "to"})
+    assert not h.game_held_there()
+    a = h.local_motion(5000, 0)
+    assert not sent(a, "r") and h.cursor.screen == "laptop"
+
+
+def test_the_node_holds_by_hand_where_its_injector_cannot_tell():
+    from link import inject
+    from link.node import Node
+    from test_node_live import FakeCapture, FakeInjector
+
+    class Linux(FakeInjector):
+        GAME_BY_HAND = True
+    assert Node(peer(), FakeCapture(), Linux()).core.game_by_hand is True
+    assert Node(peer(), FakeCapture(), FakeInjector()).core.game_by_hand is False
+    assert inject.LinuxInjector.GAME_BY_HAND is True
+    assert inject.WindowsInjector.GAME_BY_HAND is False

@@ -573,9 +573,14 @@ on its own such a game sees nothing from it. **Game mode** fixes that:
   each time Nishro Link starts. Switched on, Nishro Link also runs ahead of
   other programs, so the mouse and keyboard are not kept waiting, and
   shaking the mouse does not look for the pointer.
-- **For now, for games on Windows.** A game on Linux still sees only that
-  computer's own mouse. The computer with the game and the one whose mouse
-  you use both need 1.3.0; with an older one, the mouse works as before.
+- **On Linux, the switch decides.** Linux does not let Nishro Link see
+  when a game takes the pointer, so in game mode a Linux screen holds the
+  pointer the whole time it is there: the mouse's movements go as
+  movements, and the edges wait until you switch game mode off. Then the
+  pointer comes back to where it was when the hold began. Both Ctrl keys
+  together still give each computer its own mouse and keyboard back.
+- The computer with the game and the one whose mouse you use both need
+  1.3.0; with an older one, the mouse works as before.
 
 ---
 

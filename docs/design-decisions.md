@@ -635,6 +635,18 @@ for only while a game holds the pointer - the hooks see movement after
 Windows' pointer speed, which would make a game's aim depend on how fast
 the hand moved.
 
+On Linux nothing can tell: under Wayland only the desktop knows that a
+window has locked the pointer. A GNOME extension could have said so, on
+GNOME only and after a log-out. The maintainer chose the switch alone
+(2026-12-29: "only switchable mode"): in game mode a Linux screen holds
+the pointer from when it comes until game mode goes off
+(`Injector.GAME_BY_HAND`, `NodeCore._by_hand`). Let go, the driving
+computer carries on from where the hold began, since nobody can read
+where a game left the pointer there. The movement is played on a second
+virtual device, relative only, made when game mode first comes on: one
+device cannot mix absolute and relative axes, and the capture refuses it
+like the first (P6).
+
 ## 13. A system service, and on Windows a desk agent
 
 **Decision.** Nishro Link runs as a **system service** on both systems, so it

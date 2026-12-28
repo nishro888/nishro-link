@@ -4,6 +4,29 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - game mode, phase 2b: Linux, held by hand
+
+- **The tests, on the laptop** (Windows 10, Python 3.11; the Linux side
+  with stand-ins for evdev and uinput): in game mode a Linux screen holds
+  the pointer at once, and says so again each second; one the pointer
+  comes to is held at the next tick (0.2 s); game mode off lets go, from
+  where the hold began; a computer that can tell a game (Windows) holds
+  nothing by itself; both ends together - the laptop's mouse sends its
+  counts, however far, and stays on the AIO's screen until game mode goes
+  off, then crosses again; the node takes the flag from its injector. Each
+  failed without the change. The game mouse (relative only) is made once,
+  in the background, and the capture refuses it (P6). game, inject,
+  capture_linux, node, node_live, multi_live, signs, protocol: 414 passed,
+  exit 0. Ruff clean.
+- **A race in phase 1's three-computer test**, found running fifteen
+  files at once with the clipboard change on top: the member's switch,
+  made as it joined, before its link was up, never reached the hub. The
+  test waits for the member's link now: 64 of 64 run eight at once (15 of
+  32 failed before). The gap itself - a member counts the hub online a
+  moment before its link can carry anything, so a switch or a Caps Lock
+  made then is lost - is older than game mode; left for its own fix.
+- **Not yet:** a real game on the AIO - it needs the build installed.
+
 ## 2026-12-29 - game mode, phase 1, on the laptop
 
 - **What a game reads** (`test_game_win_real.py`, the real Windows 10,
