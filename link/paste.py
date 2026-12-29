@@ -97,6 +97,7 @@ class _Copy:
         self.fetching = False
         self.dest = None                # its staging folder, once fetched into
         self.gone = False               # nothing holds the promise any more
+        self.standins = None            # its stand-ins' paths, where it has them (Linux)
 
     def over(self) -> bool:
         return any(e["t"] in ("done", "failed") for e in self.events)
@@ -140,6 +141,75 @@ class _Target:
         self.broker._event(self.copy, {"t": "failed", "why": str(why)}, last=True)
 
 
+# Where a paste of stand-ins is fetched to: beside them, in their folder.
+FETCHING = ".nishro-fetching"
+
+
+class _StandInTarget(_Target):
+    """A paste of stand-ins (standins.py) - opened by Files, so fetched now:
+    beside them, and each top-level item put into its stand-in the moment it
+    is whole, so Files' open of it, held till then, goes on. The helper is
+    told of the stand-ins as what was pasted: what it handed Files."""
+
+    def __init__(self, broker, copy, dest):
+        super().__init__(broker, copy, dest)
+        self._left = {}                 # a top-level name -> its files still to come
+        self._real = {}                 # -> where it is fetched to
+        self._file = {}                 # -> its index, for one that is a file itself
+        self._put = set()               # those put in place, or refused
+
+    def listed(self, receive):
+        super().listed(receive)
+        root = Path(self.dest)
+        for n, item in enumerate(receive.items):
+            rel = Path(item["path"]).relative_to(root)
+            top = rel.parts[0]
+            self._real.setdefault(top, root / top)
+            left = self._left.setdefault(top, set())
+            if not item["dir"]:
+                left.add(n)
+                if len(rel.parts) == 1:
+                    self._file[top] = n
+        self.broker.standins.moved(self.copy)
+        for top in list(self._left):
+            self._check(top)            # an empty folder is whole already
+
+    def moving(self, received):
+        self.broker.standins.moved(self.copy)
+
+    def landed(self, index, path):
+        super().landed(index, path)
+        self.broker.standins.moved(self.copy)
+        self._came(index)
+
+    def skipped(self, index, why):
+        super().skipped(index, why)
+        top = next((t for t, n in self._file.items() if n == index), None)
+        if top is not None:             # a file copied as itself, gone over there
+            self._put.add(top)
+            self.broker.standins.fail(self.copy, top, str(why))
+        self._came(index)
+
+    def done(self, tops):
+        # What was not there any more by the paste is refused; the helper
+        # keeps the stand-ins it handed over.
+        self.broker.standins.fail(self.copy, None, "it was not there any more")
+        super().done(self.copy.standins or tops)
+
+    def _came(self, index):
+        for top, left in self._left.items():
+            if index in left:
+                left.discard(index)
+                self._check(top)
+                return
+
+    def _check(self, top):
+        if self._left.get(top) or top in self._put:
+            return
+        self._put.add(top)
+        self.broker.standins.ready(self.copy, top, self._real[top])
+
+
 def kind_of(offer: dict) -> str:
     """What a copy announced is, for its promise: files, text or an image
     (clip.py offers the one kind it chose)."""
@@ -154,8 +224,11 @@ class PasteBroker:
     """The service's side: one helper; one promise on the clipboard at a
     time, and any older one a paste is still taking from."""
 
-    def __init__(self, node, launch, staging, log=print):
+    def __init__(self, node, launch, staging, log=print, standins=None):
         self.node = node
+        # Linux: files from over there promised as stand-ins (standins.py) -
+        # None where fanotify cannot be had, and everywhere else.
+        self.standins = standins
         self.launch = launch            # (port, token) -> a process, or None
         self.staging = staging          # () -> the person's staging folder
         self.log = log
@@ -225,9 +298,14 @@ class PasteBroker:
         for old in stale:
             self._event(old, {"t": "failed", "why": f"{who} has copied something newer"},
                         last=True)
+        offer = {"t": "offer", "seq": seq, "who": who,
+                 "bytes": int(msg.get("bytes") or 0), "kind": kind}
+        if kind == "files" and self.standins is not None and msg.get("tops"):
+            tops = self._stand_ins(self._copies.get(seq))
+            if tops:
+                offer["tops"] = tops            # handed to Files as they are, at once
         try:
-            ch.send({"t": "offer", "seq": seq, "who": who,
-                     "bytes": int(msg.get("bytes") or 0), "kind": kind})
+            ch.send(offer)
         except (OSError, protocol.ProtocolError):
             with self._lock:
                 if self._current == seq:
@@ -236,6 +314,38 @@ class PasteBroker:
         if kind == "files":
             self.log(f"clipboard: the files {who} copied are ready to paste here")
         return True
+
+    def _stand_ins(self, copy):
+        """Stand-ins of the copy's files (standins.py), made once: their
+        paths, or None - then it is fetched at the first look, as before."""
+        if copy is None:
+            return None
+        if copy.standins:
+            return copy.standins                # offered again
+        tops = copy.offer.get("tops")
+        if any(str(t.get("n") or "").lower() == FETCHING for t in tops):
+            return None                         # its name is the fetch's folder
+        try:
+            root = Path(self.staging())
+        except (files.FilesError, OSError):
+            return None
+        self._sweep(root)
+        dest = root / f"{secrets.token_hex(4)}-{copy.seq}"
+        with self._lock:
+            # Its own before it is made: a paste starting meanwhile sweeps
+            # what no copy owns, and Files would be handed stand-ins gone.
+            copy.dest = dest
+        writing_as = getattr(self.node, "writing_as", None) or contextlib.nullcontext
+        paths = self.standins.make(copy, dest, tops, writing_as,
+                                   on_open=lambda: self._paste(copy))
+        if not paths:
+            with self._lock:
+                copy.dest = None
+            self._remove([dest])
+            return None
+        with self._lock:
+            copy.standins = paths
+        return paths
 
     def _name(self, who, number, kind):
         """What the helper knows a copy by. Every computer numbers its own
@@ -454,6 +564,8 @@ class PasteBroker:
             self._stopped = True
             old = self._forget_all()
             ch, self._ch = self._ch, None
+        if self.standins is not None:
+            self.standins.close()               # what Files waits for is let go
         self._remove(old)
         if ch is not None:
             ch.close()
@@ -606,16 +718,20 @@ class PasteBroker:
                 self._send(event)
             return
         try:
-            root = Path(self.staging())
-            self._sweep(root)
-            dest = root / f"{secrets.token_hex(4)}-{copy.seq}"
             # Made as the person, like everything fetched into it (Node.writing_as).
             writing_as = getattr(self.node, "writing_as", None) or contextlib.nullcontext
+            if copy.standins:
+                dest, target = copy.dest / FETCHING, _StandInTarget
+            else:
+                root = Path(self.staging())
+                self._sweep(root)
+                dest, target = root / f"{secrets.token_hex(4)}-{copy.seq}", _Target
             with writing_as():
                 dest.mkdir(parents=True, exist_ok=True)
             with self._lock:
-                copy.dest = dest
-            self.node.files_fetch(copy.offer, _Target(self, copy, dest))
+                if copy.dest is None:
+                    copy.dest = dest
+            self.node.files_fetch(copy.offer, target(self, copy, dest))
         except (files.FilesError, OSError) as e:
             self._event(copy, {"t": "failed", "why": str(e)}, last=True)
             return
@@ -679,6 +795,8 @@ class PasteBroker:
             copy.events.append(event)
             old = [copy.dest] if last and copy.gone and copy.dest is not None else []
         self._remove(old)                       # the fetch of a promise let go of has ended
+        if event["t"] == "failed" and copy.standins and self.standins is not None:
+            self.standins.fail(copy, None, event["why"])    # Files is not left waiting
         if copy.gone:
             return                              # the helper has let go of it
         self._send(event)
@@ -708,6 +826,8 @@ class PasteBroker:
         is stopped if still going (_Target). Lock held."""
         copy.gone = True
         self._copies.pop(copy.seq, None)
+        if copy.standins and self.standins is not None:
+            self.standins.drop(copy)            # no longer watched, before its folder goes
         for key in [k for k, s in self._names.items() if s == copy.seq]:
             del self._names[key]
         if copy.dest is not None and (not copy.fetching or copy.over()):

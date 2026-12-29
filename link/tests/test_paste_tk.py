@@ -32,6 +32,29 @@ def test_a_paste_asks_once_and_gets_the_files_when_they_are_all_here():
     assert asked == [4], "asked for once"
 
 
+def test_stand_ins_are_handed_over_at_once_and_nothing_is_asked():
+    """Files reads the list at every look: with stand-ins (standins.py) that
+    reading moves nothing - opening them is the paste."""
+    asked = []
+    promise = paste_tk.Promise(4, asked.append, standins=["/s/a", "/s/Album"])
+    t0 = time.monotonic()
+    assert promise.wait(timeout=5) == ["/s/a", "/s/Album"]
+    assert time.monotonic() - t0 < 0.5 and asked == []
+    promise.event({"t": "done", "tops": ["/s/.nishro-fetching/a"]})
+    assert promise.wait(timeout=5) == ["/s/a", "/s/Album"], "still the stand-ins"
+
+
+def test_stand_ins_handed_over_stay_while_a_paste_could_be_taking_them():
+    """Nothing here learns of a paste of stand-ins: once Files was given
+    them, they stay GRACE_S after the clipboard moves on."""
+    promise = paste_tk.Promise(4, lambda seq: None, standins=["/s/a"])
+    promise.released = 100.0
+    assert promise.finished(100.0), "never handed over: nothing can be pasting them"
+    promise.handed = 95.0
+    assert not promise.finished(100.0 + paste_tk.GRACE_S - 1)
+    assert promise.finished(100.0 + paste_tk.GRACE_S)
+
+
 def test_a_copy_that_failed_gives_nothing_to_paste():
     promise = paste_tk.Promise(4, lambda seq: None)
     threading.Timer(0.1, promise.event, args=({"t": "failed", "why": "gone"},)).start()

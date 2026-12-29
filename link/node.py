@@ -2026,6 +2026,7 @@ class Node:
         sync.offer_files = self._clip_offer_files
         sync.fetch_files = self._clip_fetch_files
         sync.offer_paste = self._clip_offer_paste
+        sync.files_tops = self._clip_files_tops
         sync.deliver = self._clip_deliver
         sync.ours = self._clip_ours
         sync.images = lambda: self.copy_images
@@ -2057,6 +2058,10 @@ class Node:
 
     def _clip_ours(self) -> bool:
         return self.paste is not None and self.paste.owned()
+
+    def _clip_files_tops(self, seq: int):
+        offer = self.file_offers.get(seq)
+        return offer.tops() if offer is not None else None
 
     def _clip_offer_files(self, seq: int, paths) -> int:
         with self.reading_as():

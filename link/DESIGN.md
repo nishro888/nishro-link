@@ -672,6 +672,23 @@ GNOME's own clipboard manager reads every copy as it is made, and no
 program may be left out of it but by offering no text or image at all
 (`paste_tk`), so they come at the copy, as before.
 
+**Files on Linux are stand-ins.** GNOME Files reads a files promise's list
+at every clipboard change and every folder it opens, and that list is the
+one a paste reads - so a promise of the files themselves was fetched at the
+first look. So the helper is handed *stand-ins* instead (`standins.py`):
+in the person's staging folder, an empty file of the right size or an empty
+folder for each top-level item, named as the fetch will name them. The
+`clipmeta` of files says those items, `tops` (name, folder or not, bytes;
+at most 64) - new in 1.3 and optional: a copy without it is promised as
+before. The service watches the stand-ins with fanotify permission events,
+which need the root it has. The first open of one by another program is the
+paste: that open is held, the copy is fetched beside the stand-ins, and each
+item is put into its stand-in - a file's bytes into the same inode, a
+folder's content moved in - before the open goes on. An open is refused
+when its item cannot come, or when the fetch has not moved for a minute; if
+the watching itself fails, everything held is let through. Where fanotify
+cannot be had, or a name would clash, files are promised as before.
+
 ### Moved windows — a separate channel, and a process with a screen
 
 A window's program stays where it is; the window is shown, and driven, on the

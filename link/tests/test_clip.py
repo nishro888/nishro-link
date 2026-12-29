@@ -665,6 +665,24 @@ def test_files_copied_here_are_announced_with_their_size():
     assert offered == [(meta[0]["seq"], FILES_HERE)]
 
 
+def test_files_copied_here_say_their_top_level_items_when_there_are_any():
+    """For a computer that holds them as stand-ins (standins.py); a copy
+    that cannot say them is announced as before."""
+    s, b = sync()
+    s.offer_files = lambda seq, paths: 10
+    tops = [{"n": "report.pdf", "d": False, "s": 9}, {"n": "Album", "d": True, "s": 1}]
+    s.files_tops = lambda seq: tops
+    b.copy((clip.FILES, FILES_HERE))
+    assert only(s.poll(), "clipmeta")[0]["tops"] == tops
+
+    def broken(seq):
+        raise KeyError(seq)
+    s.files_tops = broken
+    b.copy((clip.FILES, FILES_HERE[:1]))
+    meta = only(s.poll(), "clipmeta")
+    assert meta and "tops" not in meta[0]
+
+
 def test_with_nothing_to_carry_them_files_are_not_announced():
     s, b = sync()
     b.copy((clip.FILES, FILES_HERE))

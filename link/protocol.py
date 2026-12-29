@@ -553,14 +553,21 @@ def arrange(placement) -> dict:
 
 
 # --------------------------------------------------------------- clipboard
-def clipmeta(origin: str, seq: int, formats, nbytes: int) -> dict:
+def clipmeta(origin: str, seq: int, formats, nbytes: int, tops=None) -> dict:
     """Announce a clipboard change. The data itself is only sent if asked for.
 
     `origin` and `seq` stop a change echoing back to the machine it came from,
-    which matters now that any node may originate one.
+    which matters now that any node may originate one. `tops`, for files
+    (files.Offer.tops, new in 1.3.0): their top-level names, kinds and sizes,
+    for a computer that holds a paste as stand-ins of them until it comes
+    (standins.py). An older one ignores it.
     """
-    return {"t": "clipmeta", "origin": origin, "seq": int(seq),
-            "formats": list(formats), "bytes": int(nbytes)}
+    msg = {"t": "clipmeta", "origin": origin, "seq": int(seq),
+           "formats": list(formats), "bytes": int(nbytes)}
+    if tops:
+        msg["tops"] = [{"n": str(t["n"]), "d": bool(t["d"]), "s": int(t["s"])}
+                       for t in tops]
+    return msg
 
 
 def clipget(seq: int, fmt: str = "text") -> dict:

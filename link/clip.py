@@ -368,6 +368,9 @@ class ClipboardSync:
         # Unset, files are neither offered nor fetched.
         self.offer_files = None
         self.fetch_files = None
+        # files_tops(seq) -> that copy's top-level items (files.Offer.tops),
+        # said with it for a computer that holds stand-ins of them; or None.
+        self.files_tops = None
         # Files copied over there go on this clipboard as a promise, fetched
         # at a paste (paste.py): offer_paste(announcement) -> True if done,
         # LATER while no helper is up to hold it (the copy waits, offered
@@ -524,7 +527,13 @@ class ClipboardSync:
         self.log(f"clipboard: {len(paths)} item(s) of files copied here "
                  f"({_size(total)}) - they go over with the pointer")
         self._offer = (self._seq, FILES, paths)
-        return [protocol.clipmeta(self.node, self._seq, [FILES], total)]
+        tops = None
+        if self.files_tops is not None:
+            try:
+                tops = self.files_tops(self._seq)
+            except Exception:
+                tops = None           # said without them: the other side fetches as before
+        return [protocol.clipmeta(self.node, self._seq, [FILES], total, tops=tops)]
 
     def _copied(self) -> None:
         """Something newer was copied, here or over there: files still

@@ -4,6 +4,28 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - files on Ubuntu as stand-ins (step 3)
+
+- **The tests, on the laptop** (Windows 10, Python 3.11; the kernel's side
+  played by a fake fanotify, the stand-ins real files): stand-ins have the
+  names and sizes said and nothing in them; names cleaned as a fresh fetch
+  cleans them (checked against `Receive`); an open by another program is
+  held and starts the paste once, one by this process is let through; a
+  file put in place is read through the open that waited (its own inode);
+  a folder's content moved in; a file put where a stand-in was is left
+  alone and the content goes into the stand-in itself (on Linux only - CI
+  caught a check by inode number letting it through); an item
+  that cannot come, or a fetch that has not moved for idle_s, refuses its
+  opens; stopping, or the reader failing, lets every held open go. Two
+  real nodes: the helper is handed stand-ins and nothing is fetched by
+  looking; opening one brings the copy into them; a copy without `tops`
+  (an older 1.x), or with an item named as the fetch's folder, is promised
+  as before; stand-ins being made are not swept by a paste starting
+  meanwhile. Each key test failed with its fix taken out.
+- **Not yet on a real Ubuntu:** the one real fanotify test is skipped but
+  as root on Linux, and CI's containers have no CAP_SYS_ADMIN. The check
+  that matters is a real paste in Files on the AIO.
+
 ## 2026-12-29 - a copy waits for the paste helper (step 2)
 
 - **The tests, on the laptop** (Windows 10, Python 3.11): a copy offered

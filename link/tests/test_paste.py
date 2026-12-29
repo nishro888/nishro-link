@@ -20,10 +20,11 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from link import clip, files, paste, protocol                  # noqa: E402
+from link import clip, files, paste, protocol, standins       # noqa: E402
 from link import node as node_mod                              # noqa: E402
 from test_files import tree                                    # noqa: E402
 from test_node_live import Pair                                # noqa: E402
+from test_standins import FakeFan                              # noqa: E402
 
 PASSWORD = "tiger-lemon-coral-radio"
 
@@ -114,7 +115,17 @@ def ppair(tmp_path, monkeypatch):
     yield from _pair(tmp_path)
 
 
-def _pair(tmp_path):
+@pytest.fixture
+def spair(tmp_path):
+    """The member holds files from over there as stand-ins (standins.py), as
+    on Linux; the kernel's side is test_standins.FakeFan, as `spair.fan`."""
+    fan = FakeFan()
+    for p in _pair(tmp_path, aio_standins=standins.StandIns(fan, log=lambda m: None)):
+        p.fan = fan
+        yield p
+
+
+def _pair(tmp_path, aio_standins=None):
     p = Pair(pin=PASSWORD)
     p.hub.files_dest = lambda: str(tmp_path / "laptop" / files.FOLDER)
     p.aio.files_dest = lambda: str(tmp_path / "aio" / files.FOLDER)
@@ -127,7 +138,8 @@ def _pair(tmp_path):
         # Its log in the node's, so a test that times out shows the broker's
         # part too (Pair.wait). One timed out on CI with nothing to show.
         node.paste = paste.PasteBroker(node, launch, lambda s=staging: str(s),
-                                       log=lambda m, who=who: p.logs[who].append("paste: " + m))
+                                       log=lambda m, who=who: p.logs[who].append("paste: " + m),
+                                       standins=aio_standins if who == "aio" else None)
     p.start().connected()
     try:
         yield p
@@ -202,6 +214,88 @@ def test_a_paste_on_the_hub_asks_the_member_for_its_copy(pair, src, tmp_path):
     assert open(tops[0], "rb").read() == (src / "letter.docx").read_bytes()
     assert not (tmp_path / "laptop" / files.FOLDER).exists()
     assert pair.hub.files_last["paste"] is True, "the tray says nothing of it (tray.py)"
+
+
+# ------------------------------------------------- stand-ins (Linux)
+def stand_ins_offered(pair, src, what=("Album", "letter.docx")):
+    pair.hub_board.copy((clip.FILES, [str(src / n) for n in what]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the member
+    helper = promised(pair, "aio")
+    return helper, helper.offered()[0]
+
+
+def test_on_linux_files_from_over_there_are_stand_ins_and_looking_fetches_nothing(
+        spair, src, tmp_path):
+    """Files reads the promise's list at every look - every folder it opens:
+    a promise of the files themselves was fetched at the first look. So the
+    helper hands it stand-ins, made at once: nothing comes until one is
+    opened."""
+    helper, offer = stand_ins_offered(spair, src)
+    album, letter = (Path(p) for p in offer["tops"])
+    assert (album.name, letter.name) == ("Album", "letter.docx")
+    assert album.is_dir() and list(album.iterdir()) == []
+    assert letter.stat().st_size == 5000, "its size, for Files' progress"
+    assert letter.read_bytes() == bytes(5000)
+    time.sleep(1.0)
+    assert not (album.parent / paste.FETCHING).exists(), "nothing fetched: nothing opened them"
+    assert "listed" not in helper.kinds()
+    assert not (tmp_path / "aio" / files.FOLDER).exists()
+
+
+def test_opening_a_stand_in_is_the_paste_and_the_files_come_into_them(spair, src, tmp_path):
+    helper, offer = stand_ins_offered(spair, src)
+    album, letter = (Path(p) for p in offer["tops"])
+    fd = spair.fan.open(str(letter))                       # Files, copying it
+    spair.wait(lambda: fd in spair.fan.answers, what="Files' open let through")
+    assert spair.fan.answers[fd] is True
+    assert letter.read_bytes() == (src / "letter.docx").read_bytes(), \
+        "whole before Files read a byte of it"
+    spair.wait(lambda: "done" in helper.kinds(), what="the paste done")
+    assert tree(album) == tree(src / "Album")
+    done = next(m for m in helper.got if m["t"] == "done")
+    assert done["tops"] == offer["tops"], "the helper keeps the stand-ins it handed over"
+    later = spair.fan.open(str(album))
+    spair.wait(lambda: later in spair.fan.answers, what="a later open")
+    assert spair.fan.answers[later] is True
+    assert not (tmp_path / "aio" / files.FOLDER).exists()
+
+
+def test_files_from_a_computer_that_says_no_items_are_promised_as_before(
+        spair, src, tmp_path):
+    """An older 1.x says no top-level items: its copy is promised as files,
+    fetched at the first look as before - never refused."""
+    spair.hub.clip.files_tops = None
+    helper, offer = stand_ins_offered(spair, src, what=("letter.docx",))
+    assert "tops" not in offer
+    helper.paste(offer["seq"])
+    spair.wait(lambda: "done" in helper.kinds(), what="the copy fetched as before")
+    tops = next(m for m in helper.got if m["t"] == "done")["tops"]
+    assert open(tops[0], "rb").read() == (src / "letter.docx").read_bytes()
+
+
+def test_a_copy_with_an_item_named_as_the_fetchs_folder_is_promised_as_before(spair, tmp_path):
+    odd = tmp_path / "odd"
+    odd.mkdir()
+    (odd / paste.FETCHING).write_text("mine")
+    helper, offer = stand_ins_offered(spair, odd, what=(paste.FETCHING,))
+    assert "tops" not in offer
+
+
+def test_stand_ins_being_made_are_not_swept_by_a_paste_starting_meanwhile(
+        spair, src, tmp_path, monkeypatch):
+    """A paste of another copy sweeps the staging folders no copy owns: the
+    stand-ins' folder is the copy's before it is made."""
+    broker = spair.aio.paste
+    real_make = broker.standins.make
+
+    def make(key, dest, *a, **kw):
+        paths = real_make(key, dest, *a, **kw)
+        broker._sweep(Path(dest).parent)                   # another paste, starting
+        return paths
+    monkeypatch.setattr(broker.standins, "make", make)
+    helper, offer = stand_ins_offered(spair, src)
+    assert all(os.path.exists(p) for p in offer["tops"]), "Files is handed what is there"
 
 
 class Writing:
