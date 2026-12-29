@@ -291,6 +291,48 @@ def test_a_paste_still_running_when_something_else_is_copied_finishes(borrowed_c
         ole32.OleUninitialize()
 
 
+def test_the_file_a_paste_waits_on_is_asked_for_first(borrowed_clipboard, copy):
+    """Explorer asks for one file at a time: the one it waits on is said, and
+    the other computer sends it next (files.Offer.pieces)."""
+    top, items, paths = copy
+    service = FakeService(top, items, paths, hold=True)
+    try:
+        service.offer(11)
+        wait(lambda: user32.IsClipboardFormatAvailable(CF_DESCRIPTOR), "the promise")
+        ole32.OleInitialize(None)
+        dataobj = ctypes.c_void_p()
+        assert ole32.OleGetClipboard(ctypes.byref(dataobj)) == 0
+        guard = threading.Timer(20.0, service.proc.kill)
+        seen = {}
+
+        def asked():
+            return [m for m in service.got if m.get("t") == "want"]
+
+        def land_once_asked():          # landed anyway after a while: never a hang
+            end = time.monotonic() + 10
+            while time.monotonic() < end and not asked():
+                time.sleep(0.05)
+            seen["asked"] = asked()
+            service.land()
+        try:
+            hr, med = get_data(dataobj, CF_DESCRIPTOR, TYMED_HGLOBAL)
+            assert hr == 0
+            hglobal_bytes(med)
+            threading.Thread(target=land_once_asked, daemon=True).start()
+            guard.start()
+            hr, med = get_data(dataobj, CF_CONTENTS, TYMED_ISTREAM, lindex=3)
+            assert hr == 0, f"contents of 3: 0x{hr & 0xFFFFFFFF:08X}"
+            assert stream_bytes(med) == open(paths[3], "rb").read()
+        finally:
+            guard.cancel()
+            release(dataobj)
+        assert seen.get("asked") == [{"t": "want", "seq": 11, "i": 3}], \
+            "the file waited on, said before it came"
+    finally:
+        service.stop()
+        ole32.OleUninitialize()
+
+
 def test_a_copy_that_fails_is_a_failed_paste_not_a_hang(borrowed_clipboard, copy):
     top, items, paths = copy
     service = FakeService(top, items, paths, fails="the other computer went away")

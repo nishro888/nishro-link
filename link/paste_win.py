@@ -445,6 +445,12 @@ class Promise:
                 if not fe.tymed & TYMED_ISTREAM:
                     return DV_E_TYMED
                 index = int(fe.lindex)
+                with self.cond:
+                    if not self.asked:
+                        self.asked = True
+                        self.ask(self.seq)
+                    if index not in self.landed and index not in self.skipped:
+                        self.ask(self.seq, index)   # waited on: sent next
                 # A file that will not come fails its own part of the paste at
                 # once - Explorer offers to skip it - rather than after hours.
                 # (Any code returned here reaches Explorer as "invalid
@@ -751,8 +757,11 @@ def run(ch) -> int:
             api["user32"].KillTimer(None, settle["timer"])
             settle["timer"] = 0
 
-    def ask(seq):
-        say({"t": "paste", "seq": seq})
+    def ask(seq, index=None):
+        # The paste - or, once it has begun, the file Explorer waits on: the
+        # other computer sends it next (files.Offer.pieces).
+        say({"t": "paste", "seq": seq} if index is None
+            else {"t": "want", "seq": seq, "i": int(index)})
 
     def let_go(promise):
         # Off the clipboard: the service is told, and the helper's own hold

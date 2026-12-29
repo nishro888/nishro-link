@@ -4,6 +4,20 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - the file a paste waits on comes first (`feat/paste-progress`)
+
+- **The tests, on the laptop:** a file asked for after the first piece
+  comes next, the rest on from it, the one put aside goes on from where it
+  was and arrives whole, and the receiver has one file open at a time; an
+  ask for a folder, no file, or the file being sent changes nothing; the
+  sender takes an ask during the copy and one after its end, and still
+  stops for anything else; a receiver asks only a sender whose list says it
+  takes asks. Two real nodes, pulled and pushed: the file the helper says a
+  paste waits on lands first. Each failed without its half of the change.
+  The helper's side through the real clipboard (`test_paste_win`) is left
+  to CI's Windows runner: not run on the laptop, whose clipboard is the
+  maintainer's.
+
 ## 2026-12-29 - signs after a quick move (`fix/sign-timing`)
 
 - **The tests, on the laptop** (Windows 10, Python 3.11): where a look at

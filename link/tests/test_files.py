@@ -477,3 +477,116 @@ def test_two_top_level_names_only_case_apart_are_both_handed_over(dest):
     r = Receive(dest, {"items": [{"p": "A.txt", "s": 1}, {"p": "a.txt", "s": 1}], "total": 2})
     assert r.top_paths == [i["path"] for i in r.items]
     assert len({p.name.lower() for p in r.top_paths}) == 2
+
+
+# ------------------------------------------ a file asked for first (fwant)
+# Explorer and Files copy a paste one file at a time, in an order of their
+# own (Files: as its folder lists them). Sent in the list's order, the file
+# a paste waits on could come last: its progress stood still, then jumped.
+def _many(tmp_path, n=5, size=20):
+    s = tmp_path / "many"
+    s.mkdir()
+    for i in range(n):
+        (s / f"f{i}.bin").write_bytes(os.urandom(size))
+    offer = Offer([str(s)])
+    return s, offer, {Path(i["p"]).name: n for n, i in enumerate(offer.items)}
+
+
+def test_a_file_asked_for_first_comes_next_and_the_rest_on_from_it(tmp_path, dest):
+    s, offer, at = _many(tmp_path)
+    receive = Receive(dest, offer.manifest())
+    seen, ended, most_open = [], [], 0
+    asks = {1: at["f3.bin"]}            # asked for after the first piece
+
+    def first():
+        return asks.pop(len(seen), None)
+    for kind, index, value in offer.pieces(chunk=7, first=first):
+        seen.append(index)
+        (receive.data if kind == "data" else receive.end)(index, value)
+        if kind == "end":
+            ended.append(Path(offer.items[index]["p"]).name)
+        most_open = max(most_open, sum(e[0] is not None for e in receive._open.values()))
+    assert ended == ["f3.bin", "f4.bin", "f0.bin", "f1.bin", "f2.bin"]
+    assert receive.complete()
+    assert tree(dest / "many") == tree(s), "the one put aside went on from where it was"
+    assert most_open == 1, "one file open at a time on the receiving side"
+
+
+def test_a_file_asked_for_that_is_done_or_no_file_changes_nothing(tmp_path):
+    s, offer, at = _many(tmp_path, n=3)
+    for bad in (0, 99, -1, at["f0.bin"]):           # a folder, none, none, the one sent
+        asks = [bad]
+        ended = [i for kind, i, _ in offer.pieces(chunk=7, first=lambda: asks.pop() if asks
+                                                  else None) if kind == "end"]
+        assert ended == [at["f0.bin"], at["f1.bin"], at["f2.bin"]], bad
+
+
+class _Ch:
+    """A connection's two ends as send_over and receive_over use them: what
+    comes in is given out in order, each once the far side has sent
+    `after` messages - and everything sent is kept."""
+
+    def __init__(self, incoming):
+        self.incoming, self.sent = list(incoming), []
+
+    def send(self, msg):
+        self.sent.append(msg)
+
+    def backlog(self):
+        return 0
+
+    def _due(self):
+        return bool(self.incoming) and len(self.sent) >= self.incoming[0][0]
+
+    def ready(self):
+        return self._due()
+
+    def recv(self):
+        assert self._due(), "would wait for ever"
+        return self.incoming.pop(0)[1]
+
+
+def test_the_sender_takes_an_ask_for_a_file_first_and_one_after_the_end(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(files, "CHUNK", 7)          # three pieces a file
+    s, offer, at = _many(tmp_path, n=4)
+    # The ask comes once two messages are out (the list, a piece of f0).
+    # After the end (the 18th: the list, 4 x 3 pieces, 4 ends, 1 more), a
+    # late ask, then the receiver's word.
+    ch = _Ch([(2, {"t": "fwant", "f": at["f2.bin"]}),
+              (18, {"t": "fwant", "f": at["f0.bin"]}), (18, {"t": "fok"})])
+    files.send_over(ch, offer, 7)
+    ends = [Path(offer.items[m["f"]]["p"]).name for m in ch.sent if m["t"] == "fend"]
+    assert ends == ["f2.bin", "f3.bin", "f0.bin", "f1.bin"]
+    assert ch.sent[0]["first"] is True, "the list says it takes asks"
+
+
+def test_anything_else_the_receiver_says_still_stops_the_sender(tmp_path):
+    s, offer, at = _many(tmp_path, n=2)
+    ch = _Ch([(2, {"t": "ferr", "msg": "the paste was stopped"})])
+    with pytest.raises(FilesError, match="the paste was stopped"):
+        files.send_over(ch, offer, 7)
+
+
+@pytest.mark.parametrize("takes", [True, False])
+def test_a_receiver_asks_only_a_sender_that_said_it_takes_asks(tmp_path, dest, takes):
+    """An older sender takes anything said during a copy for a stop: it is
+    never asked."""
+    s, offer, at = _many(tmp_path, n=2)
+    manifest = dict({"t": "fman", "seq": 7}, **offer.manifest())
+    if not takes:
+        del manifest["first"]
+    pieces = [({"data": "fdata", "end": "fend"}[k], i, v) for k, i, v in offer.pieces()]
+    msgs = [manifest] + [{"t": t, "f": i, ("d" if t == "fdata" else "h"): v}
+                         for t, i, v in pieces] + [{"t": "fdone", "seq": 7}]
+
+    class Watch:
+        def listed(self, receive):
+            receive.first(at["f1.bin"])
+            receive.first(at["many"])       # a folder: never asked for
+        landed = skipped = staticmethod(lambda *a: None)
+    ch = _Ch([(0, m) for m in msgs])
+    files.receive_over(ch, dest, watch=Watch())
+    asked = [m for m in ch.sent if m["t"] == "fwant"]
+    assert asked == ([{"t": "fwant", "f": at["f1.bin"]}] if takes else [])
+    assert ch.sent[-1] == {"t": "fok"}
