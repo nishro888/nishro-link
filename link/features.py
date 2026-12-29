@@ -59,6 +59,9 @@ FEATURES = (
             "Copied, Cut, Pasted: a small sign at the arrow for a second. On "
             "Windows it costs nothing worth counting; on Linux it keeps the "
             "small helper running, as dragging files does."),
+    Feature("keyboard_sign", "Keyboard sign", True, sys.platform == "win32",
+            "Keyboard \u2192 aio by the arrow for a second, when the typing "
+            "moves to another computer. It costs what the signs above do."),
 )
 KEYS = tuple(f.key for f in FEATURES)
 
@@ -83,7 +86,7 @@ LIMITS = {
 # When something runs: always, in both modes; only while something is under
 # way, ending by itself; or - a feature's key, or a few - only for those.
 ALWAYS, BRIEFLY = "always", "briefly"
-HELPER = ("drag_files", "copy_signs")   # the paste helper: signs only on Linux
+HELPER = ("drag_files", "copy_signs", "keyboard_sign")   # the paste helper: signs only on Linux
 
 PROCESSES = {               # start.HELPERS
     "--tray": ALWAYS,

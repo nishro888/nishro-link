@@ -998,7 +998,7 @@ link/
   keymap.py       VK <-> evdev
   clip.py         lazy, chunked, multi-format
   signs.py        the sign by the pointer: what it says, when,   [pure]
-                  how it fades (drawn by sign_win, dragpic_gtk)
+                  how it fades (drawn by sign_win, dragpic_gtk); the keyboard's too
   files.py        bulk channel
   control_api.py  localhost HTTP for the tray UI
   node.py         one peer: capture + inject + baton  (replaces server/client)

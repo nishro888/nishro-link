@@ -80,7 +80,8 @@ def test_what_it_says():
     assert signs.NOT_PASTED == ("Not pasted", "warn")
     from link import game
     assert {i for _t, i in (signs.copied(), signs.copied(True), signs.pasted("a"),
-                            signs.NOT_PASTED, game.sign(True), game.sign(False))
+                            signs.NOT_PASTED, game.sign(True), game.sign(False),
+                            signs.keyboard("a"))
             } == set(signs.ICONS)
 
 
@@ -382,6 +383,7 @@ def test_where_the_paste_helper_draws_it_the_helper_is_kept_up_for_it(node):
     node.paste = Broker()
     lite = features.switches({"mode": "lite"})
     node.sign_needs_helper = True
+    lite["keyboard_sign"] = False       # its own: test_keyboard_sign.py
     node.set_features("lite", dict(lite, copy_signs=False))
     node.set_features("lite", dict(lite, copy_signs=True))
     node.sign_needs_helper = False
@@ -398,6 +400,7 @@ def test_copied_on_one_computer_and_pasted_on_the_other_both_are_signed():
     from test_node_live import Pair
     p = Pair()
     p.hub.sign, p.aio.sign = Drawn(), Drawn()
+    p.hub.keyboard_sign = p.aio.keyboard_sign = False   # test_keyboard_sign.py's
     try:
         p.start().connected()
         typed(p.hub, CTRL, C)
