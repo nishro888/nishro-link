@@ -102,7 +102,12 @@ def helpers_closed():
 
 
 @pytest.fixture
-def pair(tmp_path):
+def pair(tmp_path, monkeypatch):
+    """Helpers that hold only files, as FakeHelper says - from the start, as
+    on Linux, on every system: on Windows a broker took its helper to hold
+    text too until it said hello, and the node keeps one that does up while
+    linked (Node._keep_helper) - started for that, not for what is tested."""
+    monkeypatch.setattr(paste, "HELPER_KINDS", ("files",))
     yield from _pair(tmp_path)
 
 
@@ -585,6 +590,22 @@ def test_the_broker_knows_what_each_systems_helper_holds():
     assert paste_tk.KINDS == ("files",)
     src_win = (Path(paste.__file__).parent / "paste_win.py").read_text(encoding="utf-8")
     assert 'KINDS = ("files", "text", "image")' in src_win
+
+
+def test_the_broker_says_whether_its_helper_holds_text_too(tmp_path, monkeypatch):
+    """Before one is up, as this system's does; once up, as it says."""
+    monkeypatch.setattr(FakeHelper, "KINDS", None)                  # files only
+    for kinds, holds in ((("files", "text", "image"), True), (("files",), False)):
+        monkeypatch.setattr(paste, "HELPER_KINDS", kinds)
+        broker = paste.PasteBroker(None, lambda port, token: FakeHelper(port, token),
+                                   lambda: str(tmp_path), log=lambda m: None)
+        try:
+            assert broker.holds_values() is holds
+            broker.keep(True)
+            wait_for(broker.ready, "the helper")
+            assert broker.holds_values() is False, "it said it holds files only"
+        finally:
+            broker.stop()
 
 
 def test_a_kind_the_helper_cannot_hold_is_refused_before_any_start(tmp_path, monkeypatch):
@@ -1755,6 +1776,61 @@ def test_a_drop_still_to_come_is_waited_for():
     """Let go of, a drag's drop may still be on its way (DROP_WAIT_S): a
     helper stopped before then would take it with it."""
     assert paste.REST_S > node_mod.DROP_WAIT_S
+
+
+# ------------------------------------ kept while another computer is there
+# Windows' helper holds every copy from over there as a promise - text and
+# images as well as files (paste_win.KINDS). Where nothing kept it up for
+# drags (Lite), it went 10 s after its last promise, and the next copy from
+# over there waited for one to start. "Keep it while connected", in Full and
+# Lite (the maintainer, 2026-12-29). Where it holds only files (Linux), it
+# still comes only for a copy.
+class Keeps:
+    """A broker that writes down whether it is told to keep its helper up."""
+
+    def __init__(self, values):
+        self.values, self.told = values, []
+
+    def keep(self, on):
+        self.told.append(on)
+
+    def holds_values(self):
+        return self.values
+
+    def owned(self):
+        return False
+
+
+def _lite_pair(values):
+    p = Pair()
+    for n in (p.hub, p.aio):
+        n.paste = Keeps(values)
+        switch(n, "lite", drag_files=False, copy_signs=False, keyboard_sign=False)
+    return p
+
+
+def test_where_the_helper_holds_text_it_is_kept_up_while_another_computer_is_there():
+    p = _lite_pair(values=True)
+    try:
+        assert p.hub.paste.told == [False] and p.aio.paste.told == [False]
+        p.start().connected()
+        p.wait(lambda: p.hub.paste.told[-1] is True and p.aio.paste.told[-1] is True,
+               what="kept up on both, once linked")
+        p.aio.set_enabled(False)                # the AIO goes
+        p.wait(lambda: p.hub.paste.told[-1] is False and p.aio.paste.told[-1] is False,
+               what="let go of on both, with nobody there")
+    finally:
+        p.stop()
+
+
+def test_where_the_helper_holds_only_files_linking_keeps_nothing_up():
+    p = _lite_pair(values=False)
+    try:
+        p.start().connected()
+        time.sleep(0.3)
+        assert True not in p.hub.paste.told + p.aio.paste.told
+    finally:
+        p.stop()
 
 
 # ------------------------------------- the helper kept up, when it goes

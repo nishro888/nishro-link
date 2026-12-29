@@ -910,7 +910,7 @@ change in one stays out of the other.
 | | Full | Lite | What it costs |
 |---|---|---|---|
 | **Move windows between computers** ([§12](#12-moving-a-window-to-the-other-computer)) | off | off | The most, while a window is moved. |
-| **Drag files to another computer** ([§9](#9-everyday-use)) | on | off | Keeps a small helper running all the time. |
+| **Drag files to another computer** ([§9](#9-everyday-use)) | on | off | Keeps a small helper running all the time. On Windows it runs anyway while another computer is connected, to hold what was copied there. |
 | **Copy images** | on | on | About 60 MB for a moment, for a 4K screenshot. |
 | **Signs by the pointer** ([§9](#9-everyday-use)) | on | on (Windows), off (Linux) | Nothing worth counting on Windows; on Linux it keeps the small helper running. |
 | **Keyboard sign** ([§9](#9-everyday-use)) | on | on (Windows), off (Linux) | The same as the signs by the pointer. |

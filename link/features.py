@@ -46,10 +46,14 @@ FEATURES = (
             "what you type into it, travel to the other computer, encrypted "
             "like everything else. The heaviest feature while it is used; in "
             "Lite, one window at a time and up to 10 pictures a second."),
+    # On Windows the helper runs anyway while another computer is linked
+    # (Node._keep_helper): dragging keeps it up only while none is.
     Feature("drag_files", "Drag files to another computer", True, False,
-            "Keeps a small helper running all the time. With this off, the "
-            "pointer stays on this computer while the left button is held. "
-            "Copying and pasting files works either way."),
+            ("Keeps a small helper running even with no other computer "
+             "linked. " if sys.platform == "win32" else
+             "Keeps a small helper running all the time. ")
+            + "With this off, the pointer stays on this computer while the "
+            "left button is held. Copying and pasting files works either way."),
     Feature("copy_images", "Copy images", True, True,
             "Only while one is copied - a 4K screenshot then takes about "
             "60 MB for a moment."),
@@ -93,7 +97,9 @@ PROCESSES = {               # start.HELPERS
     "--agent": ALWAYS,                  # Windows: its hands on the desktop
     # And while what was copied on another computer - files, text, an image
     # - may be pasted here: it holds the promise (paste.py). About 14 MB
-    # (the laptop, 2026-12-29); it goes 10 s after the promise does.
+    # (the laptop, 2026-12-29); it goes 10 s after the promise does. On
+    # Windows, where it holds text and images too, it stays while another
+    # computer is linked, in both modes (Node._keep_helper).
     "--paste-helper": HELPER,
     "--drag-picture": HELPER,           # Linux
     "--window-host": "move_windows",

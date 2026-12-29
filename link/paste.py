@@ -265,6 +265,13 @@ class PasteBroker:
         would be reading our own - and on Linux would start the fetch."""
         return self._current is not None
 
+    def holds_values(self) -> bool:
+        """Does the helper hold text and images from over there as promises,
+        not only files (HELPER_KINDS)? Then the node keeps it up while
+        another computer is linked (Node._keep_helper). Read without the
+        lock: one reference, and the node asks with its own held."""
+        return "text" in self._kinds
+
     def offer(self, msg: dict):
         """Put the copy announced in `msg` on this clipboard as a promise:
         True. False if the helper cannot hold that kind: the caller then
