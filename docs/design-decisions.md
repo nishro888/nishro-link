@@ -1031,7 +1031,11 @@ looking.
   wait of 1.5 seconds, and the sign comes when a change made here is seen
   in it. Windows' change counter makes the looking a function call, so it
   is looked at every 50 ms meanwhile; on Linux a look runs a program, so it
-  is made twice at most, at 0.25 and 0.9 seconds. A change seen up to 0.2 s
+  is made three times at most, at 0.05, 0.25 and 0.9 seconds. A look there
+  is two runs of xclip, 8 to 18 ms each (measured on the AIO): looked at
+  first after 0.25 s, a file copied with the pointer then taken straight
+  to the laptop was seen only once the pointer had gone, and had no sign
+  (checked on both computers, 2026-12-29). A change seen up to 0.2 s
   *before* the key counts: through the desk agent the program can copy
   before the key reaches the service.
 - **A paste cannot be seen at all** for text and images - the program reads
@@ -1046,7 +1050,9 @@ looking.
   it went (local_key), and a release always, so a modifier is never thought
   held after it was let go of elsewhere.
 - **Where it is drawn:** on the screen the pointer is on - shown later than
-  the pointer left, it would be shown to nobody, so it is not. On Windows
+  the pointer left, it would be shown to nobody, so it is not, and the log
+  says so and where the pointer went: a sign missed after a quick move
+  looks, at the screen, like one that is broken. On Windows
   the desk agent draws it, which is there anyway (sign_win.py: a layered
   window, its round corners worked out once per sign). On Linux only the
   compositor may draw over everything, so it is a popup of the paste
@@ -1262,6 +1268,7 @@ bug".
 | **On Linux, the pointer stood still for 50 ms after a return, and a key pressed then was lost** | At a return the devices were let go one after another, and each let-go waits out two RCU grace periods after handing its device back. On the AIO four of the keyboard's devices came before the mouse, so the desktop got it 52 and 55 ms after the pointer was put. Until then its movement went nowhere, and a key went nowhere too: the keyboard was still taken, and with the pointer home nothing sends keys on. Threads alone would not have helped: python-evdev's grab call keeps Python's lock while the kernel waits. | Give every device back at once, each on its own thread, so that their waits overlap. Make the call through `fcntl.ioctl`, which lets go of Python's lock, and wait only for the longest one, never longer than half a second. Look inside a library's C calls before counting on threads to overlap them. |
 | **On Linux, no sign after a logout and a login** | The sign is drawn by the paste helper, a program in the person's session, kept up while signs are on. Kept up meant started once: a logout ended it with its session, and nothing started another - only a drag, files pasted from over there, or a restart of Nishro Link did. A boot was the same, the service starting before anyone had logged in. | Start it again when it goes - at once when a desktop starts (the moment the pointer is put in step), otherwise after a moment and then less and less often, saying a failure once. Something kept up needs a keeper, not only a start. |
 | **A switch pressed as a computer joined was lost** | A computer dialling the hub counted it online a moment before it registered the link. Game mode switched in that moment was sent on no link; the hub never heard it, and its own setting, sent with the welcome, switched it back. Found only when a test of three computers was run fifteen files at once. A hello that failed after that moment also left the hub counted online with no link to it. | Two facts that must agree - "the hub is there" and "this is its link" - change together, in one step under one lock, and both are undone together when it fails. |
+| **On Ubuntu, a quick copy had no sign** | A copy shortcut there looked at the clipboard first 0.25 s after the key. A file copied in Files with the pointer then taken straight to the laptop was seen once the pointer had gone, and a sign is shown only where the pointer is - so none, for two copies of three, while a slow repeat showed every sign. Nothing in either log said a sign had been left out, so it looked broken; the AIO's journal, to the millisecond, showed each look. | Measure what a step costs before spacing it out: a look was 8 ms, not the second it was taken for. And when something is rightly not done, say so in the log - or a real check cannot tell it from a bug. |
 | **On Linux, every sign after a long one was as long** | The sign is one GTK window shown again for each sign, and a GTK window grows to what it holds but never shrinks back. After *Pasted from* a long name, *Copied* was a dark bar three times the word, while its place was worked out for the word's own width. | A window whose content changes is given its size each time it is shown: the size it is placed by. |
 
 ---

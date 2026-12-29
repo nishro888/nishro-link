@@ -65,6 +65,11 @@ change the protocol, and a group had to run the same minor version.
   a name Linux allows) no longer make the whole copy fail as if one were a
   path on a Windows drive. They arrive with the colon made "_", as other
   characters Windows cannot hold are.
+- **On Ubuntu, *Copied* comes as quickly as on Windows.** A copy made with
+  Ctrl+C, the pointer then taken straight to another computer, had no
+  sign: the clipboard was looked at a quarter of a second after the key,
+  and by then the pointer had gone. It is looked at almost at once now. A
+  sign left out because the pointer had gone is said in the log.
 
 ## [1.2.2] - 2026-12-28
 

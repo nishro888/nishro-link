@@ -171,6 +171,14 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
 
 ## Testing
 
+- **Something rightly not done, and not said, looks like a bug.** A sign
+  left out because the pointer had already gone was dropped without a
+  word; at the screen, in a real check, it was a sign that did not work,
+  and an hour went on reading code that was right (2026-12-29). The
+  AIO's journal with `-o short-precise` settled it: on Linux each look at
+  the clipboard is a pair of runuser sessions in it, to the millisecond.
+  **Works:** a log line whenever something asked for is left out, with
+  why; and measure a step before taking it for slow - a look was 8 ms.
 - **GNOME reads every copy the moment it is made.** mutter's clipboard
   manager (`owner_changed_cb`) transfers text/plain and image/* at each
   change of the clipboard's owner, to keep the copy should its program

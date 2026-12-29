@@ -75,8 +75,12 @@ KEY_COPY, KEY_PASTE, KEY_CUT = 133, 135, 137    # the keys some keyboards have f
 # copy than the key is to reach the service from the desk agent.
 WAIT_S, EARLY_S = 1.5, 0.2
 # Where looking at the clipboard runs a program (Linux), it is looked at
-# this long after the shortcut, and once more if nothing had changed yet.
-LOOKS_S = (0.25, 0.9)
+# this long after the shortcut, and again while nothing has changed yet. The
+# first comes almost at once: a look there is two runs of xclip, 8 to 18 ms
+# each (measured on the AIO, 2026-12-29), and at 0.25 s a copy made with the
+# pointer then taken straight to another computer was seen too late - its
+# sign is shown only where the pointer is (Node._sign_here).
+LOOKS_S = (0.05, 0.25, 0.9)
 
 
 class Shortcuts:

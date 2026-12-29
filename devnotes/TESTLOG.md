@@ -4,6 +4,54 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - signs after a quick move (`fix/sign-timing`)
+
+- **The tests, on the laptop** (Windows 10, Python 3.11): where a look at
+  the clipboard runs a program, a copy is signed within 0.1 s of its key
+  (failed with the first look at 0.25 s); a copy's and a paste's sign due
+  once the pointer has gone are each said in the log, with where it went,
+  and the keyboard sign is not (failed with nothing said); the looks come
+  at their times only, three at most. Two real nodes: files pasted on the
+  hub while the member's mouse drives it are signed on the hub - passed
+  before the change as well, so not the cause of what was seen there.
+  Each of the first two failed with its half of the change taken out.
+
+## 2026-12-29 - `main` (17fe34c) on both computers, checked by hand
+
+- **The build:** the Release workflow by hand on `main`, published
+  nothing. The setup and the `.deb` both scanned clean (Defender,
+  signatures 1.469.17.0); the setup 1.2.2, not code-signed, no mark of
+  the web; the `.deb`'s 69 `.py` files `main`'s byte for byte, every
+  entry root's.
+- **Installed over 1.2.2**, with the maintainer's click and password: the
+  laptop's setup, `/SILENT`, 27 s, the AIO connected again 8 s after the
+  new service started; the AIO's `apt-get install --reinstall`, `dpkg
+  --verify` silent, NRestarts 0, the tray, paste helper and drag picture
+  each a new process, one "Nishro Link Virtual Input" device and no
+  joystick, connected again 5 s after the stop.
+- **By hand, with the maintainer:** the keyboard sign on both computers;
+  text both ways, and the AIO's copy not in Win+V; pictures both ways
+  (a snip into LibreOffice, a GNOME screenshot into Paint); files both
+  ways, a file and a folder to Ubuntu's Files, a file to Explorer; game
+  mode both ways, with a page that takes the pointer (pointer lock) and
+  shows the mouse's movements: the view turned, the pointer stayed. All
+  worked.
+- **Seen:** files copied on the AIO and pasted on the laptop showed no
+  *Copied* on the AIO and no *Pasted from aio* on the laptop; a slow
+  repeat showed all three. The AIO's journal (`-o short-precise`, its
+  runuser lines one per look) showed why on the AIO's side: two copies
+  were seen only once the pointer had left, by a look 0.25 s after the
+  key - the sign was then left out, as it is for a screen nobody looks
+  at. A look there is two runs of xclip, 8 to 18 ms each. Fixed above.
+  On the laptop's side, the pointer stayed 5 s or more after each paste
+  and nothing was logged: not found; the log now says when a sign is left
+  out.
+- **Seen too:** on the laptop the paste helper stops 10 s after the last
+  thing that needed it, and a copy from the AIO then waited about 1 s for
+  it to start; a paste in that second gives what the clipboard held
+  before. The maintainer's choice: keep it up while another computer is
+  connected.
+
 ## 2026-12-29 - the keyboard sign, by the pointer
 
 - **The tests, on the laptop** (Windows 10, Python 3.11; two real nodes,
