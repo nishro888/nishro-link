@@ -49,6 +49,13 @@ change the protocol, and a group had to run the same minor version.
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.
 
+### Fixed
+- **A switch pressed just as a computer connected is no longer lost.**
+  Game mode switched on that computer in the moment it joined went
+  nowhere, and the hub's own setting then switched it back; Caps Lock had
+  the same gap. A failed connection could also leave the other computer
+  counted as connected, with nothing to carry anything to it.
+
 ## [1.2.2] - 2026-12-28
 
 Works with every 1.x.

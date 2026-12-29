@@ -449,6 +449,43 @@ def test_sharing_switched_off_mid_handshake_leaves_no_link(pair):
     pair.wait(lambda: not pair.hub.links, what="the hub to hold no link")
 
 
+def test_a_switch_moved_as_the_member_joins_reaches_the_hub(pair):
+    """The member counted the hub online a moment before it registered the
+    link: game mode switched then went on no link, and the hub's own state,
+    sent with the welcome, switched it back. Found running a test of three
+    computers fifteen files at once (2026-12-29). Switched here at that very
+    moment: inside peer_online, on the dialling thread (the lock is an
+    RLock)."""
+    real = pair.aio_core.peer_online
+
+    def online_then_switch(name, on=True):
+        real(name, on)
+        if on:
+            pair.aio_core.peer_online = real
+            pair.aio.set_game(True)
+    pair.aio_core.peer_online = online_then_switch
+    pair.start().connected()
+    pair.wait(lambda: pair.hub_core.game, what="the hub to hear the switch")
+    pair.wait(lambda: pair.aio_core.game, what="game mode on, here too")
+    time.sleep(0.3)
+    assert pair.aio_core.game and pair.hub_core.game, "and not switched back"
+
+
+def test_a_hello_that_fails_after_counting_the_hub_online_leaves_it_gone(pair):
+    """Failing later in the hello - a layout it cannot use - left the hub
+    counted online with no link to it: the pointer could cross to its
+    screen, and every switch was sent on nothing."""
+    def no_layout(lay):
+        pair.aio.enabled = False                # no retry while we look
+        raise ValueError("a layout without this computer")
+    pair.aio_core.adopt_layout = no_layout
+    pair.start()
+    pair.wait(lambda: any("cannot use the hub's layout" in m for m in pair.logs["aio"]),
+              what="the hello to fail")
+    pair.wait(lambda: "laptop" not in pair.aio_core.online, what="the hub counted gone")
+    assert not pair.aio.links and not pair.aio.connected()
+
+
 def test_stopping_never_leaves_input_suppressed(pair):
     pair.start().connected()
     pair.hub_cap.sink.on_pointer(0, 384, -5, 0)

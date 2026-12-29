@@ -4794,15 +4794,14 @@ class Node:
             sock.settimeout(8)
             ch = protocol.LineChannel(sock)
             try:
-                if not self._say_hello(ch, addr):
+                if not self._say_hello(ch, addr, port):
                     self.backoff.on_failure()
                     continue
                 self.backoff.on_connected()
                 sock.settimeout(None)
                 hub = self.trusted_peer or self.peer_name or "hub"
                 self._dial_state("connected", detail=hub)
-                self._register(hub, ch, (addr, port))
-                self._pump(ch, hub, (addr, port))
+                self._pump(ch, hub, (addr, port))          # registered in the hello
                 self.backoff.on_disconnected()
                 if not (self._stop or self._reconfig or self.blocked):
                     self._dial_state("retrying", "lost", hub)
@@ -4860,7 +4859,30 @@ class Node:
             return name.casefold() == self.peer_name.casefold()
         return True                  # dialled by bare address: take what is there
 
-    def _say_hello(self, ch, addr=None) -> bool:
+    def _say_hello(self, ch, addr=None, port=None) -> bool:
+        """The dialler's handshake: True once the hub is ours to be driven by.
+        The link is registered inside it, as the hub is counted online; a
+        hello that fails after that takes both back, or the pointer could
+        cross to a screen with no link to it, and every switch be sent on
+        nothing."""
+        ok = False
+        try:
+            ok = self._hello(ch, addr, port)
+            return ok
+        finally:
+            if not ok:
+                self._hello_undone(ch)
+
+    def _hello_undone(self, ch) -> None:
+        with self._links_lock:
+            names = [n for n, l in self.links.items() if l.ch is ch]
+            for n in names:
+                del self.links[n]
+        if names:
+            self.trusted_peer = None
+            self._act(self.core.link_lost)
+
+    def _hello(self, ch, addr, port) -> bool:
         # The listener challenges us first. Answer it, and challenge back.
         greet = ch.recv()
         if greet is None:
@@ -4948,8 +4970,6 @@ class Node:
         # says nothing, which means it will not).
         self.window_peers[hub] = bool(reply.get("windows"))
         self._hub_id = hub_id
-        with self._lock:
-            self.core.peer_online(hub)
         # The hub's layout is the shared truth. It already holds both screens -
         # ours as we reported it a moment ago, and its own - so adopting it
         # wholesale means this machine never has to be told the other one's
@@ -4979,6 +4999,15 @@ class Node:
             self.core.on_message(protocol.baton(
                 reply["holder"], reply["epoch"], reply["screen"],
                 reply.get("x", 0), reply.get("y", 0)))
+            # Counted online and registered in one step, once all of the
+            # above is taken. In between, a switch moved here (game mode,
+            # Caps Lock) went on no link - the hub never heard it, and its
+            # own, sent with the welcome, switched it back here. Found
+            # running a test of three computers fifteen files at once
+            # (2026-12-29). A switch moved before this is not told: the
+            # hub's, sent with the welcome, is the group's (test_game).
+            self._register(hub, ch, (addr or self.peer_addr, port or self.port))
+            self.core.peer_online(hub)
         # Say it out loud, the same words the hub uses. This side used to log
         # only "connected", so the dialling machine's log was the same whether
         # the password had been checked or not - silence standing in for a

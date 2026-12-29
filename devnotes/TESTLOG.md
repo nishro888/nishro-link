@@ -4,6 +4,17 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - the join gap
+
+- **The tests, on the laptop** (Windows 10, Python 3.11; two real nodes):
+  game mode switched on the member in the very moment it counts the hub
+  online (inside `peer_online`, on the dialling thread) reaches the hub,
+  and both stay on; a hello that fails after that point - a layout it
+  cannot use - leaves the hub not online and no link. Both failed before
+  the fix (the log: "game mode on", then "game mode off"). node_live,
+  multi_live, groups_live, names_live, game, caps_lock, node: 272 passed,
+  exit 0.
+
 ## 2026-12-29 - files on Ubuntu as stand-ins (step 3)
 
 - **The tests, on the laptop** (Windows 10, Python 3.11; the kernel's side
@@ -22,9 +33,16 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   (an older 1.x), or with an item named as the fetch's folder, is promised
   as before; stand-ins being made are not swept by a paste starting
   meanwhile. Each key test failed with its fix taken out.
-- **Not yet on a real Ubuntu:** the one real fanotify test is skipped but
-  as root on Linux, and CI's containers have no CAP_SYS_ADMIN. The check
-  that matters is a real paste in Files on the AIO.
+- **On the AIO** (Ubuntu 26.04, kernel 7.0.0-56, the source of 5ce4d98,
+  nothing installed): the six suites as the person, 341 passed, 9 skipped
+  (the 4 root-only tests, Tk with no display, Windows' clipboard), exit 0;
+  the 4 real fanotify tests as root, through pkexec with the maintainer's
+  password - a file and a folder held until their content is in, a real
+  open starting the paste and waiting for it, this process's own opens let
+  through and stopping letting the rest go: 4 passed in 2.35 s, exit 0, no
+  file left owned by root. CI's containers have no CAP_SYS_ADMIN, so this
+  is the only place they run. Still to see with both computers on 1.3: a
+  real paste in Files.
 
 ## 2026-12-29 - a copy waits for the paste helper (step 2)
 
