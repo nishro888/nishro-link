@@ -90,11 +90,15 @@ def _fits(name: str) -> bool:
 
 def safe_rel(rel: str) -> str:
     """A relative path from the other side, as "a/b/c", made safe: each part
-    cleaned, and nothing that could climb out - "..", absolute, or a drive."""
+    cleaned, and nothing that could climb out - "..", absolute, or a drive.
+    Only a drive standing alone ("C:", "C:/...") is refused: a Linux name
+    may begin with a letter and a colon ("a:b.txt"), and refusing it failed
+    the whole copy. In a name, ":" is cleaned as everywhere (safe_name), so
+    "C:evil" cannot reach a drive either."""
     parts = [p for p in re.split(r"[\\/]+", rel or "") if p not in ("", ".")]
     if not parts or any(p == ".." for p in parts):
         raise FilesError(f"refused a path that leaves the folder: {rel!r}")
-    if re.match(r"^[A-Za-z]:", parts[0]):
+    if re.match(r"^[A-Za-z]:$", parts[0]):
         raise FilesError(f"refused an absolute path: {rel!r}")
     return "/".join(safe_name(p) for p in parts)
 
