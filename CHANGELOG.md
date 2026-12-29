@@ -61,6 +61,11 @@ change the protocol, and a group had to run the same minor version.
   files come from now sends the one they are waiting on next, instead of
   going through its list in order. Both computers need this version; with
   an older one, the files come in the list's order, as before.
+- **On Windows, Explorer's progress moves within a big file.** A file from
+  another computer is handed to Explorer while it is still coming, and read
+  as it comes; before, Explorer got it only once it was whole, and its bar
+  stood still through it. A file that arrives damaged still fails, and
+  Explorer says so.
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

@@ -74,6 +74,13 @@ LATER = "later"
 # on Linux, where GNOME reads every copy at once - is asked for at once, as
 # before, not after waiting for a helper to start and say so.
 HELPER_KINDS = ("files", "text", "image") if sys.platform == "win32" else ("files",)
+# Where the helper hands a paste each file as it comes, not once it is whole
+# (paste_win: Explorer reads a stream of ours, its bar moving within the file)
+# - told how far each file has come: when it begins, then every GROW_STEP
+# bytes or GROW_S seconds, whichever is first.
+STREAMS = sys.platform == "win32"
+GROW_STEP = 256 * 1024
+GROW_S = 0.25
 # Text or an image asked for at a paste comes in one go over the link: the
 # paste is given up on if it has not come in VALUE_S, plus its size at
 # VALUE_RATE (bytes a second) - an image of 16 MB is paced (Node.CLIP_RATE).
@@ -97,6 +104,7 @@ class _Copy:
         self.fetching = False
         self.dest = None                # its staging folder, once fetched into
         self.target = None              # its fetch's _Target, once fetching
+        self.growing = {}               # file index -> how far it has come, as last told
         self.gone = False               # nothing holds the promise any more
         self.standins = None            # its stand-ins' paths, where it has them (Linux)
 
@@ -112,6 +120,7 @@ class _Target:
         self.watch = self
         self._receive = None            # files.Receive, once the list has come
         self._first = None              # a file asked for before then
+        self._grown = {}                # file index -> (bytes, when) last told (growing)
 
     def first(self, index: int) -> None:
         """The paste waits on file `index`: asked for next (files.Receive.first)."""
@@ -136,6 +145,27 @@ class _Target:
         items = [{"p": Path(i["path"]).relative_to(root).as_posix(), "s": i["size"],
                   "d": i["dir"]} for i in receive.items]
         self.broker._event(self.copy, {"t": "listed", "items": items})
+
+    def growing(self, index, part, got):
+        """File `index` has come as far as `got` bytes, in `part` (files.PART):
+        told to a helper that hands it over as it comes (STREAMS) - when it
+        begins, then every GROW_STEP bytes or GROW_S seconds. Not kept with
+        the fetch's events: only the last of them is any use to a paste."""
+        if not STREAMS:
+            return
+        self._wanted()
+        now = time.monotonic()
+        last = self._grown.get(index)
+        if last is not None and got - last[0] < GROW_STEP and now - last[1] < GROW_S:
+            return
+        self._grown[index] = (got, now)
+        event = {"t": "growing", "i": index, "path": str(part), "n": int(got),
+                 "seq": self.copy.seq}
+        with self.broker._lock:
+            if self.copy.gone or self.copy.over():
+                return
+            self.copy.growing[index] = event
+        self.broker._send(event)
 
     def landed(self, index, path):
         self._wanted()
@@ -734,6 +764,8 @@ class PasteBroker:
                 return
             if copy.fetching:
                 told = list(copy.events)        # pasted again: all of it at once
+                landed = {e.get("i") for e in told if e["t"] in ("landed", "skipped")}
+                told += [e for i, e in copy.growing.items() if i not in landed]
             else:
                 copy.fetching, told = True, None
         if told is not None:

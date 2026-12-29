@@ -8,9 +8,10 @@ stream, puts them where the paste was made, and shows its own progress
 window while a big one comes - no frozen window, no copy anywhere else.
 
 A data object of our own, from ctypes (IDataObject): the list as soon as the
-copy's list has come over; each file, as a stream on its staging copy
-(SHCreateStreamOnFileEx), the moment that file is whole; "copy", never
-"move", as the paste's effect. It runs as the person, in their session - a
+copy's list has come over; each file as a stream - while it is still coming,
+one of our own that reads it as it comes (Stream), so Explorer's bar moves
+within a big file; once it is whole, one on its staging copy
+(SHCreateStreamOnFileEx); "copy", never "move", as the paste's effect. It runs as the person, in their session - a
 clipboard's data belongs to a program there, and Explorer calls back into
 it - on one thread with a message loop, as OLE requires.
 
@@ -45,6 +46,7 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import os
 import queue
 import struct
 import threading
@@ -103,6 +105,14 @@ def _guid(text: str) -> bytes:
 
 IID_UNKNOWN = _guid("00000000-0000-0000-C000-000000000046")
 IID_DATAOBJECT = _guid("0000010E-0000-0000-C000-000000000046")
+IID_SEQUENTIAL_STREAM = _guid("0C733A30-2A1C-11CE-ADE5-00AA0044773D")
+IID_STREAM = _guid("0000000C-0000-0000-C000-000000000046")
+STG_E_INVALIDFUNCTION, STG_E_ACCESSDENIED = _hr(0x80030001), _hr(0x80030005)
+STG_E_READFAULT = _hr(0x8003001E)
+STATFLAG_NONAME, STGTY_STREAM = 1, 2
+GENERIC_READ, OPEN_EXISTING = 0x80000000, 3
+FILE_SHARE_ALL = 0x1 | 0x2 | 0x4    # read, write, delete: the service writes, then renames
+INVALID_HANDLE = ctypes.c_void_p(-1).value
 IID_DROPTARGET = _guid("00000122-0000-0000-C000-000000000046")
 CF_HDROP = 15
 DROPEFFECT_NONE = 0
@@ -174,6 +184,40 @@ class _Vtbl(ctypes.Structure):
 
 class _Object(ctypes.Structure):
     _fields_ = [("vtbl", ctypes.POINTER(_Vtbl))]
+
+
+# IStream, for a file handed over as it comes (Stream).
+class STATSTG(ctypes.Structure):
+    _fields_ = [("pwcsName", ctypes.c_void_p), ("type", W.DWORD), ("cbSize", ctypes.c_uint64),
+                ("mtime", W.FILETIME), ("ctime", W.FILETIME), ("atime", W.FILETIME),
+                ("grfMode", W.DWORD), ("grfLocksSupported", W.DWORD), ("clsid", GUID),
+                ("grfStateBits", W.DWORD), ("reserved", W.DWORD)]
+
+
+_READ = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.c_void_p, W.ULONG,
+                           ctypes.POINTER(W.ULONG))
+_SEEK = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.c_int64, W.DWORD,
+                           ctypes.POINTER(ctypes.c_uint64))
+_SETSIZE = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.c_uint64)
+_COPYTO = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint64,
+                             ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint64))
+_COMMIT = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, W.DWORD)
+_REVERT = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p)
+_LOCK = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64, W.DWORD)
+_STAT = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.POINTER(STATSTG), W.DWORD)
+_CLONE = ctypes.WINFUNCTYPE(HRESULT, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
+
+
+class _StreamVtbl(ctypes.Structure):
+    _fields_ = [("QueryInterface", _QI), ("AddRef", _REF), ("Release", _REF),
+                ("Read", _READ), ("Write", _READ), ("Seek", _SEEK), ("SetSize", _SETSIZE),
+                ("CopyTo", _COPYTO), ("Commit", _COMMIT), ("Revert", _REVERT),
+                ("LockRegion", _LOCK), ("UnlockRegion", _LOCK), ("Stat", _STAT),
+                ("Clone", _CLONE)]
+
+
+class _StreamObject(ctypes.Structure):
+    _fields_ = [("vtbl", ctypes.POINTER(_StreamVtbl))]
 
 
 # IDropTarget. The point (POINTL) comes by value: eight bytes, which on x64
@@ -263,6 +307,10 @@ def _api():
         (user32.MonitorFromPoint, [W.POINT, W.DWORD], W.HMONITOR),
         (user32.GetMonitorInfoW, [W.HMONITOR, ctypes.POINTER(_MONITORINFO)], W.BOOL),
         (kernel32.GlobalAlloc, [W.UINT, ctypes.c_size_t], W.HGLOBAL),
+        (kernel32.CreateFileW, [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD,
+                                W.DWORD, W.HANDLE], W.HANDLE),
+        (kernel32.CloseHandle, [W.HANDLE], W.BOOL),
+        (ole32.CoTaskMemAlloc, [ctypes.c_size_t], ctypes.c_void_p),
         (kernel32.GlobalLock, [W.HGLOBAL], ctypes.c_void_p),
         (kernel32.GlobalUnlock, [W.HGLOBAL], W.BOOL),
     ]:
@@ -341,6 +389,7 @@ class Promise:
         self._dib = None
         self.items = None               # the list, once it has come
         self.landed = {}                # list index -> the file, whole, in staging
+        self.growing = {}               # list index -> (the file being written, bytes so far)
         self.skipped = set()            # list indexes that will not come (gone over there)
         self.over = False               # the copy is done: what has not landed will not
         self.error = None
@@ -370,6 +419,8 @@ class Promise:
                 self.items = list(msg.get("items") or [])
             elif t == "landed":
                 self.landed[int(msg.get("i"))] = str(msg.get("path"))
+            elif t == "growing":
+                self.growing[int(msg.get("i"))] = (str(msg.get("path")), int(msg.get("n") or 0))
             elif t == "skipped":
                 self.skipped.add(int(msg.get("i")))
             elif t == "done":
@@ -456,9 +507,18 @@ class Promise:
                 # (Any code returned here reaches Explorer as "invalid
                 # FORMATETC": OLE's clipboard puts its own in place of ours.)
                 self._wait(lambda: index in self.landed or index in self.skipped
-                           or self.over, LANDED_S)
+                           or self.over or index in self.growing, LANDED_S)
                 if index not in self.landed:
-                    return E_FAIL
+                    if index not in self.growing or index in self.skipped or self.over \
+                            or not self.items or not 0 <= index < len(self.items):
+                        return E_FAIL
+                    # Still coming: handed over as it comes - Explorer's bar
+                    # moves within the file, not only from file to file.
+                    item = self.items[index]
+                    name = str(item.get("p") or "").replace("\\", "/").rsplit("/", 1)[-1]
+                    stream = Stream(self, index, int(item.get("s") or 0), name)
+                    self._fill(pmed, TYMED_ISTREAM, stream.ptr)
+                    return S_OK
                 stream = ctypes.c_void_p()
                 hr = api["shlwapi"].SHCreateStreamOnFileEx(
                     self.landed[index], STGM_READ | STGM_SHARE_DENY_NONE, 0, False,
@@ -531,6 +591,213 @@ class Promise:
 
     def _no_advise2(self, this, a):
         return OLE_E_ADVISENOTSUPPORTED
+
+
+_STREAMS = []                   # each Stream, until its last holder lets it go
+
+
+class Stream:
+    """One file of a paste, handed to Explorer while it is still coming
+    (paste.STREAMS): an IStream of our own on the file the service is
+    writing (files.PART), opened so that the service can still write it,
+    and rename it once it is whole. A read waits until what it asks for has
+    come - in full, as Explorer takes a short read for the end - and the
+    last byte only once the file has landed: checked whole (files.Receive.
+    end). One that will not - gone over there, damaged, the copy failed -
+    fails the read, and Explorer says so; it never ends the file early.
+
+    Its methods are called by OLE on the helper's thread, as the data
+    object's are; a read waits there, as a paste of a file not yet whole
+    always has. It holds its paste while it lives: the promise let go of by
+    the program pasting would otherwise stop the fetch under it."""
+
+    def __init__(self, promise, index, size, name):
+        self.promise, self.index, self.size, self.name = promise, index, max(0, size), name
+        self.pos = 0
+        self.fd = None
+        self.refs = 1                   # the medium it is handed over in
+        with promise.cond:
+            promise.refs += 1
+        self._vtbl = _StreamVtbl(
+            _QI(self._query_interface), _REF(self._add_ref), _REF(self._release),
+            _READ(self._read), _READ(self._write), _SEEK(self._seek),
+            _SETSIZE(self._no_size), _COPYTO(self._copy_to), _COMMIT(self._commit),
+            _REVERT(self._revert), _LOCK(self._lock), _LOCK(self._lock),
+            _STAT(self._stat), _CLONE(self._clone))
+        self._object = _StreamObject(ctypes.pointer(self._vtbl))
+        self.ptr = ctypes.addressof(self._object)
+        _STREAMS.append(self)
+
+    def _have(self):
+        """(bytes that may be read now, the file to read them from) - or
+        (-1, None) for a file that will not come."""
+        p, i = self.promise, self.index
+        if i in p.landed:
+            return self.size, p.landed[i]
+        if i in p.skipped or p.error is not None or p.over:
+            return -1, None
+        path, got = p.growing.get(i, (None, 0))
+        return min(got, self.size - 1), path    # the last byte once checked
+
+    def _open(self, path):
+        api = _api()
+        h = api["kernel32"].CreateFileW(path, GENERIC_READ, FILE_SHARE_ALL, None,
+                                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)
+        if not h or h == INVALID_HANDLE:
+            raise OSError(f"cannot open {path}")
+        import msvcrt
+        try:
+            return msvcrt.open_osfhandle(h, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        except OSError:
+            api["kernel32"].CloseHandle(h)
+            raise
+
+    def _read(self, this, pv, cb, pcb):
+        try:
+            if pcb:
+                pcb[0] = 0
+            if not pv:
+                return E_POINTER
+            end = min(self.pos + int(cb), self.size)
+            if end <= self.pos:
+                return S_OK                     # the end: nothing more
+            p = self.promise
+            with p.cond:
+                p.cond.wait_for(lambda: self._have()[0] >= end or self._have()[0] < 0,
+                                timeout=LANDED_S)
+                have, path = self._have()
+            if have < end:
+                return STG_E_READFAULT
+            if self.fd is None:
+                try:
+                    self.fd = self._open(path)
+                except OSError:                 # renamed as it landed, just now
+                    with p.cond:
+                        have, path = self._have()
+                    self.fd = self._open(path)
+            os.lseek(self.fd, self.pos, os.SEEK_SET)
+            want, data = end - self.pos, b""
+            while len(data) < want:
+                chunk = os.read(self.fd, want - len(data))
+                if not chunk:
+                    return STG_E_READFAULT      # shorter than it said it was
+                data += chunk
+            ctypes.memmove(pv, data, want)
+            self.pos = end
+            if pcb:
+                pcb[0] = want
+            return S_OK
+        except Exception:
+            return STG_E_READFAULT
+
+    def _copy_to(self, this, other, cb, pread, pwritten):
+        """Read, and written into `other`, through its own Write."""
+        try:
+            if not other:
+                return E_POINTER
+            vt = ctypes.cast(ctypes.c_void_p(other),
+                             ctypes.POINTER(ctypes.POINTER(_StreamVtbl))).contents.contents
+            buf, got, put, done = ctypes.create_string_buffer(65536), W.ULONG(), W.ULONG(), 0
+            hr = S_OK
+            while done < cb:
+                hr = self._read(this, ctypes.addressof(buf), min(len(buf), cb - done),
+                                ctypes.pointer(got))
+                if hr != S_OK or not got.value:
+                    break
+                hr = vt.Write(other, ctypes.addressof(buf), got.value, ctypes.byref(put))
+                done += put.value
+                if hr != S_OK or put.value < got.value:
+                    break
+            if pread:
+                pread[0] = done
+            if pwritten:
+                pwritten[0] = done
+            return hr if hr < 0 else S_OK
+        except Exception:
+            return STG_E_READFAULT
+
+    def _seek(self, this, move, origin, newpos):
+        base = {0: 0, 1: self.pos, 2: self.size}.get(int(origin))
+        if base is None or base + move < 0:
+            return STG_E_INVALIDFUNCTION
+        self.pos = base + move
+        if newpos:
+            newpos[0] = self.pos
+        return S_OK
+
+    def _stat(self, this, pst, flag):
+        if not pst:
+            return E_POINTER
+        ctypes.memset(pst, 0, ctypes.sizeof(STATSTG))
+        st = pst.contents
+        st.type, st.cbSize, st.grfMode = STGTY_STREAM, self.size, STGM_READ
+        if not flag & STATFLAG_NONAME:
+            name = (self.name + "\0").encode("utf-16-le")
+            mem = _api()["ole32"].CoTaskMemAlloc(len(name))
+            if not mem:
+                return _hr(0x8007000E)          # E_OUTOFMEMORY
+            ctypes.memmove(mem, name, len(name))
+            st.pwcsName = mem
+        return S_OK
+
+    def _query_interface(self, this, riid, ppv):
+        if not ppv:
+            return E_POINTER
+        if riid and bytes(riid.contents) in (IID_UNKNOWN, IID_SEQUENTIAL_STREAM, IID_STREAM):
+            ppv[0] = this
+            self.refs += 1
+            return S_OK
+        ppv[0] = None
+        return E_NOINTERFACE
+
+    def _add_ref(self, this):
+        self.refs += 1
+        return self.refs
+
+    def _release(self, this):
+        self.refs = max(0, self.refs - 1)
+        if self.refs == 0:
+            self.close()
+        return self.refs
+
+    def close(self) -> None:
+        """Its file let go of, and its hold on the paste. Freed later, a tick
+        after - never inside one of Windows' calls into it (run)."""
+        fd, self.fd = self.fd, None
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        p, self.promise = self.promise, None
+        if p is not None:
+            with p.cond:
+                p.refs = max(0, p.refs - 1)
+            self.promise = _Gone()
+
+    def _write(self, this, pv, cb, pcb):
+        return STG_E_ACCESSDENIED
+
+    def _no_size(self, this, size):
+        return STG_E_INVALIDFUNCTION
+
+    def _commit(self, this, flags):
+        return S_OK
+
+    def _revert(self, this):
+        return E_NOTIMPL
+
+    def _lock(self, this, offset, cb, kind):
+        return STG_E_INVALIDFUNCTION
+
+    def _clone(self, this, ppstm):
+        return E_NOTIMPL
+
+
+class _Gone:
+    """What a Stream let go of refers to: a paste with nothing more to come."""
+    landed, growing, skipped, error, over = {}, {}, set(), "let go of", True
+    cond = threading.Condition()
 
 
 def read_hdrop(dataobj) -> list:
@@ -921,6 +1188,9 @@ def run(ch) -> int:
             # Freed here, a tick after the last hold went - never inside one
             # of Windows' calls into it, which may be what let it go.
             grave.clear()
+            for stream in [s for s in _STREAMS if s.refs <= 0]:
+                _STREAMS.remove(stream)
+                grave.append(stream)
             for seq, promise in list(promises.items()):
                 if promise.refs <= 0:
                     del promises[seq]

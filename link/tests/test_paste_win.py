@@ -333,6 +333,50 @@ def test_the_file_a_paste_waits_on_is_asked_for_first(borrowed_clipboard, copy):
         ole32.OleUninitialize()
 
 
+def test_a_file_still_coming_is_handed_over_as_a_stream_read_as_it_comes(
+        borrowed_clipboard, copy):
+    """Explorer gets a file before it is whole - its bar moves within it -
+    and reads all of it, the end once the service says it landed."""
+    top, items, paths = copy
+    body = open(paths[2], "rb").read()
+    part = top / "Album" / "inner" / "photo.bin.nishro-part"
+    part.write_bytes(body[:150_000])
+    service = FakeService(top, items, paths, hold=True)
+    try:
+        service.offer(12)
+        wait(lambda: user32.IsClipboardFormatAvailable(CF_DESCRIPTOR), "the promise")
+        ole32.OleInitialize(None)
+        dataobj = ctypes.c_void_p()
+        assert ole32.OleGetClipboard(ctypes.byref(dataobj)) == 0
+        guard = threading.Timer(20.0, service.proc.kill)
+
+        def the_rest():                 # the service, writing on, then checking it
+            time.sleep(0.5)
+            with open(part, "ab") as f:
+                f.write(body[150_000:])
+            os.replace(str(part), paths[2])
+            service.land()
+        try:
+            hr, med = get_data(dataobj, CF_DESCRIPTOR, TYMED_HGLOBAL)
+            assert hr == 0
+            hglobal_bytes(med)
+            wait(lambda: told(service, "paste", 12), "the paste asked for")
+            service.ch.send({"t": "growing", "seq": 12, "i": 2, "path": str(part),
+                             "n": 150_000})
+            guard.start()
+            hr, med = get_data(dataobj, CF_CONTENTS, TYMED_ISTREAM, lindex=2)
+            assert hr == 0, f"contents of 2: 0x{hr & 0xFFFFFFFF:08X}"
+            assert service.held == [12], "handed over before it landed"
+            threading.Thread(target=the_rest, daemon=True).start()
+            assert stream_bytes(med) == body
+        finally:
+            guard.cancel()
+            release(dataobj)
+    finally:
+        service.stop()
+        ole32.OleUninitialize()
+
+
 def test_a_copy_that_fails_is_a_failed_paste_not_a_hang(borrowed_clipboard, copy):
     top, items, paths = copy
     service = FakeService(top, items, paths, fails="the other computer went away")

@@ -1041,6 +1041,26 @@ place.
 - An ask that arrives after the last piece (the paste asked as it came) is
   passed over, not taken for the receiver's reply.
 
+**On Windows, Explorer reads each file as it comes.** It used to get a file
+only once the file was whole, so its bar stood still through a big one, then
+jumped. Now, for a file still coming, it gets a stream of our own
+(`paste_win.Stream`) on the file the service is writing: the service tells
+the helper how far each file has come (`growing`: when it begins, then every
+256 KB or quarter of a second), and a read waits until what it asks for is
+there - in full, because Explorer takes a short read for the end.
+
+- The file is opened so that the service can go on writing it, and rename
+  it once it is whole; the stream reads on through the rename.
+- The last byte is given only once the file has landed - checked whole, as
+  every file is (`files.Receive.end`). One that will not come, or arrives
+  damaged, fails its read, and Explorer says so; it never ends the file
+  early, so a half-sent file still never looks like a whole one.
+- What the service counts is on disk: each piece is flushed as it is
+  written. Without it, a short last piece waited in a buffer while the
+  helper was told it was there.
+- A stream holds its paste while it is read: the program pasting lets the
+  promise go once it has its streams, and the promise going stops the fetch.
+
 **In one sentence:** announce on copy, fetch in paced chunks, text or PNG, so
 a large copy never holds up the pointer; files only when pasted, through a
 helper that runs as the person.
