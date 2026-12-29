@@ -399,9 +399,17 @@ class Receive:
             self.abort()
             raise FilesError(f"{item['path'].name}: more data than its size")
         f.write(data)
+        f.flush()                     # on disk as it is counted: a paste reads it (growing)
         h.update(data)
         self._open[index][2] = n + len(data)
         self.received += len(data)
+
+    def part(self, index: int) -> tuple:
+        """(the file being written for `index`, its bytes so far) - what a
+        paste taking it as it comes reads (watch.growing)."""
+        item = self.items[index]
+        n = self._open[index][2] if index in self._open else 0
+        return _long(str(item["path"]) + PART), n
 
     def end(self, index: int, sha: str) -> None:
         item = self._item(index)
@@ -571,8 +579,11 @@ def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
         raise FilesError((first or {}).get("msg") or "the other side sent no list of files")
     receive = None
     # And watch.moving(bytes so far), if it has one, as each piece comes: a
-    # paste held for one big file waits on while it is still coming.
+    # paste held for one big file waits on while it is still coming. And
+    # watch.growing(index, file, its bytes so far), for one that takes each
+    # file as it comes.
     moving = getattr(watch, "moving", None)
+    growing = getattr(watch, "growing", None)
     try:
         receive = Receive(dest, first)
         if first.get("first") is True:          # it sends a file asked for first
@@ -590,11 +601,14 @@ def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
                 raise FilesError("the connection dropped in the middle of the copy")
             t = msg.get("t")
             if t == "fdata":
-                receive.data(int(msg["f"]), msg.get("d") or "")
+                index = int(msg["f"])
+                receive.data(index, msg.get("d") or "")
                 if progress:
                     progress(receive.received, int(first.get("total") or 0))
                 if moving is not None:
                     moving(receive.received)
+                if growing is not None:
+                    growing(index, *receive.part(index))
             elif t == "fend":
                 index = int(msg["f"])
                 receive.end(index, str(msg.get("h") or ""))

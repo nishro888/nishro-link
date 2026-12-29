@@ -259,6 +259,43 @@ def test_the_file_a_paste_waits_on_comes_first(pair, tmp_path, monkeypatch, memb
     assert tree(Path(tops[0])) == tree(many)
 
 
+@pytest.mark.parametrize("streams", [True, False])
+def test_a_helper_that_takes_a_file_as_it_comes_is_told_how_far_it_has_come(
+        pair, tmp_path, monkeypatch, streams):
+    """Windows' helper hands Explorer each file while it is still coming
+    (paste_win.Stream): told where it is being written and how much is
+    there - on disk by then - when it begins, then every GROW_STEP bytes or
+    GROW_S seconds, and never after it has landed."""
+    monkeypatch.setattr(paste, "STREAMS", streams)
+    big = tmp_path / "big.bin"
+    big.write_bytes(os.urandom(40 * files.CHUNK + 1000))   # a last piece kept in a buffer
+    seen = []
+    real = files.Receive.data
+
+    def data(self, index, text):            # what is on disk once each piece is counted
+        real(self, index, text)
+        path, n = self.part(index)
+        seen.append((n, os.path.getsize(path)))
+    monkeypatch.setattr(files.Receive, "data", data)
+    pair.hub_board.copy((clip.FILES, [str(big)]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    helper = promised(pair, "aio")
+    helper.paste(helper.offered()[0]["seq"])
+    pair.wait(lambda: "done" in helper.kinds(), what="the copy fetched for the paste")
+    assert all(n == size for n, size in seen), "counted before it was on disk"
+    grew = [m for m in helper.got if m["t"] == "growing"]
+    if not streams:
+        assert grew == []
+        return
+    assert grew and all(m["i"] == 0 and m["path"].endswith(files.PART) for m in grew)
+    ns = [m["n"] for m in grew]
+    assert ns == sorted(ns) and ns[0] == files.CHUNK, "from its first piece, onwards"
+    assert len(grew) < 40, "not one for every piece"
+    kinds = helper.kinds()
+    assert max(i for i, k in enumerate(kinds) if k == "growing") < kinds.index("landed")
+
+
 # ------------------------------------------------- stand-ins (Linux)
 def stand_ins_offered(pair, src, what=("Album", "letter.docx")):
     pair.hub_board.copy((clip.FILES, [str(src / n) for n in what]))

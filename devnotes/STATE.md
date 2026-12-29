@@ -9,13 +9,14 @@ device will show the progress, as the receiver device's explorer progress
 bar, if possible"; of the ways offered he took "both, smooth". Four pull
 requests, in order:
 
-1. **The file a paste waits on comes first** (this branch): the receiver
+1. **The file a paste waits on comes first** (#91): the receiver
    says which (`fwant`), a sender that said it can (`"first"` in its list)
    sends it next and the rest on from it (`files.Offer.pieces`). The
    Windows helper says it for each file Explorer asks for.
-2. **Windows:** Explorer gets a stream of our own, read as the file comes,
-   so its bar moves within a big file; the last bytes only once the file is
-   checked.
+2. **Windows** (`feat/paste-progress-win`, on top of 1): Explorer gets a
+   stream of our own (`paste_win.Stream`), read as the file comes, so its
+   bar moves within a big file; the last byte only once the file is
+   checked. The service says how far each file has come (`growing`).
 3. **Ubuntu:** a folder's stand-in gets its tree at its first open, each
    file a stand-in held only until it has come - Files' bar moves file by
    file, on any kernel with fanotify - and the file opened is asked for

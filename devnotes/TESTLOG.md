@@ -4,6 +4,23 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - Explorer reads a file as it comes (`feat/paste-progress-win`)
+
+- **The stream, on the laptop** (`test_paste_stream.py`, through its own
+  table of methods, no clipboard): what has come is read at once and the
+  rest waited for; the last byte comes only once the file has landed, read
+  on through the rename; a file skipped, failed or over fails its read and
+  never ends early; Stat, Seek, Write refused; CopyTo into an HGLOBAL
+  stream gives it all; it holds its paste until its last holder lets go.
+- **The service, two real nodes:** the helper is told how far a file has
+  come, from its first piece, less often than each piece, never after it
+  landed - and only where the helper streams. What is counted is on disk:
+  without the flush, a short last piece was counted while in a buffer
+  (failed).
+- Through the real clipboard (`test_paste_win`): a file still coming is
+  handed over as a stream and read whole once it lands - CI's Windows
+  runner only.
+
 ## 2026-12-29 - the file a paste waits on comes first (`feat/paste-progress`)
 
 - **The tests, on the laptop:** a file asked for after the first piece
