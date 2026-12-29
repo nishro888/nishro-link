@@ -847,6 +847,30 @@ until a paste asks for it.
   so - and the service stopping lets every held open go. Without fanotify
   (a kernel built without permission events), or from an older 1.x, files
   come at the first look, as before.
+- **A folder's stand-in gets its tree.** Held whole, a folder pasted in
+  Files showed no progress until all of it had come, then jumped to the
+  end. Now, once the copy's list has come - a moment after Files' first
+  open, which starts the paste - its stand-in gets its tree: each folder in
+  it made, each file a stand-in of its own, of its size and watched; then
+  the folder's open goes on. Files sees what is in it and copies it file by
+  file, each file's open held only until that file has come - and asked for
+  first, so the one Files waits on is the one coming. Its bar moves file by
+  file. Each stand-in is kept open, as a top-level one is, so its content
+  goes into the very file made; a tree of more than 4096 files is held
+  whole, as before, rather than run the service out of open files (its
+  limit is raised for them where it may be).
+- **Not each read held, though the kernel can.** Linux 6.14 brought
+  pre-content events (`FAN_PRE_ACCESS`): each read of a watched file held
+  until its part is in. With them a stand-in's open could go at once, and
+  Files' bar move within a big file. A probe on the AIO (kernel 7.0, ext4;
+  the bytes put in 1 MB at a time, 2026-12-29) showed why not. GIO's copy,
+  which Files uses, reads a whole file in one call (`copy_file_range`: one
+  event for all 16 MB), so its bar would move no sooner. A memory map was
+  held whole too, and reads of 128 KiB came each as its part did. But
+  `cp`, let open the file while it was still all holes, copied the holes
+  without reading at all - no event - and made a file of zeros. So a
+  stand-in's open stays held until its file has come, and nothing can copy
+  it early; the maintainer chose to leave it so.
 - **Text and images come only at a paste too** (2026-12-29: "Ubuntu or
   Windows or anyone shouldn't start copying unless user [does] it ... if I
   copy a text and go to another PC and on the file explorer click the right

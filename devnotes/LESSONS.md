@@ -289,6 +289,15 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   (`FakeHelper(..., listed=helpers.append)`). To see such a race every
   time, not now and then, hold the stand-in a moment after its hello -
   a short pytest plugin, loaded with `-p`.
+- **`FakeFan.open` only queues the open: the stand-ins' reader takes it on
+  a thread of its own.** A test that dropped the copy right after
+  opening a file of its tree found the open let through, not refused -
+  rightly, for a stand-in no longer watched - in one of CI's Linux jobs
+  (2026-12-29); `time.sleep(0.2)` before acting hid the same race in
+  another. **Works:** wait until the open is held (`held_open`) before
+  doing what it should meet. To see it every time: a plugin, loaded with
+  `-p`, that has `FakeFan.events` sleep 0.3 s after each open - both
+  tests then failed without the wait.
 - **A `Pair`'s two nodes share one port, so only one of them answers
   "who is ...?"** - the hub's on the laptop, the other's on CI's Linux, as
   their threads happen to start. A test that asked for the hub's own

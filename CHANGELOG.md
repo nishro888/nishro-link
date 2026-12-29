@@ -66,6 +66,11 @@ change the protocol, and a group had to run the same minor version.
   as it comes; before, Explorer got it only once it was whole, and its bar
   stood still through it. A file that arrives damaged still fails, and
   Explorer says so.
+- **On Ubuntu, Files' progress moves file by file through a folder.** A
+  folder pasted from another computer shows what is in it at once, and
+  Files copies it file by file, each one as soon as it has come - the one
+  Files is copying sent first. Before, Files waited for the whole folder,
+  then copied it all at once.
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

@@ -340,6 +340,138 @@ def test_a_reader_that_fails_lets_everything_through(tmp_path):
     assert s.make("c", tmp_path / "s", TOPS) is None, "and no more stand-ins"
 
 
+# ============================================ a folder's tree (grow)
+# Files copies a folder file by file: with its tree in its stand-in, each
+# file held only until it has come, its progress moves file by file - asked
+# for by the maintainer (2026-12-29): the receiving computer's own file
+# manager shows a paste's progress.
+ALBUM = [("inner", True, 0, 1), ("inner/photo.jpg", False, 200000, 2),
+         ("list.txt", False, 9, 3)]
+
+
+@pytest.fixture
+def tree_held(tmp_path):
+    fan, wanted = FakeFan(), []
+    s = standins.StandIns(fan, log=lambda m: None)
+    paths = s.make("copy", tmp_path / "staging" / "1", TOPS, on_open=lambda: None,
+                   on_want=wanted.append)
+    s.wanted = wanted
+    try:
+        yield s, fan, [Path(p) for p in paths]
+    finally:
+        s.close()
+
+
+def held_open(s, fd):
+    """Until the open `fd` is held: the reader takes it on a thread of its
+    own (seen on CI's Linux: a copy dropped before then let it through - as
+    it should, being no longer watched)."""
+    wait_for(lambda: any(fd in t.held for h in list(s._copies.values()) for t in h.every()),
+             "the open held")
+
+
+def test_a_folder_gets_its_tree_once_listed_and_its_open_goes_on(tree_held):
+    s, fan, (letter, album) = tree_held
+    first = fan.open(str(album))                        # Files: the paste starts
+    time.sleep(0.2)
+    assert first not in fan.answers, "held until the list has come"
+    assert s.grow("copy", "Album", ALBUM)
+    wait_for(lambda: first in fan.answers, "the folder's open let through")
+    assert fan.answers[first] is True
+    photo = album / "inner" / "photo.jpg"
+    assert photo.stat().st_size == 200000 and photo.read_bytes() == bytes(200000), \
+        "each file a stand-in of its size, with nothing in it yet"
+    assert (album / "list.txt").stat().st_size == 9
+    assert [f for _, f in fan.marked].count(False) == 3, "each file watched"
+
+
+def test_each_file_of_the_tree_is_held_until_it_has_come_and_asked_for_first(
+        tree_held, tmp_path):
+    s, fan, (letter, album) = tree_held
+    fan.open(str(letter))                               # the paste, started
+    s.grow("copy", "Album", ALBUM)
+    listed = album / "list.txt"
+    fd = fan.open(str(listed))
+    wait_for(lambda: s.wanted == [3], "asked for first")
+    time.sleep(0.2)
+    assert fd not in fan.answers, "held until it has come"
+    assert s.ready_file("copy", 3, fetched(tmp_path, "list.txt", b"one\ntwo\n."))
+    wait_for(lambda: fd in fan.answers, "let through")
+    assert fan.answers[fd] is True and listed.read_bytes() == b"one\ntwo\n."
+    again = fan.open(str(listed))
+    wait_for(lambda: again in fan.answers, "a later open")
+    assert fan.answers[again] is True and s.wanted == [3], "come: not asked for again"
+
+
+def test_a_top_level_file_opened_before_the_list_came_is_asked_for_once_it_has(tree_held):
+    s, fan, (letter, album) = tree_held
+    fan.open(str(album))                                # the paste
+    fd = fan.open(str(letter))
+    held_open(s, fd)
+    assert s.wanted == [], "its place in the list is not known yet"
+    s.number("copy", "letter.docx", 4)
+    assert s.wanted == [4]
+    assert fd not in fan.answers
+
+
+def test_a_file_of_the_tree_that_will_not_come_is_refused_and_the_rest_wait_on(tree_held):
+    s, fan, (letter, album) = tree_held
+    fan.open(str(letter))
+    s.grow("copy", "Album", ALBUM)
+    gone = fan.open(str(album / "list.txt"))
+    other = fan.open(str(album / "inner" / "photo.jpg"))
+    s.fail_file("copy", 3, "gone")
+    wait_for(lambda: gone in fan.answers, "refused")
+    assert fan.answers[gone] is False
+    time.sleep(0.2)
+    assert other not in fan.answers, "the rest wait on"
+    s.fail("copy", None, "the copy failed")
+    wait_for(lambda: other in fan.answers, "refused with the copy")
+    assert fan.answers[other] is False
+
+
+def test_a_tree_of_too_many_files_is_held_whole_as_before(tree_held):
+    s, fan, (letter, album) = tree_held
+    s.tree_max = 1
+    first = fan.open(str(album))
+    assert not s.grow("copy", "Album", ALBUM)
+    time.sleep(0.2)
+    assert first not in fan.answers and list(album.iterdir()) == []
+
+
+def test_a_tree_that_cannot_be_made_leaves_nothing_of_it(tree_held):
+    s, fan, (letter, album) = tree_held
+    (album / "list.txt").write_bytes(b"in the way")         # a stand-in is never reused
+    assert not s.grow("copy", "Album", ALBUM)
+    assert sorted(p.name for p in album.iterdir()) == ["list.txt"], "what it made, gone"
+
+
+def test_a_copy_dropped_lets_go_of_its_trees_stand_ins(tree_held):
+    s, fan, (letter, album) = tree_held
+    fan.open(str(letter))
+    s.grow("copy", "Album", ALBUM)
+    waiting = fan.open(str(album / "list.txt"))
+    held_open(s, waiting)
+    s.drop("copy")
+    wait_for(lambda: waiting in fan.answers, "refused")
+    assert fan.answers[waiting] is False
+    assert str(album / "list.txt") in fan.unmarked
+    with s._lock:
+        assert not s._inodes and not s._copies
+
+
+def test_once_its_files_have_come_the_folders_fetch_goes(tree_held, tmp_path):
+    s, fan, (letter, album) = tree_held
+    fan.open(str(letter))
+    s.grow("copy", "Album", ALBUM)
+    real = fetched(tmp_path, "Album", folder={"inner/photo.jpg": b"p", "list.txt": b"l"})
+    assert s.ready_file("copy", 2, real / "inner" / "photo.jpg")
+    assert s.ready_file("copy", 3, real / "list.txt")
+    assert s.ready("copy", "Album", real)
+    assert not real.exists(), "its folders, left empty, gone"
+    assert (album / "inner" / "photo.jpg").read_bytes() == b"p"
+
+
 # ================================================ the real one, as root
 def _real_fanotify():
     if sys.platform != "linux" or os.geteuid() != 0:
@@ -390,6 +522,31 @@ def test_the_kernel_holds_a_folders_open_until_its_content_is_in(tmp_path):
         assert s.ready("c", "Album", real)
         out, _ = ls.communicate(timeout=5)
         assert out.split() == [b"a.txt", b"inner"]
+    finally:
+        s.close()
+
+
+@REAL
+def test_the_kernel_lets_a_grown_folder_be_listed_and_holds_each_file(tmp_path):
+    """The tree in the folder's stand-in: listed at once once grown, each
+    file's open held until that file is in."""
+    s = standins.StandIns(standins.available(log=print), log=print)
+    try:
+        album = Path(s.make("c", tmp_path / "s", [{"n": "Album", "d": True, "s": 3}],
+                            on_open=lambda: None)[0])
+        ls = subprocess.Popen(["ls", str(album)], stdout=subprocess.PIPE)
+        time.sleep(0.5)
+        assert ls.poll() is None, "held until the list has come"
+        assert s.grow("c", "Album", [("a.txt", False, 1, 1), ("inner", True, 0, 2),
+                                     ("inner/b.txt", False, 2, 3)])
+        out, _ = ls.communicate(timeout=5)
+        assert out.split() == [b"a.txt", b"inner"]
+        cat = subprocess.Popen(["cat", str(album / "inner" / "b.txt")], stdout=subprocess.PIPE)
+        time.sleep(0.5)
+        assert cat.poll() is None, "the file held"
+        assert s.ready_file("c", 3, fetched(tmp_path, "b.txt", b"bb"))
+        out, _ = cat.communicate(timeout=5)
+        assert out == b"bb"
     finally:
         s.close()
 
