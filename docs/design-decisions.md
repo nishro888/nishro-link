@@ -1293,9 +1293,10 @@ bug".
 - The Windows installer is not code-signed; the code is not independently
   audited.
 
-**Next, roughly in order:** capturing a moved window the way GNOME does
-(Windows.Graphics.Capture, docs/moving-windows.md section 10); *Find the
-pointer* on KDE; a PAKE; a signed installer.
+**Next, roughly in order:** *Find the pointer* on KDE; a PAKE; a signed
+installer. Capturing a moved window the way GNOME does
+(Windows.Graphics.Capture) was tried and not taken: docs/moving-windows.md,
+section 10, says why.
 
 ---
 
