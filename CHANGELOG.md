@@ -35,6 +35,10 @@ change the protocol, and a group had to run the same minor version.
   from another computer stays out of the clipboard history (Win+V), which
   would bring every copy at once. On Ubuntu, text and images still come
   at the copy: GNOME itself reads every copy as it is made, to keep it.
+- **A copy waits for the paste helper.** While the small program that
+  offers a paste is not running yet - just after signing in, or if it
+  fails - files, text and images copied on another computer wait for it,
+  instead of being brought at once (files into **Nishro Link Files**).
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

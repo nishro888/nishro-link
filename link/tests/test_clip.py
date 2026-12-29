@@ -1032,13 +1032,88 @@ def test_an_image_comes_whole_to_the_paste():
 
 
 def test_without_a_helper_to_hold_it_a_copy_is_fetched_as_before():
-    """None could start (the login screen), or it cannot hold that kind:
-    the copy is brought at once, as it was - pasting still works."""
+    """The helper cannot hold that kind, or offering failed: the copy is
+    brought at once, as it was - pasting still works. (A helper not up yet
+    is waited for: the tests below.)"""
     for refuse in (lambda msg: False, lambda msg: 1 / 0):
         s, b = sync("laptop")
         s.offer_paste = refuse
         out = s.on_message(protocol.clipmeta("aio", 4, ["text"], 5))
         assert [m["t"] for m in out] == ["clipget"]
+
+
+def later_then(s, *answers):
+    """offer_paste says LATER - no helper up yet - then each of `answers`."""
+    said = list(answers)
+    s.logged = []
+    s.log = s.logged.append
+
+    def offer(msg):
+        s.offered.append(msg)
+        return said.pop(0) if said else clip.LATER
+    s.offer_paste = offer
+
+
+def test_a_copy_waits_for_the_paste_helper_and_is_promised_once_it_is_up():
+    """Nothing is asked for while the helper starts - "shouldn't start
+    copying unless user [does] it" - and the copy is offered again each tick
+    (Node._clip_look) until a helper takes it."""
+    s, b = promising()
+    later_then(s, clip.LATER, clip.LATER, True)
+    assert s.on_message(protocol.clipmeta("aio", 4, ["text"], 5)) == []
+    assert s.waiting() == [] and s.waiting() == []
+    assert len(s.offered) == 3 and s._later is None, "taken at the third try"
+    assert s.waiting() == [] and len(s.offered) == 3, "and offered no more"
+    get = asked(s, protocol.clipmeta("aio", 4, ["text"], 5))
+    assert [m["t"] for m in get] == ["clipget"], "a paste then asks, as for any promise"
+    assert b.writes == 0
+    assert sum("waits for the paste helper" in m for m in s.logged) == 1, "said once"
+
+
+def test_a_newer_copy_takes_the_place_of_one_waiting_for_the_helper():
+    s, b = promising()
+    later_then(s)
+    s.on_message(protocol.clipmeta("aio", 4, ["text"], 5))
+    s.on_message(protocol.clipmeta("aio", 5, ["text"], 5))
+    s.waiting()
+    assert [m["seq"] for m in s.offered] == [4, 5, 5], "the older is not offered again"
+    b.copy("copied here")                        # and one made here
+    s.poll(force=True)
+    n = len(s.offered)
+    s.waiting()
+    assert len(s.offered) == n, "nothing from over there waits any more"
+
+
+def test_once_up_a_helper_that_cannot_hold_text_has_it_asked_for_then():
+    """Linux: its helper holds files only (GNOME reads every copy at once).
+    A text that waited for it is asked for when it says so - of the
+    computer that copied it: a tick answers no message, so the request
+    must name it."""
+    s, b = promising()
+    later_then(s, clip.LATER, clip.LATER, False)
+    assert s.on_message(protocol.clipmeta("aio", 4, ["text"], 5)) == []
+    assert s.waiting() == []
+    out = s.waiting()
+    assert [(m["t"], m["seq"], m.get("to")) for m in out] == [("clipget", 4, "aio")]
+    assert s.waiting() == []
+
+
+def test_files_wait_for_the_helper_too_and_are_never_fetched_meanwhile():
+    s, b = promising()
+    fetched = []
+    s.fetch_files = fetched.append
+    later_then(s, clip.LATER, clip.LATER, True)
+    s.on_message(protocol.clipmeta("aio", 7, [clip.FILES], 5000))
+    s.pointer_here()
+    s.pointer_here()
+    assert fetched == [] and s._files_waiting is not None
+    s.pointer_here()
+    assert fetched == [] and s._files_waiting is None, "promised at the third try"
+
+
+def test_the_clipboard_and_the_broker_mean_the_same_by_later():
+    from link import paste
+    assert clip.LATER == paste.LATER
 
 
 def test_what_is_too_big_or_switched_off_is_not_promised():

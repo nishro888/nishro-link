@@ -2034,10 +2034,11 @@ class Node:
     # after a newer copy is simply gone.
     FILE_OFFERS_KEPT = 4
 
-    def _clip_offer_paste(self, msg: dict) -> bool:
+    def _clip_offer_paste(self, msg: dict):
         """Onto this clipboard as a promise, fetched at a paste - where there
         is a paste helper: files copied over there once the pointer is here,
-        text and images as soon as they are copied."""
+        text and images as soon as they are copied. paste.LATER while the
+        helper is on its way (PasteBroker.offer)."""
         return self.paste is not None and self.paste.offer(msg)
 
     def clip_ask(self, offer: dict) -> None:
@@ -4173,12 +4174,13 @@ class Node:
         remote = self.core.cursor_is_remote()
         left = remote and not self._was_remote
         self._was_remote = remote
+        out = self.clip.waiting()             # a promise waiting for the paste helper
         if not remote:
             self.clip.pointer_here()          # files copied over there come now
         # On leaving, always a real look, whatever the change counter says:
         # the moment a copy made here can next be pasted elsewhere, and a
         # counter that is missing or wrong must not keep it back.
-        return self.clip.poll(force=left) if (self.clip.cheap() or left) else []
+        return out + (self.clip.poll(force=left) if (self.clip.cheap() or left) else [])
 
     # ----------------------------------------------------------- networking
     def _serve(self) -> None:

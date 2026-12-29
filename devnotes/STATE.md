@@ -21,11 +21,21 @@ shouldn't start copying unless user [does] it". Branch
   tray.file_changes): the sign says how it went; only what could not come
   is still said. A failed paste: the sign only - question 3's
   recommendation, one line to turn.
-- **Next, in this item** - the maintainer's answers (2026-12-29): a
-  helper that cannot start: files wait for it, with no early fetch and
-  without holding the clipboard thread (`_helper` waits up to HELLO_S);
-  files on Ubuntu as stand-ins, held until their content comes; Win+V
-  left out and a failed paste shows the sign only (both built).
+- **The maintainer's answers** (2026-12-29): a helper that cannot start -
+  wait for it; files on Ubuntu as stand-ins, held until their content
+  comes; Win+V left out and a failed paste shows the sign only (both
+  built).
+- **Step 2, `feat/clipboard-helper-wait`** (on step 1): a copy waits for
+  the paste helper - files, text and images - and nothing is fetched
+  meanwhile. `PasteBroker.offer` never waits for a start (it was asked on
+  the clipboard's thread, and waited up to HELLO_S); it says LATER, the
+  clipboard offers again each tick (`ClipboardSync.waiting`,
+  `pointer_here`), and the helper starts in the background, one start at
+  a time, failed ones further apart. A kind the system's helper cannot
+  hold (`paste.HELPER_KINDS`: text on Linux) is asked for at once, as
+  before.
+- **Next, in this item:** files on Ubuntu as stand-ins (fanotify; the
+  service is root).
 
 ## Merged just before - game mode
 

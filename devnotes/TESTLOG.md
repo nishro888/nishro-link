@@ -4,6 +4,24 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - a copy waits for the paste helper (step 2)
+
+- **The tests, on the laptop** (Windows 10, Python 3.11): a copy offered
+  with no helper up returns at once (under 0.1 s, ten times) and starts
+  one helper, not one a tick; failed starts come further apart (0, 0.2,
+  0.6, 1.4 s); a helper without the token is never taken, the copy goes
+  on waiting; files with a helper that cannot start are not fetched, said
+  once, and promised once one can (two real nodes); text waits and is
+  promised at the third try, a newer copy - from over there or made here
+  - takes its place, and with a helper that holds files only it is asked
+  for then, of the computer that copied it; a kind the helper cannot hold
+  starts no helper. Each of the nine failed with step 1's code. The
+  older tests that took the first offer to start a helper now offer as
+  the clipboard does, until it is up.
+- paste, clip, paste_tk, signs, features: 285 passed, exit 0. paste and
+  clip again with the Linux helper's kinds: all passed but the check of
+  Windows' own (as it should).
+
 ## 2026-12-29 - game mode, phase 2b: Linux, held by hand
 
 - **The tests, on the laptop** (Windows 10, Python 3.11; the Linux side
