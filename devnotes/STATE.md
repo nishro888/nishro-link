@@ -2,7 +2,22 @@
 
 **Last updated:** 2026-12-29
 
-## Now - window capture: the findings, not the code
+## Now - signs after a quick move (`fix/sign-timing`)
+
+`main` (17fe34c) was installed on both computers and checked by hand with
+the maintainer (TESTLOG 2026-12-29): all worked, but files copied on the
+AIO and pasted on the laptop showed no signs in a quick first round. The
+maintainer's choice, "faster on Ubuntu + log": a copy shortcut on Linux
+looks at the clipboard first after 0.05 s, not 0.25 s
+(`signs.LOOKS_S`), and a copy's or paste's sign left out because the
+pointer had gone is said in the log (`Node._show_sign`). His choice too:
+the Windows paste helper stays up while another computer is connected,
+in Full and in Lite - its own commit on this branch. Then: the receiving
+computer's own file manager shows a paste's progress (his words: "as the
+receiver device's explorer progress bar, if possible"), then the
+released-but-untested items.
+
+## Merged just before - window capture: the findings, not the code
 
 The maintainer's plan (2026-12-29), item 4, his choice A: keep
 `PrintWindow`. October's Windows.Graphics.Capture branch (da68f79) was

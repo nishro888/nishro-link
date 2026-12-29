@@ -14,6 +14,7 @@ import pytest
 from link import features, signs
 from link.clip import ClipboardSync
 from link.desk import simple
+from link.motion import Cursor
 from link.node import Node, NodeCore
 
 from test_clip import FakeBoard
@@ -296,22 +297,26 @@ def test_files_promised_from_over_there_are_signed_when_they_have_come(node):
     assert node.sign == [("Pasted from aio", "paste"), ("Not pasted", "warn")]
 
 
-def test_where_a_look_runs_a_program_a_copy_is_looked_at_twice_at_most(node):
+def test_where_a_look_runs_a_program_a_copy_is_looked_at_a_few_times_at_most(node):
     linux(node)
     node.clip.poll()
     typed(node, CTRL, C)
     for msg in asked(node):
         node._sign_asked(msg)
+    at, looks = node._sign_due["at"], len(signs.LOOKS_S)
+    assert node._sign_due["looks"] == [at + s for s in signs.LOOKS_S]
+    assert looks <= 3, "each look runs programs"
     reads = node.board.reads
-    for _ in range(20):                    # every tick of the 1.5 seconds
+    node._sign_due["looks"] = [time.monotonic() + 60.0] * looks
+    for _ in range(20):                    # every tick before their times
         node._clip_look()
         node._sign_looks()
     assert node.board.reads == reads, "not before its time"
-    node._sign_due["looks"] = [0.0, 0.0]   # both times come
+    node._sign_due["looks"] = [0.0] * looks     # all their times come
     for _ in range(20):
         node._clip_look()
         node._sign_looks()
-    assert node.board.reads == reads + 2 and node.sign == []
+    assert node.board.reads == reads + looks and node.sign == []
     typed(node, CTRL, C)
     for msg in asked(node):
         node._sign_asked(msg)
@@ -319,6 +324,49 @@ def test_where_a_look_runs_a_program_a_copy_is_looked_at_twice_at_most(node):
     node._sign_due["looks"] = [0.0]
     node._sign_looks()
     assert node.sign == [("Copied", "copy")]
+
+
+def test_where_a_look_runs_a_program_a_copy_is_signed_about_as_soon_as_it_is_made(node):
+    """Seen on the AIO (2026-12-29): a file copied in Files with Ctrl+C and
+    the pointer taken to the laptop straight away. The first look came 0.25 s
+    after the key; it found the copy, and the pointer already gone - so no
+    sign, for two copies of three. A look there is two runs of xclip, 8 to
+    18 ms each (measured on the AIO): the first comes almost at once now,
+    as where a look is a function call."""
+    linux(node)
+    node.clip.poll()
+    typed(node, CTRL, C)
+    for msg in asked(node):
+        node._sign_asked(msg)
+    node.board.copy("copied in Files")      # done as the key went down
+    end = node._sign_due["at"] + 0.1
+    while not node.sign:
+        late = time.monotonic() >= end      # one look more after it, however slow
+        node._clip_look()
+        node._sign_looks()
+        if late:
+            break
+        time.sleep(0.005)
+    assert node.sign == [("Copied", "copy")]
+
+
+def test_a_sign_due_once_the_pointer_has_gone_is_said_in_the_log(node):
+    """Nothing said why a sign had not come, so one missed after a quick move
+    looked like one broken (2026-12-29). The keyboard sign is not said: it is
+    missed whenever the pointer only passes through."""
+    typed(node, CTRL, C)
+    for msg in asked(node):
+        node._sign_asked(msg)
+    node.board.copy("copied")
+    node.core.cursor = Cursor(node.core.layout, "aio", 100, 100)    # gone over there
+    node._clip_look()
+    node._sign_looks()
+    node.pasted("aio", True)
+    node._keyboard_said()
+    assert node.sign == []
+    lines = [line for line in _drain_log(node) if "sign" in line]
+    assert lines == ['the sign "Copied" was not shown: the pointer had gone to aio',
+                     'the sign "Pasted from aio" was not shown: the pointer had gone to aio']
 
 
 def test_the_clipboards_thread_ticks_faster_only_while_a_sign_waits(node):
@@ -420,6 +468,32 @@ def test_copied_on_one_computer_and_pasted_on_the_other_both_are_signed():
         assert p.hub.sign == [("Copied", "copy")], "the keys went to the AIO"
         assert p.aio.sign == [("Pasted from laptop", "paste")], \
             "no sign for a copy that did not happen"
+    finally:
+        p.stop()
+
+
+def test_files_pasted_on_the_hub_while_the_members_mouse_drives_it_are_signed_there():
+    """Checked on both computers (2026-12-29): files copied on the AIO, the
+    pointer taken to the laptop with the AIO's own mouse, pasted there - no
+    "Pasted from aio" was seen. The laptop signs where the pointer is,
+    whoever's mouse put it there."""
+    from test_node_live import Pair
+    p = Pair()
+    p.hub.sign, p.aio.sign = Drawn(), Drawn()
+    p.hub.keyboard_sign = p.aio.keyboard_sign = False   # test_keyboard_sign.py's
+    try:
+        p.start().connected()
+        p.aio_cap.sink.on_pointer(500, 500, 20, 0)        # the AIO's mouse takes it
+        p.wait(lambda: p.aio_core.holds() and not p.aio_core.cursor_is_remote(),
+               what="the pointer on the AIO, its mouse driving")
+        p.aio_cap.sink.on_motion(5000, 0)                 # to its right edge
+        p.aio_cap.sink.on_motion(30, 0)                   # and over, to the laptop
+        p.wait(lambda: p.hub_core.cursor.screen == "laptop"
+               and p.hub_core.baton.holder == "aio",
+               what="the pointer on the laptop, driven by the AIO's mouse")
+        p.hub.pasted("aio", True)                         # paste.py: the files are in
+        assert p.hub.sign == [("Pasted from aio", "paste")]
+        assert p.aio.sign == []
     finally:
         p.stop()
 

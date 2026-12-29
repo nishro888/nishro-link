@@ -4177,24 +4177,33 @@ class Node:
         self._sign_here(*signs.keyboard(self.core.node))
 
     def _show_sign(self, text: str, icon: str) -> None:
-        """A copy's, a cut's or a paste's sign (copy_signs)."""
-        if self.copy_signs:
-            self._sign_here(text, icon)
-
-    def _sign_here(self, text: str, icon: str) -> None:
-        """The sign by the pointer, if the pointer is still on this screen:
-        gone to another since, it would be shown to nobody. Never from the
-        input path - it is a message to whatever draws it."""
-        if self.sign is None:
+        """A copy's, a cut's or a paste's sign (copy_signs) - and if the
+        pointer has gone from here by the time it is due, the log says so.
+        Nothing did, and a sign missed after a quick move looked like one
+        that was broken (checked on both computers, 2026-12-29)."""
+        if not self.copy_signs:
             return
+        gone = self._sign_here(text, icon)
+        if gone is not None:
+            self._log_async(f'the sign "{text}" was not shown: '
+                            f"the pointer had gone to {gone}")
+
+    def _sign_here(self, text: str, icon: str):
+        """The sign by the pointer, if the pointer is still on this screen:
+        gone to another since, it would be shown to nobody - and the screen
+        it went to is returned, else None. Never from the input path - it is
+        a message to whatever draws it."""
+        if self.sign is None:
+            return None
         with self._lock:
             if self.core.cursor_is_remote():
-                return
+                return self.core.cursor.screen
             x, y = self.core.cursor.x, self.core.cursor.y
         try:
             self.sign(text, icon, int(x), int(y))
         except Exception as e:
             self._log_async(f"the sign by the pointer could not be shown: {e!r}")
+        return None
 
     def _clip_look(self) -> list:
         """One tick of watching our own clipboard.
