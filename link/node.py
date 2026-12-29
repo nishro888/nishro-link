@@ -1615,6 +1615,10 @@ class Node:
         self.copy_signs = True
         self.sign = None
         self.sign_needs_helper = False
+        # The keyboard sign (_keyboard_moved): on, and whether the pointer
+        # was on this computer's screen at the last look (None: not looked).
+        self.keyboard_sign = True
+        self._kbd_here = None
         self._shortcuts = signs.Shortcuts()
         self._sign_due = None           # a copy shortcut waiting for the clipboard to change
         # A release this desktop is owed for a drag that went over the edge:
@@ -2300,6 +2304,7 @@ class Node:
         if not self.copy_images:
             self.clip.forget_image()
         self.copy_signs = bool(on["copy_signs"])
+        self.keyboard_sign = bool(on.get("keyboard_sign", True))
         with self._lock:
             self._drag_files_set = bool(on["drag_files"])
             if not self._drag_held:
@@ -2320,7 +2325,8 @@ class Node:
             self._show_picture(None)
         keep = getattr(self.paste, "keep", None)
         if keep is not None:
-            keep(self.drag_files or (self.copy_signs and self.sign_needs_helper))
+            keep(self.drag_files or ((self.copy_signs or self.keyboard_sign)
+                                     and self.sign_needs_helper))
 
     def _heard_can(self, who: str, msg: dict) -> None:
         """A computer linked to this one says what it will do from now on."""
@@ -3276,6 +3282,7 @@ class Node:
                 time.sleep(PICTURE_FRAME_S)
 
     def _apply(self, a: Actions) -> None:
+        self._keyboard_moved()
         # Where the pointer went goes out first: a drag's picture told to the
         # computer it is now on must not get there before the pointer does.
         for msg in a.send:
@@ -4153,11 +4160,32 @@ class Node:
         (paste.py). From the broker's threads."""
         self._show_sign(*(signs.pasted(who) if ok else signs.NOT_PASTED))
 
+    def _keyboard_moved(self) -> None:
+        """The keyboard sign: the pointer has just come to this computer's
+        screen from another computer's, so the typing goes here now - said
+        by the pointer, where the person is looking. Every computer follows
+        the shared pointer, so the one it comes to decides: no message, and
+        an older computer shows nothing. On the input path: one comparison,
+        and the sign is shown off it."""
+        here = not self.core.cursor_is_remote()
+        was, self._kbd_here = self._kbd_here, here
+        if here and was is False and self.keyboard_sign and self.sign is not None:
+            threading.Thread(target=self._keyboard_said, daemon=True,
+                             name="keyboard-sign").start()
+
+    def _keyboard_said(self) -> None:
+        self._sign_here(*signs.keyboard(self.core.node))
+
     def _show_sign(self, text: str, icon: str) -> None:
+        """A copy's, a cut's or a paste's sign (copy_signs)."""
+        if self.copy_signs:
+            self._sign_here(text, icon)
+
+    def _sign_here(self, text: str, icon: str) -> None:
         """The sign by the pointer, if the pointer is still on this screen:
         gone to another since, it would be shown to nobody. Never from the
         input path - it is a message to whatever draws it."""
-        if not self.copy_signs or self.sign is None:
+        if self.sign is None:
             return
         with self._lock:
             if self.core.cursor_is_remote():

@@ -534,6 +534,13 @@ from a menu has no sign. On Ubuntu, copying exactly the same thing again
 has none either - nothing there says it was copied again. Switch it off in
 **Settings → Developer options**.
 
+**Where the keyboard went.** Each time the pointer comes to another
+computer - over an edge, by that computer's own mouse, or brought home when
+a connection drops - a sign by the arrow there says **Keyboard → aio** for
+about a second: what you type now goes to that computer. Moving about on
+one computer says nothing. Switch it off in **Settings → Developer
+options → Keyboard sign**; Copied and Pasted stay.
+
 **Dragging files across.** Drag files or folders out of Explorer or Files,
 over the edge of the screen onto the other computer, and let go anywhere
 there: they are copied into **Desktop → Nishro Link Files** on that
@@ -906,6 +913,7 @@ change in one stays out of the other.
 | **Drag files to another computer** ([§9](#9-everyday-use)) | on | off | Keeps a small helper running all the time. |
 | **Copy images** | on | on | About 60 MB for a moment, for a 4K screenshot. |
 | **Signs by the pointer** ([§9](#9-everyday-use)) | on | on (Windows), off (Linux) | Nothing worth counting on Windows; on Linux it keeps the small helper running. |
+| **Keyboard sign** ([§9](#9-everyday-use)) | on | on (Windows), off (Linux) | The same as the signs by the pointer. |
 
 Those are the switches as they come. Always on, in both modes: the mouse and
 keyboard, and copying and pasting text and files. With **Copy images** off,

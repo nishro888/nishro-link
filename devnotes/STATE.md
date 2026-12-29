@@ -2,7 +2,19 @@
 
 **Last updated:** 2026-12-29
 
-## Now - the clipboard at the paste, step 3
+## Now - the keyboard sign
+
+The maintainer's plan (2026-12-29), item 3, his choice "By the pointer,
+always": `feat/keyboard-sign-by-pointer`. "Keyboard -> aio" by the arrow,
+on the computer the pointer comes to (Node._keyboard_moved, in
+Node._apply: one comparison; drawn on a thread of its own), each time it
+comes from another computer's screen. Its own switch, "Keyboard sign",
+in Developer options beside "Signs by the pointer" - drawn the same way,
+so the same cost and the same Lite rule. October's `feat/keyboard-sign`
+(ad9150c, its own top-of-screen bar) was the reference only. Next: the
+window-capture docs (item 4), then the released-but-untested items.
+
+## Merged just before - the clipboard at the paste, steps 1 to 3
 
 The maintainer's plan (2026-12-29), item 2: "Ubuntu or Windows or anyone
 shouldn't start copying unless user [does] it". Branch
@@ -40,13 +52,10 @@ shouldn't start copying unless user [does] it". Branch
   of each size, or an empty folder, which Files' looks read without
   anything moving; fanotify holds the first open by another program, the
   copy comes beside them, and each item is put into its stand-in before
-  that open goes on. Built and tested with a stand-in for the kernel;
-  **not yet seen on a real Ubuntu** - the real fanotify test
-  (`test_standins.py`, last) needs root on the AIO, and a real paste in
-  Files is the check that matters.
-- **Next:** the join gap (a member counts the hub online before its link
-  is registered, so a switch pressed then is dropped), then the keyboard
-  sign, then the window-capture docs.
+  that open goes on. The real fanotify tests passed on the AIO as root
+  (TESTLOG); still to see with both computers on 1.3: a real paste in
+  Files. Merged, then the join gap (a switch pressed as a computer joins
+  reached no link) and names that only look like a drive (#87).
 
 ## Merged just before - game mode
 

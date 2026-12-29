@@ -1056,6 +1056,19 @@ looking.
 - **It stays where it appeared** and fades: a sign that chased the pointer
   would be one more thing moving where the person looks, and on Linux it
   would cost a message for every movement.
+- **The keyboard sign is the same sign** (2026-12-29, the maintainer's
+  choice: "by the pointer, always"). *Keyboard → aio*, shown where the
+  pointer arrives each time it comes to another computer's screen - over
+  an edge, by that computer's own mouse, or brought home when a link
+  drops. October's first version drew a bar of its own at the top of the
+  screen (a Tk window, through XWayland on Linux, drawn by the tray); one
+  sign for everything looks the same everywhere and is placed by code
+  already checked on both systems. Decided by the computer the pointer
+  comes to, which follows the shared pointer anyway: no message, and an
+  older computer shows nothing. One comparison on the input's way
+  (Node._apply), and the drawing on a thread of its own. Its own switch:
+  a sign at every crossing is more than Copied, and someone may want one
+  and not the other.
 
 ---
 

@@ -1,4 +1,4 @@
-"""The sign by the pointer: copied, cut, pasted.
+"""The sign by the pointer: copied, cut, pasted - and where the keyboard went.
 
 Asked for (2026-12-23): "on copy/cut/paste, mouse arrow's tail should have a
 signal or something optimal animation as a sign of successfull copy/cut/paste,
@@ -17,6 +17,11 @@ when (Node._sign_asked): only for what really happened.
   something copied on this computer is this computer's own business. Files
   promised from over there (paste.py) are signed when they have arrived -
   or "Not pasted" when they cannot.
+- Keyboard -> <computer>: the pointer has just come to this computer's
+  screen from another's - across an edge, by this computer's own mouse, or
+  brought home when a link dropped - so the typing goes here now
+  (Node._keyboard_moved). The maintainer's choice (2026-12-29): by the
+  pointer, every time, and a switch to turn it off.
 
 Pure: no toolkit, so every system can import it and the tests can read it.
 """
@@ -27,7 +32,7 @@ OPACITY = 240                               # at its most, of 255
 # Where it stands: at the tail of the arrow - below it and to its right - in
 # units of 1/96 inch, scaled to the screen.
 TAIL = (14, 20)
-ICONS = ("copy", "cut", "paste", "warn", "game")   # game: game.sign
+ICONS = ("copy", "cut", "paste", "warn", "game", "keyboard")   # game: game.sign
 
 
 def copied(cut: bool = False) -> tuple:
@@ -39,6 +44,10 @@ def pasted(who: str) -> tuple:
 
 
 NOT_PASTED = ("Not pasted", "warn")
+
+
+def keyboard(where: str) -> tuple:
+    return (f"Keyboard \u2192 {where}"[:60], "keyboard")
 
 
 def opacity(elapsed: float):

@@ -4,6 +4,19 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - the keyboard sign, by the pointer
+
+- **The tests, on the laptop** (Windows 10, Python 3.11; two real nodes,
+  the drawing played by the test): the pointer crossing to the AIO says
+  "Keyboard -> aio" there and nothing on the laptop, coming back says
+  "Keyboard -> laptop" at home, once each; moving about on one computer and
+  connecting say nothing; a link that drops brings it home and says so;
+  its switch off says nothing, and leaves Copied and Pasted on; a drawing
+  that takes a second never holds up the pointer (under 0.1 s); on in
+  Full, in Lite on Windows only, and the paste helper kept up for it on
+  Linux. Each key test failed with its line taken out. Full suite (no
+  real-device tests): 3,041 passed, 10 skipped, exit 0. Ruff clean.
+
 ## 2026-12-29 - names that only look like a drive
 
 - **The tests, on the laptop** (Windows 10, Python 3.11): "a:b.txt",
