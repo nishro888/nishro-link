@@ -55,6 +55,10 @@ change the protocol, and a group had to run the same minor version.
   nowhere, and the hub's own setting then switched it back; Caps Lock had
   the same gap. A failed connection could also leave the other computer
   counted as connected, with nothing to carry anything to it.
+- **Copied files whose name begins with a letter and a colon** ("a:b.txt",
+  a name Linux allows) no longer make the whole copy fail as if one were a
+  path on a Windows drive. They arrive with the colon made "_", as other
+  characters Windows cannot hold are.
 
 ## [1.2.2] - 2026-12-28
 

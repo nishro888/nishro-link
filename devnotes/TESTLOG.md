@@ -4,6 +4,14 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - names that only look like a drive
+
+- **The tests, on the laptop** (Windows 10, Python 3.11): "a:b.txt",
+  "C:evil" and "Q:notes/a.txt" are received as "a_b.txt", "C_evil" and
+  "Q_notes/a.txt" (all three were refused before, failing the whole copy);
+  "C:/Windows/evil.dll", "c:\\evil.dll", "x:/y.txt" and "C:" are still
+  refused. Found writing the stand-ins' tests.
+
 ## 2026-12-29 - the join gap
 
 - **The tests, on the laptop** (Windows 10, Python 3.11; two real nodes):

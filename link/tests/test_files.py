@@ -101,7 +101,7 @@ def test_stand_ins_are_named_as_the_fetch_will_name_them(dest):
     assert files.top_names(tops) == ["Notes.txt", "notes (2).txt", "re_port.txt", "Album"]
 
 
-@pytest.mark.parametrize("bad", ["..", "a/b", "C:evil", ""])
+@pytest.mark.parametrize("bad", ["..", "a/b", "C:", ""])
 def test_a_top_level_name_that_cannot_be_one_is_refused(bad):
     with pytest.raises(FilesError):
         files.top_names([{"n": bad, "d": False, "s": 1}])
@@ -170,10 +170,23 @@ def test_no_room_is_said_before_anything_is_written(src, dest, monkeypatch):
 
 # ------------------------------------------------- nothing outside the folder
 @pytest.mark.parametrize("bad", ["../escape.txt", "a/../../escape.txt", "..",
-                                 "C:/Windows/evil.dll", "c:\\evil.dll", "", "/"])
+                                 "C:/Windows/evil.dll", "c:\\evil.dll", "x:/y.txt", "C:",
+                                 "", "/"])
 def test_names_that_would_leave_the_folder_are_refused(bad, dest):
     with pytest.raises(FilesError):
         Receive(dest, {"items": [{"p": bad, "s": 1}], "total": 1})
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ("a:b.txt", "a_b.txt"), ("C:evil", "C_evil"), ("Q:notes/a.txt", "Q_notes/a.txt"),
+])
+def test_a_name_that_only_looks_like_a_drive_is_cleaned_not_refused(raw, clean, dest):
+    """A Linux file may be named "a:b.txt": a letter and a colon began it,
+    and the whole copy was refused as "an absolute path". Only a drive
+    standing alone ("C:", then a folder) is one; ":" in a name is cleaned as
+    everywhere else."""
+    r = Receive(dest, {"items": [{"p": raw, "s": 1}], "total": 1})
+    assert r.items[0]["path"] == dest / clean
 
 
 def test_an_absolute_unix_path_stays_inside(dest):
