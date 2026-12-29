@@ -192,7 +192,9 @@ FETCHING = ".nishro-fetching"
 class _StandInTarget(_Target):
     """A paste of stand-ins (standins.py) - opened by Files, so fetched now:
     beside them, and each top-level item put into its stand-in the moment it
-    is whole, so Files' open of it, held till then, goes on. The helper is
+    is whole, so Files' open of it, held till then, goes on. A folder gets
+    its tree once the list has come, and each file in it is put into its own
+    stand-in as it comes: Files' progress moves file by file. The helper is
     told of the stand-ins as what was pasted: what it handed Files."""
 
     def __init__(self, broker, copy, dest):
@@ -201,10 +203,13 @@ class _StandInTarget(_Target):
         self._real = {}                 # -> where it is fetched to
         self._file = {}                 # -> its index, for one that is a file itself
         self._put = set()               # those put in place, or refused
+        self._trees = set()             # folders whose tree is in their stand-in
+        self._top_of = {}               # a file's index -> its top-level name
 
     def listed(self, receive):
         super().listed(receive)
         root = Path(self.dest)
+        inside = {}                     # a folder -> what is in it, for its tree
         for n, item in enumerate(receive.items):
             rel = Path(item["path"]).relative_to(root)
             top = rel.parts[0]
@@ -212,9 +217,19 @@ class _StandInTarget(_Target):
             left = self._left.setdefault(top, set())
             if not item["dir"]:
                 left.add(n)
+                self._top_of[n] = top
                 if len(rel.parts) == 1:
                     self._file[top] = n
-        self.broker.standins.moved(self.copy)
+            if len(rel.parts) > 1:
+                inside.setdefault(top, []).append(
+                    (Path(*rel.parts[1:]).as_posix(), item["dir"], item["size"], n))
+        standins = self.broker.standins
+        standins.moved(self.copy)
+        for top, n in self._file.items():
+            standins.number(self.copy, top, n)
+        for top in self._left:
+            if top not in self._file and standins.grow(self.copy, top, inside.get(top, [])):
+                self._trees.add(top)
         for top in list(self._left):
             self._check(top)            # an empty folder is whole already
 
@@ -224,6 +239,8 @@ class _StandInTarget(_Target):
     def landed(self, index, path):
         super().landed(index, path)
         self.broker.standins.moved(self.copy)
+        if self._top_of.get(index) in self._trees:
+            self.broker.standins.ready_file(self.copy, index, path)
         self._came(index)
 
     def skipped(self, index, why):
@@ -232,6 +249,8 @@ class _StandInTarget(_Target):
         if top is not None:             # a file copied as itself, gone over there
             self._put.add(top)
             self.broker.standins.fail(self.copy, top, str(why))
+        elif self._top_of.get(index) in self._trees:
+            self.broker.standins.fail_file(self.copy, index, str(why))
         self._came(index)
 
     def done(self, tops):
@@ -388,7 +407,8 @@ class PasteBroker:
             copy.dest = dest
         writing_as = getattr(self.node, "writing_as", None) or contextlib.nullcontext
         paths = self.standins.make(copy, dest, tops, writing_as,
-                                   on_open=lambda: self._paste(copy))
+                                   on_open=lambda: self._paste(copy),
+                                   on_want=lambda index: self._want(copy, index))
         if not paths:
             with self._lock:
                 copy.dest = None
@@ -737,8 +757,16 @@ class PasteBroker:
             self._rest_later()
         if t == "paste":
             self._paste(copy)
-        if t == "want" and copy.target is not None and isinstance(msg.get("i"), int):
-            copy.target.first(msg["i"])         # the file a paste waits on, next
+        if t == "want" and isinstance(msg.get("i"), int):
+            self._want(copy, msg["i"])          # the file a paste waits on, next
+
+    @staticmethod
+    def _want(copy: _Copy, index) -> None:
+        """A paste waits on file `index` of `copy`: asked for first, if its
+        fetch is under way (files.Receive.first). Never waits."""
+        target = copy.target
+        if target is not None:
+            target.first(index)
 
     def _drag(self, t: str, paths, gen=None) -> None:
         """The drop pad's news (paste_win, dragpic_gtk), for showing `gen`:

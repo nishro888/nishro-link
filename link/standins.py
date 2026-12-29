@@ -21,6 +21,16 @@ one put under its name since - a check by inode number cannot tell, as a
 file made where one was just removed can be given the same number (seen on
 CI's Linux).
 
+A folder's stand-in gets its tree as soon as the copy's list has come, at its
+first open (grow): each folder in it made, each file a stand-in of its own,
+of its size and watched - and the folder's open goes on. Files sees what is
+in it, copies it file by file, and each file's open is held only until that
+file has come (ready_file) - and asked for first (on_want): its progress
+moves file by file, not once at the end of the folder (asked for by the
+maintainer, 2026-12-29: the receiving computer's own file manager shows a
+paste's progress). A tree of more than TREE_MAX files - each stand-in is
+kept open - is held whole, as before.
+
 Files is never left waiting for nothing: an item that cannot come - gone over
 there, the fetch failed, or nothing came for IDLE_S - has its opens refused
 (EPERM; Files says it could not copy it). If the service stops, the kernel
@@ -40,6 +50,7 @@ import contextlib
 import ctypes
 import os
 import select
+import shutil
 import struct
 import threading
 import time
@@ -48,6 +59,7 @@ from pathlib import Path
 from . import files
 
 IDLE_S = 60.0                   # a held open is refused after this long with nothing coming
+TREE_MAX = 4096                 # files in one folder's tree made as stand-ins (grow)
 WATCH_S = 1.0                   # how often that is looked at, while an open is held
 READ_S = 30.0                   # the reader's wait for the kernel, between looks at stopping
 
@@ -156,6 +168,28 @@ def available(log=print):
         return None
 
 
+def _room_for(most: int, log=print) -> int:
+    """How many files of a tree can be held as stand-ins, each kept open:
+    `most`, if the process may open that many beside what else it does -
+    its soft limit raised to its hard one for it, where it is lower."""
+    try:
+        import resource
+    except ImportError:                     # Windows, in tests
+        return most
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    want = most + 1024
+    if soft != resource.RLIM_INFINITY and soft < want:
+        to = want if hard == resource.RLIM_INFINITY else min(want, hard)
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (to, hard))
+            soft = to
+        except (ValueError, OSError) as e:
+            log(f"clipboard: could not open more files at once ({e})")
+    if soft == resource.RLIM_INFINITY:
+        return most
+    return max(0, min(most, soft - 1024))
+
+
 def _open_folder(path):
     """A descriptor of the folder, to watch it by; None where a folder
     cannot be opened (Windows, in tests: watched by its path there)."""
@@ -165,7 +199,8 @@ def _open_folder(path):
 
 
 class _Top:
-    """One stand-in: a top-level item of a copy."""
+    """One stand-in: a top-level item of a copy, or a file in a folder's
+    tree (inside)."""
 
     def __init__(self, key, name, path, folder, inode, fd):
         self.key, self.name, self.path, self.folder = key, name, Path(path), folder
@@ -176,15 +211,24 @@ class _Top:
         self.held = []                  # descriptors of opens waiting for it
         self.done = False               # its content is in: opens go through
         self.failed = None              # why it will not come: opens are refused
+        self.index = None               # a file: its place in the copy's list, once listed
+        self.inside = False             # a file in a folder's tree, not a top-level item
+        self.grown = False              # a folder: its tree is in it (grow)
 
 
 class _Held:
     """A copy's stand-ins, and whether a paste has asked for it."""
 
-    def __init__(self, key, tops, on_open):
-        self.key, self.tops, self.on_open = key, tops, on_open
+    def __init__(self, key, tops, on_open, on_want=None):
+        self.key, self.tops, self.on_open, self.on_want = key, tops, on_open, on_want
+        self.files = {}                 # list index -> its file's stand-in, once listed
         self.started = False
         self.moved = time.monotonic()   # when something last came for it
+
+    def every(self) -> list:
+        """Every stand-in of the copy: its top-level items, and the files in
+        their trees."""
+        return list(self.tops) + [t for t in self.files.values() if t.inside]
 
 
 class StandIns:
@@ -194,6 +238,7 @@ class StandIns:
     def __init__(self, fan, log=print, idle_s: float = None):
         self.fan, self.log = fan, log
         self.idle_s = IDLE_S if idle_s is None else idle_s
+        self.tree_max = _room_for(TREE_MAX, log)
         self.me = os.getpid()
         self._lock = threading.Lock()
         self._copies = {}               # key -> _Held
@@ -204,11 +249,14 @@ class StandIns:
         threading.Thread(target=self._watch, daemon=True, name="standins-watch").start()
 
     # ------------------------------------------------------------ the broker's
-    def make(self, key, dest, tops, writing_as=None, on_open=None):
+    def make(self, key, dest, tops, writing_as=None, on_open=None, on_want=None):
         """Stand-ins of a copy's top-level items (files.Offer.tops) in `dest`,
         made as the person: their paths, in order - or None, and the copy is
         fetched as before. `on_open()` is called once, on a thread of its
-        own, when another program first opens one: the paste."""
+        own, when another program first opens one: the paste. And
+        `on_want(index)` when an open is held on a file whose place in the
+        copy's list is known (number, grow): the paste waits on it. It must
+        never wait."""
         if self._closed or not tops:
             return None
         try:
@@ -232,7 +280,7 @@ class StandIns:
                 self.fan.unmark(str(top.path), top.folder)
                 self._shut(top)
             return None
-        held = _Held(key, made, on_open)
+        held = _Held(key, made, on_open, on_want)
         with self._lock:
             self._copies[key] = held
             for top in made:
@@ -258,6 +306,103 @@ class StandIns:
             raise
         return _Top(key, name, path, folder, (st.st_dev, st.st_ino), fd)
 
+    def number(self, key, name: str, index: int) -> None:
+        """The top-level file `name` is file `index` of the copy's list: an
+        open held on it from now on - and one held already - asks for it
+        first."""
+        top = self._top(key, name)
+        if top is None or top.folder:
+            return
+        with self._lock:
+            held = self._copies.get(key)
+            if held is None:
+                return
+            top.index = index
+            held.files[index] = top
+            waiting = bool(top.held) and not top.done and not top.failed
+        if waiting:
+            self._want(held, index)
+
+    def grow(self, key, name: str, entries) -> bool:
+        """The copy's list has come: the folder stand-in `name` gets its tree.
+        `entries` are what is in it, in the list's order - (path inside it,
+        is a folder, bytes, its index in the list) - a folder before what is
+        in it. Each folder is made, each file a stand-in of its own, watched
+        - and the opens held on the folder go on: Files sees what is in it,
+        and each file's open is held until that file has come (ready_file).
+        Made as the person (the caller's writing_as). False, and nothing
+        left of it, if it cannot be: then it is held whole until all of it
+        has come, as before."""
+        top = self._top(key, name)
+        if top is None or not top.folder or top.grown:
+            return False
+        entries = list(entries)
+        n = sum(1 for _, is_dir, _, _ in entries if not is_dir)
+        if n > self.tree_max:
+            self.log(f"clipboard: {n} files in one folder - Files shows its progress "
+                     f"once all of it has come")
+            return False
+        made, dirs = [], []
+        try:
+            for rel, is_dir, size, index in entries:
+                path = top.path / files.safe_rel(rel)
+                if is_dir:
+                    os.mkdir(path)
+                    dirs.append(path)
+                else:
+                    t = self._stand_in(key, path.name, path, False, size)
+                    t.index, t.inside = index, True
+                    made.append(t)
+        except (OSError, files.FilesError) as e:
+            self.log(f"clipboard: the folder's files could not be shown before they "
+                     f"come ({e})")
+            self._unmake(made, dirs)
+            return False
+        with self._lock:
+            held = self._copies.get(key)
+            live = held is not None and not top.done and not top.failed
+            if live:
+                for t in made:
+                    self._inodes[t.inode] = t
+                    held.files[t.index] = t
+                top.grown = True
+        if not live:
+            self._unmake(made, dirs)
+            return False
+        self._settle(top, done=True)            # its opens go on: the tree is in it
+        return True
+
+    def ready_file(self, key, index: int, real) -> bool:
+        """A file of a folder's tree has come whole, at `real` (beside the
+        stand-ins): into its stand-in, and its opens let go. False if it has
+        none."""
+        with self._lock:
+            held = self._copies.get(key)
+            t = held.files.get(index) if held is not None else None
+            if t is None or not t.inside or t.done or t.failed:
+                return False
+            fd, t.fd = t.fd, None
+        try:
+            self._fill(fd, real, t.path)
+        except OSError as e:
+            self.fail_file(key, index, f"it could not be put in place ({e})")
+            return False
+        finally:
+            if fd is not None:
+                os.close(fd)
+        self._settle(t, done=True)
+        return True
+
+    def fail_file(self, key, index: int, why: str) -> None:
+        """A file of a folder's tree will not come: its opens are refused."""
+        with self._lock:
+            held = self._copies.get(key)
+            t = held.files.get(index) if held is not None else None
+            if t is None or not t.inside or t.done or t.failed:
+                return
+            t.failed = why
+        self._settle(t, done=False)
+
     def has(self, key) -> bool:
         with self._lock:
             return key in self._copies
@@ -276,6 +421,11 @@ class StandIns:
         top = self._top(key, name)
         if top is None:
             return False
+        if top.grown:
+            # Its files went into their own stand-ins as each came
+            # (ready_file): what is left of it here are folders, empty.
+            shutil.rmtree(real, ignore_errors=True)
+            return True
         with self._lock:
             if top.done or top.failed:
                 return False
@@ -292,27 +442,7 @@ class StandIns:
                         os.rename(child, top.path / child.name)
                 real.rmdir()
             else:
-                if fd is None:
-                    raise OSError("the stand-in is not open")
-                # Its own bytes, into the stand-in's own inode: an open held
-                # on it reads them.
-                os.lseek(fd, 0, os.SEEK_SET)
-                os.ftruncate(fd, 0)
-                with open(real, "rb") as src:
-                    while True:
-                        piece = src.read(1024 * 1024)
-                        if not piece:
-                            break
-                        view = memoryview(piece)
-                        while view:
-                            view = view[os.write(fd, view):]
-                st = os.stat(real)
-                times = (st.st_atime_ns, st.st_mtime_ns)
-                if os.utime in os.supports_fd:
-                    os.utime(fd, ns=times)
-                else:
-                    os.utime(top.path, ns=times)
-                real.unlink()
+                self._fill(fd, real, top.path)
         except OSError as e:
             self.fail(key, name, f"it could not be put in place ({e})")
             return False
@@ -322,14 +452,58 @@ class StandIns:
         self._settle(top, done=True)
         return True
 
+    @staticmethod
+    def _fill(fd, real, path) -> None:
+        """A file's own bytes, from `real`, into its stand-in's own inode -
+        open as `fd`: an open held on it reads them. `real` goes."""
+        if fd is None:
+            raise OSError("the stand-in is not open")
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.ftruncate(fd, 0)
+        with open(real, "rb") as src:
+            while True:
+                piece = src.read(1024 * 1024)
+                if not piece:
+                    break
+                view = memoryview(piece)
+                while view:
+                    view = view[os.write(fd, view):]
+        st = os.stat(real)
+        times = (st.st_atime_ns, st.st_mtime_ns)
+        if os.utime in os.supports_fd:
+            os.utime(fd, ns=times)
+        else:
+            os.utime(path, ns=times)
+        Path(real).unlink()
+
+    def _unmake(self, made, dirs) -> None:
+        """A tree that could not be made whole: what of it was, goes."""
+        for t in made:
+            self.fan.unmark(str(t.path), False)
+            self._shut(t)
+            with contextlib.suppress(OSError):
+                os.unlink(t.path)
+        for d in reversed(dirs):
+            with contextlib.suppress(OSError):
+                os.rmdir(d)
+
+    def _want(self, held, index) -> None:
+        if held.on_want is None:
+            return
+        try:
+            held.on_want(index)
+        except Exception as e:
+            self.log(f"clipboard: a file waited on could not be asked for first ({e!r})")
+
     def fail(self, key, name, why: str) -> None:
-        """One item of the copy - or, `name` None, every one not in yet - will
-        not come: their opens are refused, now and from now on."""
+        """One item of the copy - or, `name` None, every one not in yet, and
+        every file of a tree - will not come: their opens are refused, now
+        and from now on."""
         with self._lock:
             held = self._copies.get(key)
             tops = [] if held is None else [
-                t for t in held.tops if (name is None or t.name == name)
-                and not t.done and not t.failed]
+                t for t in (held.every() if name is None else held.tops)
+                if (name is None or t.name == name) and not t.done and not t.failed]
             for top in tops:
                 top.failed = why
         for top in tops:
@@ -344,7 +518,7 @@ class StandIns:
             if held is not None:
                 for inode in [i for i, t in self._inodes.items() if t.key == key]:
                     del self._inodes[inode]
-        for top in [] if held is None else held.tops:
+        for top in [] if held is None else held.every():
             self.fan.unmark(str(top.path), top.folder)
             self._shut(top)
 
@@ -415,7 +589,7 @@ class StandIns:
         except OSError:
             self._answer(fd, True)
             return
-        start = None
+        start = want = held = None
         with self._lock:
             top = self._inodes.get(inode)
             if top is None or top.done or pid == self.me:
@@ -430,8 +604,12 @@ class StandIns:
                 if held is not None and not held.started:
                     held.started, held.moved = True, time.monotonic()
                     start = held.on_open
+                elif held is not None and top.index is not None:
+                    want = top.index            # the paste waits on it: first
         if verdict is not None:
             self._answer(fd, verdict)
+        if want is not None:
+            self._want(held, want)              # never waits: a message queued
         if start is not None:
             threading.Thread(target=self._start, args=(start,), daemon=True,
                              name="standins-paste").start()
@@ -451,8 +629,8 @@ class StandIns:
             now = time.monotonic()
             with self._lock:
                 stuck = [h.key for h in self._copies.values()
-                         if any(t.held for t in h.tops) and now - h.moved > self.idle_s]
-                if not any(t.held for h in self._copies.values() for t in h.tops):
+                         if any(t.held for t in h.every()) and now - h.moved > self.idle_s]
+                if not any(t.held for h in self._copies.values() for t in h.every()):
                     self._held.clear()
             for key in stuck:
                 self.log(f"clipboard: nothing came for {self.idle_s:.0f} s - the paste "

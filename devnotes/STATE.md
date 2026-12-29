@@ -13,17 +13,20 @@ requests, in order:
    says which (`fwant`), a sender that said it can (`"first"` in its list)
    sends it next and the rest on from it (`files.Offer.pieces`). The
    Windows helper says it for each file Explorer asks for.
-2. **Windows** (`feat/paste-progress-win`, on top of 1): Explorer gets a
+2. **Windows** (#92): Explorer gets a
    stream of our own (`paste_win.Stream`), read as the file comes, so its
    bar moves within a big file; the last byte only once the file is
    checked. The service says how far each file has come (`growing`).
-3. **Ubuntu:** a folder's stand-in gets its tree at its first open, each
-   file a stand-in held only until it has come - Files' bar moves file by
-   file, on any kernel with fanotify - and the file opened is asked for
-   first.
-4. **Ubuntu, kernel 6.14+:** each read held only until its part has come
-   (`FAN_PRE_ACCESS`). The AIO: Ubuntu 26.04.1, kernel 7.0, Files 50.2.2,
-   its home on ext4.
+3. **Ubuntu** (#93): a folder's
+   stand-in gets its tree once the list has come (`StandIns.grow`), each
+   file a stand-in held only until it has come (`ready_file`) - Files' bar
+   moves file by file, on any kernel with fanotify - and the file opened is
+   asked for first (`on_want`). More than 4096 files: held whole.
+4. ~~**Ubuntu, kernel 6.14+:** each read held only until its part has
+   come (`FAN_PRE_ACCESS`).~~ Dropped, the maintainer's choice after a
+   probe on the AIO (TESTLOG, design-decisions "Not each read held"):
+   Files reads a file in one call, so it would gain nothing, and `cp`
+   copied a stand-in let open early as zeros.
 
 ## Merged just before - signs after a quick move (#90)
 

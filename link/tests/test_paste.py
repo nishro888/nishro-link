@@ -341,6 +341,38 @@ def test_opening_a_stand_in_is_the_paste_and_the_files_come_into_them(spair, src
     assert not (tmp_path / "aio" / files.FOLDER).exists()
 
 
+def test_a_folder_pasted_shows_its_files_at_once_and_each_waits_only_for_itself(
+        spair, src, tmp_path, monkeypatch):
+    """Files opens the folder to copy it: let through once the list has
+    come, its files there to be seen - and each file Files opens is held
+    until that one has come, and asked for first. So Files' progress moves
+    file by file, not only once the whole folder is in."""
+    monkeypatch.setattr(files, "CHUNK", 20000)
+    real = files.Offer.pieces
+
+    def slowly(self, *a, **k):
+        for piece in real(self, *a, **k):
+            time.sleep(0.03)
+            yield piece
+    monkeypatch.setattr(files.Offer, "pieces", slowly)
+    helper, offer = stand_ins_offered(spair, src)
+    album, letter = (Path(p) for p in offer["tops"])
+    fd = spair.fan.open(str(album))                     # Files, copying the folder
+    spair.wait(lambda: fd in spair.fan.answers, what="the folder let through")
+    assert spair.fan.answers[fd] is True
+    assert "landed" not in helper.kinds(), "let through before its files came"
+    listed, photo = album / "list.txt", album / "inner" / "photo.jpg"
+    assert photo.stat().st_size == 200000
+    want = spair.fan.open(str(listed))                  # the one Files copies next
+    spair.wait(lambda: want in spair.fan.answers, what="list.txt let through")
+    assert listed.read_bytes() == (src / "Album" / "list.txt").read_bytes()
+    landed = [m["i"] for m in helper.got if m["t"] == "landed"]
+    assert landed[0] == 3, "asked for first: before the photo listed before it"
+    spair.wait(lambda: "done" in helper.kinds(), what="the paste done")
+    assert tree(album) == tree(src / "Album")
+    assert not list((album.parent / paste.FETCHING).rglob("*")), "nothing left beside"
+
+
 def test_files_from_a_computer_that_says_no_items_are_promised_as_before(
         spair, src, tmp_path):
     """An older 1.x says no top-level items: its copy is promised as files,

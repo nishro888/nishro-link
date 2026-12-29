@@ -4,6 +4,39 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - pre-content events (`FAN_PRE_ACCESS`), probed on the AIO
+
+- **A probe, run once as root** (the maintainer's password), on Ubuntu
+  26.04, kernel 7.0, its own files on ext4: a 16 MB stand-in, opened
+  at once, each read held until its part was in, the bytes put in 1 MB
+  every 0.1 s. `gio copy` (what Files uses): one event for the whole
+  file, copy right. Reads of 128 KiB: 129 events, each let go as its part
+  came, copy right. A memory map of it: one event for the whole file,
+  copy right. `cp`: no event at all, and a copy of zeros - it skipped the
+  file's holes without reading. A read refused with `FAN_DENY_ERRNO(EIO)`
+  failed with EIO. So piece 4 was dropped (STATE).
+
+## 2026-12-29 - a folder's stand-in gets its tree (`feat/paste-progress-linux`)
+
+- **The tests, on the laptop** (FakeFan for the kernel): a folder's open is
+  held until the list has come, then let through with its tree in it, each
+  file a stand-in of its size, watched; a file of the tree is held until it
+  has come, asked for first, and not asked for again once in; a top-level
+  file opened before the list came is asked for once it has; a file that
+  will not come is refused while the rest wait on, and the copy failing
+  refuses them all; a tree of too many files is held whole; a tree that
+  cannot be made leaves nothing of it; a copy dropped lets go of its
+  tree; once its files have come the folder's fetch goes. Two real nodes:
+  the folder is let through before any file lands, the file Files opens
+  lands first, the tree arrives whole, nothing is left beside - failed
+  without the broker's half.
+- **The whole suite, on the laptop:** 3115 passed, 17 skipped.
+- **CI, first run:** one of the new tests failed in one Linux job - a
+  race in the test, not the code (LESSONS, `held_open`); made to fail
+  every time with a slow reader, then fixed.
+- A real-kernel test of the tree, as root, waits for the AIO (the
+  maintainer's password there).
+
 ## 2026-12-29 - Explorer reads a file as it comes (`feat/paste-progress-win`)
 
 - **The stream, on the laptop** (`test_paste_stream.py`, through its own
