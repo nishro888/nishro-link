@@ -1796,6 +1796,8 @@ class Node:
         with self._links_lock:
             old = self.links.get(name)
             self.links[name] = _Link(name, ch, addr)
+        if old is None:
+            self._keep_helper(linked=True)
         if old is not None and old.ch is not ch:
             # The same machine connected again before its old link was noticed
             # dead - a laptop waking from sleep. The new link wins.
@@ -1809,7 +1811,8 @@ class Node:
             if cur is None or cur.ch is not ch:
                 return False
             del self.links[name]
-            return True
+        self._keep_helper(linked=True)
+        return True
 
     def _close_links(self) -> None:
         with self._links_lock:
@@ -2323,10 +2326,29 @@ class Node:
         self.drag_files = self._drag_files_set
         if not self.drag_files:
             self._show_picture(None)
+        self._keep_helper()
+
+    def _keep_helper(self, linked: bool = False) -> None:
+        """Whether the paste helper stays up, asked each time something it
+        is kept for changes: dragging, the signs, and - where it holds text
+        and images as promises (Windows) - another computer being linked
+        (`linked`: what changed is that). Not kept, it went 10 s after its
+        last promise, and the next copy from over there waited for one to
+        start: "Keep it while connected", in Full and Lite (the maintainer,
+        2026-12-29). Where it holds only files (Linux), a link changes
+        nothing. Under the links' lock, so a link coming and one going never
+        tell it in the wrong order; keep() never waits."""
         keep = getattr(self.paste, "keep", None)
-        if keep is not None:
-            keep(self.drag_files or ((self.copy_signs or self.keyboard_sign)
-                                     and self.sign_needs_helper))
+        if keep is None:
+            return
+        values = getattr(self.paste, "holds_values", None)
+        values = values is not None and values()
+        if linked and not values:
+            return
+        with self._links_lock:
+            keep(self.drag_files
+                 or ((self.copy_signs or self.keyboard_sign) and self.sign_needs_helper)
+                 or (values and bool(self.links)))
 
     def _heard_can(self, who: str, msg: dict) -> None:
         """A computer linked to this one says what it will do from now on."""

@@ -12,7 +12,8 @@ looks at the clipboard first after 0.05 s, not 0.25 s
 (`signs.LOOKS_S`), and a copy's or paste's sign left out because the
 pointer had gone is said in the log (`Node._show_sign`). His choice too:
 the Windows paste helper stays up while another computer is connected,
-in Full and in Lite - its own commit on this branch. Then: the receiving
+in Full and in Lite (`Node._keep_helper`) - its own commit on this
+branch. Both commits done; next the PR, CI, his merge OK. Then: the receiving
 computer's own file manager shows a paste's progress (his words: "as the
 receiver device's explorer progress bar, if possible"), then the
 released-but-untested items.

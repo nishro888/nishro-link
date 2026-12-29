@@ -15,6 +15,14 @@ the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
   hub while the member's mouse drives it are signed on the hub - passed
   before the change as well, so not the cause of what was seen there.
   Each of the first two failed with its half of the change taken out.
+- **The paste helper kept while linked:** two real nodes in Lite, with
+  brokers whose helper holds text: kept up on both once linked, let go of on
+  both once the member switched linking off (failed before the change:
+  never kept); with a helper that holds only files, linking keeps nothing
+  up. The real broker says what its helper holds before it is up and as it
+  says once up. The `pair` fixture now has helpers that hold only files
+  from the start on every system, as on Linux: on Windows three drag tests
+  saw a helper kept for the link and took it for one started for a pad.
 
 ## 2026-12-29 - `main` (17fe34c) on both computers, checked by hand
 

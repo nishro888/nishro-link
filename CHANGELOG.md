@@ -51,6 +51,11 @@ change the protocol, and a group had to run the same minor version.
   offers a paste is not running yet - just after signing in, or if it
   fails - files, text and images copied on another computer wait for it,
   instead of being brought at once (files into **Nishro Link Files**).
+- **On Windows, the paste helper stays up while another computer is
+  connected**, in Full and in Lite. It holds what was copied there until
+  you paste it. In Lite it used to stop 10 seconds after the last copy, and
+  the next copy from over there waited for it to start again - a paste in
+  that moment found the copy not there yet.
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

@@ -1013,6 +1013,16 @@ here, and let go of 10 seconds after nothing needs it - longer than a drop
 may still take to come - by a timer set when something stops needing it, not
 by looking again and again.
 
+On Windows the helper holds text and images from over there as promises
+too, so there something needs it whenever another computer is linked: it is
+kept up then, in Full and in Lite ("Keep it while connected", the
+maintainer, 2026-12-29). Let go of between copies, as it was in Lite, each
+copy from over there waited for one to start, and a paste in that moment
+found the copy not there yet. Where it holds only files (Linux), a link
+coming or going changes nothing: it still comes for a copy. The node asks
+again whenever a link comes or goes, under the links' lock, so two at once
+never tell it in the wrong order (`Node._keep_helper`).
+
 **In one sentence:** announce on copy, fetch in paced chunks, text or PNG, so
 a large copy never holds up the pointer; files only when pasted, through a
 helper that runs as the person.
