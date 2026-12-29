@@ -124,9 +124,11 @@ and the log on the computer you paste on says why. Otherwise:
   paste fetches them. A big copy takes a while; on Windows, Explorer shows
   how far it has got.
 - **Look in Desktop → Nishro Link Files.** Files that were dragged across
-  land there. So do copied files if the paste could not be offered (the log
-  then says the paste helper did not start): they are fetched when the
-  pointer arrives, and a paste copies them on from there.
+  land there. Copied files never do: they come only when you paste.
+- **Nothing to paste?** The paste is offered by a small helper that runs
+  while you are signed in. Until it is running, files, text and images
+  copied on another computer wait for it, and the log says they "wait for
+  the paste helper". If it cannot start, the log says why.
 - **Copy them again if you copied something else in between.** A newer copy,
   on either computer, takes the place of files that have not come over yet.
 - **A drag starts on Windows** for now. From Linux, copy and paste instead.

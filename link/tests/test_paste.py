@@ -110,6 +110,7 @@ def ppair(tmp_path, monkeypatch):
     """The same, with helpers that hold text and images too, as the real
     ones say they do."""
     monkeypatch.setattr(FakeHelper, "KINDS", ["files", "text", "image"])
+    monkeypatch.setattr(paste, "HELPER_KINDS", ("files", "text", "image"))
     yield from _pair(tmp_path)
 
 
@@ -326,10 +327,21 @@ def lone(tmp_path):
     broker = paste.PasteBroker(node, launch, lambda: str(tmp_path / "staging"),
                                log=lambda m: None)
     try:
-        assert broker.offer({"seq": 5, "origin": "aio", "bytes": 1})
+        assert offer_up(broker, {"seq": 5, "origin": "aio", "bytes": 1}) is True
         yield broker, node, helpers[0]
     finally:
         broker.stop()
+
+
+def offer_up(broker, msg, timeout=5.0):
+    """offer() until a helper is up to take it, as the clipboard does each
+    tick: with none up it starts one, in the background, and says LATER."""
+    end = time.monotonic() + timeout
+    while True:
+        got = broker.offer(msg)
+        if got != paste.LATER or time.monotonic() > end:
+            return got
+        time.sleep(0.02)
 
 
 def wait_for(cond, what, timeout=5.0):
@@ -384,20 +396,38 @@ def test_while_the_promise_is_held_the_clipboard_is_not_read(pair, src):
     assert reads == []
 
 
-def test_without_a_helper_files_come_as_they_did(tmp_path, src):
-    """No promise can be held - no helper - and nothing is lost: the copy is
-    fetched into the folder when the pointer comes, as before."""
+def test_with_a_helper_that_cannot_start_files_wait_for_it(tmp_path, src, monkeypatch):
+    """No helper can start - nobody signed in yet, or it fails: the copy is
+    not fetched into the folder, as it was until 1.2 ("shouldn't start
+    copying unless user [does] it"; to a helper that cannot start, "wait" -
+    the maintainer, 2026-12-29). Once one can, the copy is promised."""
+    monkeypatch.setattr(paste, "REVIVE_S", 0.1)
     p = Pair(pin=PASSWORD)
     p.aio.files_dest = lambda: str(tmp_path / "aio" / files.FOLDER)
-    p.aio.paste = paste.PasteBroker(p.aio, lambda port, token: None,
-                                    lambda: str(tmp_path / "staging"), log=lambda m: None)
+    can, made = [], []
+
+    def launch(port, token):
+        if not can:
+            return None
+        return FakeHelper(port, token, listed=made.append)
+    p.aio.paste = paste.PasteBroker(p.aio, launch, lambda: str(tmp_path / "staging"),
+                                    log=lambda m: p.logs["aio"].append("paste: " + m))
     p.start().connected()
     try:
         p.hub_board.copy((clip.FILES, [str(src / "letter.docx")]))
         p.wait(lambda: p.aio.clip._files_waiting, what="the copy announced")
         p.hub_cap.sink.on_pointer(0, 384, -5, 0)
+        p.wait(lambda: any("wait for the paste helper" in m for m in p.logs["aio"]),
+               what="the copy waiting")
+        time.sleep(1.0)
         dest = tmp_path / "aio" / files.FOLDER
-        p.wait(lambda: (dest / "letter.docx").exists(), what="the folder, the old way")
+        assert not dest.exists(), "fetched with nobody pasting"
+        assert sum("wait for the paste helper" in m for m in p.logs["aio"]) == 1, \
+            "said once, not each tick"
+        can.append(True)                        # somebody signs in
+        p.aio.paste.revive()
+        p.wait(lambda: made and made[0].offered(), what="the promise, once a helper is up")
+        assert not dest.exists()
     finally:
         p.aio.paste.stop()
         p.stop()
@@ -437,14 +467,87 @@ def test_a_copy_the_other_side_never_sends_fails_the_paste(pair, src, monkeypatc
 
 def test_a_helper_without_the_token_is_not_listened_to(tmp_path, monkeypatch):
     """Given up after HELLO_S - shortened here: at its real 15 s this was
-    the slowest test in every CI run (#57's report)."""
+    the slowest test in every CI run (#57's report) - and never taken for a
+    helper: the copy goes on waiting for one."""
     monkeypatch.setattr(paste, "HELLO_S", 0.5)
+    said = []
     broker = paste.PasteBroker(None, lambda port, token: FakeHelper(port, token, hello=False),
+                               lambda: str(tmp_path), log=said.append)
+    try:
+        assert broker.offer({"seq": 1, "origin": "aio"}) == paste.LATER
+        wait_for(lambda: any("did not start" in m for m in said), "given up on")
+        assert broker.offer({"seq": 1, "origin": "aio"}) == paste.LATER
+        assert not broker.ready()
+    finally:
+        broker.stop()
+
+
+def test_the_broker_knows_what_each_systems_helper_holds():
+    """Before one is up: text on Linux is asked for at once, not after a
+    helper has started only to say it holds files."""
+    from link import paste_tk
+    assert paste.HELPER_KINDS == (("files", "text", "image") if sys.platform == "win32"
+                                  else paste_tk.KINDS)
+    assert paste_tk.KINDS == ("files",)
+    src_win = (Path(paste.__file__).parent / "paste_win.py").read_text(encoding="utf-8")
+    assert 'KINDS = ("files", "text", "image")' in src_win
+
+
+def test_a_kind_the_helper_cannot_hold_is_refused_before_any_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(paste, "HELPER_KINDS", ("files",))           # as on Linux
+    starts = []
+    broker = paste.PasteBroker(None, lambda port, token: starts.append(1),
                                lambda: str(tmp_path), log=lambda m: None)
     try:
-        t0 = time.monotonic()
-        assert broker.offer({"seq": 1, "origin": "aio"}) is False
-        assert time.monotonic() - t0 < paste.HELLO_S + 2
+        assert broker.offer({"seq": 1, "origin": "aio", "formats": ["text"]}) is False
+        time.sleep(0.2)
+        assert starts == [], "started a helper for a kind it cannot hold"
+    finally:
+        broker.stop()
+
+
+def test_a_copy_never_waits_for_a_helper_to_start(tmp_path, monkeypatch):
+    """The clipboard's thread asks: a start may take HELLO_S, and one that
+    cannot start - the login screen, a helper that fails - held that thread
+    15 s for each copy from over there, and every other copy and paste with
+    it. Now the start is in the background, one at a time."""
+    monkeypatch.setattr(paste, "HELLO_S", 1.0)
+    starts = []
+
+    def launch(port, token):
+        starts.append(time.monotonic())
+        return FakeHelper(port, token, hello=False)   # says nothing a helper would
+    broker = paste.PasteBroker(None, launch, lambda: str(tmp_path), log=lambda m: None)
+    try:
+        for i in range(10):
+            t0 = time.monotonic()
+            assert broker.offer({"seq": 1, "origin": "aio"}) == paste.LATER
+            assert time.monotonic() - t0 < 0.1, "waited for the helper"
+            time.sleep(0.02)
+        assert len(starts) == 1, "one start at a time, not one a tick"
+    finally:
+        broker.stop()
+
+
+def test_after_a_start_that_failed_the_next_waits_longer(tmp_path, monkeypatch):
+    """Offered each tick, a copy must not start a helper each tick: the
+    tries wait twice as long each time (as for a helper kept up)."""
+    monkeypatch.setattr(paste, "REVIVE_S", 0.2)
+    starts = []
+
+    def launch(port, token):
+        starts.append(time.monotonic())
+        return None                                   # nobody at the screen
+    broker = paste.PasteBroker(None, launch, lambda: str(tmp_path), log=lambda m: None)
+    broker.keep(False)                                # lite: no tries of its own
+    try:
+        end = time.monotonic() + 1.6
+        while time.monotonic() < end:
+            assert broker.offer({"seq": 1, "origin": "aio"}) == paste.LATER
+            time.sleep(0.02)
+        assert 3 <= len(starts) <= 4, starts          # at 0, 0.2, 0.6, 1.4 s
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        assert all(g2 > g1 * 1.5 for g1, g2 in zip(gaps, gaps[1:])), gaps
     finally:
         broker.stop()
 
@@ -461,7 +564,7 @@ def test_what_the_helper_has_to_say_goes_into_the_services_log(tmp_path):
     broker = paste.PasteBroker(FetchesNothing(), launch, lambda: str(tmp_path / "staging"),
                                log=said.append)
     try:
-        assert broker.offer({"seq": 3, "origin": "aio", "bytes": 1})
+        assert offer_up(broker, {"seq": 3, "origin": "aio", "bytes": 1}) is True
         helpers[0].ch.send({"t": "log", "msg": "the files aio copied could not be put on\n"
                                                 "the clipboard" + " (and more)" * 100})
         wait_for(lambda: any("could not be put" in m for m in said), "the helper's word")
@@ -1488,7 +1591,7 @@ def test_not_kept_it_comes_for_a_copy_and_goes_after_it(broker):
     broker.keep(False)
     time.sleep(0.2)
     assert broker.helpers == [], "started with nothing to do"
-    assert broker.offer({"seq": 5, "from": "aio", "bytes": 10}) is True
+    assert offer_up(broker, {"seq": 5, "from": "aio", "bytes": 10}) is True
     helper = broker.helpers[0]
     wait_for(lambda: helper.offered(), "the promise")
     time.sleep(1.0)
@@ -1498,7 +1601,7 @@ def test_not_kept_it_comes_for_a_copy_and_goes_after_it(broker):
     assert broker.ready(), "stopped while a paste was still taking from it"
     helper.gone(5)
     wait_for(lambda: not broker.ready(), "let go of after the copy")
-    assert broker.offer({"seq": 6, "from": "aio", "bytes": 10}) is True
+    assert offer_up(broker, {"seq": 6, "from": "aio", "bytes": 10}) is True
     wait_for(lambda: len(broker.helpers) == 2 and broker.helpers[1].offered(),
              "a new one for the next copy")
 
@@ -1519,18 +1622,19 @@ def test_the_helper_cannot_go_between_being_asked_for_and_the_promise(broker, mo
     """The look comes in the narrowest place: a copy has been given the
     helper, and its promise is not on it yet."""
     broker.keep(False)
-    assert broker.offer({"seq": 1, "from": "aio", "bytes": 1}) is True
+    assert offer_up(broker, {"seq": 1, "from": "aio", "bytes": 1}) is True
     wait_for(lambda: broker.helpers[0].offered(), "the first promise")
     broker.helpers[0].gone(1)
     wait_for(lambda: not broker._copies, "the first promise gone")
     broker._used -= 60                      # unused for a while: about to go
-    real = broker._helper
+    real, once = paste.kind_of, []
 
-    def given():
-        ch = real()
-        broker._rest()
-        return ch
-    monkeypatch.setattr(broker, "_helper", given)
+    def given(msg):                         # the channel taken, the promise not sent
+        if not once:                        # (later calls are under the broker's lock)
+            once.append(1)
+            broker._rest()
+        return real(msg)
+    monkeypatch.setattr(paste, "kind_of", given)
     assert broker.offer({"seq": 2, "from": "aio", "bytes": 1}) is True
     assert broker.ready(), "gone with a promise on its way to it"
     wait_for(lambda: any(m["seq"] == 2 for h in broker.helpers for m in h.offered()),
@@ -1542,7 +1646,7 @@ def test_a_copy_that_comes_as_the_helper_goes_is_never_lost(broker):
     one - its promise is on a helper that is there."""
     broker.keep(False)
     for seq in range(1, 9):
-        assert broker.offer({"seq": seq, "from": "aio", "bytes": 1}) is True
+        assert offer_up(broker, {"seq": seq, "from": "aio", "bytes": 1}) is True
         wait_for(lambda: any(m["seq"] == seq for h in broker.helpers for m in h.offered()),
                  "the promise")
         assert broker.ready()

@@ -825,7 +825,8 @@ until a paste asks for it.
   last paste. A fetch nothing wants any more is stopped.
 - The first design fetched as soon as the pointer arrived, into a folder.
   That moved every copy, pasted or not, and put files somewhere nobody had
-  chosen. It is kept as the fallback when the helper cannot start.
+  chosen. It was kept as the fallback when the helper could not start,
+  until 1.3: such a copy now waits for the helper (below).
 - **On Ubuntu the files still come when the pointer arrives.** Files reads
   the clipboard at every change and every folder load, to dim cut files,
   and asks for the same list a paste asks for - so the look and a paste
@@ -857,9 +858,23 @@ until a paste asks for it.
   promise says so in Windows' own formats (`CanIncludeInClipboardHistory`
   0, `CanUploadToCloudClipboard` 0, `ExcludeClipboardContentFromMonitorProcessing`).
   So a copy from another computer is not in Win+V.
-- Where no helper holds the kind, it is fetched at once, as before - a
-  paste must still work. The helper says what it holds when it starts
-  (`kinds`).
+- Where the helper does not hold the kind, it is fetched at once, as
+  before - a paste must still work. What each system's helper holds is
+  known before it starts (`paste.HELPER_KINDS`), and it says so again when
+  it does (`kinds`).
+- **A helper not up is waited for, not worked around** (2026-12-29: to
+  "shouldn't start copying unless user [does] it", and for a helper that
+  cannot start, "wait"). Until then a copy from over there with no helper
+  up was fetched at once: files into Nishro Link Files, text onto the
+  clipboard - every copy, pasted or not, whenever the helper was starting,
+  nobody was signed in, or it failed. And the offer waited for a start, on
+  the clipboard's thread, up to 15 s: with a helper that could not start,
+  every copy from over there held that thread, and every other copy and
+  paste with it. Now the offer says "later", the copy waits and is offered
+  each tick, and the helper starts in the background, one start at a time,
+  each failed one waiting twice as long as the last before the next. The
+  price: with a helper that never starts, nothing copied over there can be
+  pasted here until it does. The log says so, once a copy.
 - **Not on Linux.** Promising text there was built, and worked in a test.
   Then mutter's own source showed that GNOME's clipboard manager reads
   every copy the moment it is made: `owner_changed_cb` transfers text/plain

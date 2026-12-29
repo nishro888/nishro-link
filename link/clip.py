@@ -58,6 +58,9 @@ import urllib.parse
 
 from . import protocol
 
+# offer_paste(): no paste helper up yet - the copy waits (paste.LATER).
+LATER = "later"
+
 # Capped: this rides the input channel, and a runaway paste buffer should be
 # refused rather than chunked into ten thousand frames.
 MAX_BYTES = 1024 * 1024               # text
@@ -366,9 +369,11 @@ class ClipboardSync:
         self.offer_files = None
         self.fetch_files = None
         # Files copied over there go on this clipboard as a promise, fetched
-        # at a paste (paste.py): offer_paste(announcement) -> True if done -
-        # else they are fetched as before. ours() -> True while that promise
-        # is what the clipboard holds: then it is not read here.
+        # at a paste (paste.py): offer_paste(announcement) -> True if done,
+        # LATER while no helper is up to hold it (the copy waits, offered
+        # again each tick - nothing is fetched meanwhile), False if it cannot
+        # hold that kind - then they are fetched as before. ours() -> True
+        # while that promise is what the clipboard holds: not read here.
         self.offer_paste = None
         self.ours = None
         # Text and images go the same way: offer_paste(the announcement, of
@@ -390,6 +395,10 @@ class ClipboardSync:
         # here (pointer_here), so a copy pasted on the computer it was made
         # on - most of them - is not carried across as well.
         self._files_waiting = None    # that copy's announcement
+        # Text or an image copied over there, its promise waiting for the
+        # paste helper to be up (offer_paste said LATER): (msg, fmt, who, size).
+        self._later = None
+        self._later_said = None       # the copy whose wait was said in the log
         self._copies = 0              # copies seen, here or over there
         self._fetched_at = None       # _copies when the waiting files were fetched
         # Said in the log: what was asked for, sent, and whether it landed -
@@ -523,6 +532,7 @@ class ClipboardSync:
         once it comes, what this clipboard held."""
         self._copies += 1
         self._files_waiting = None
+        self._later = None
         self._theirs = None
         self._promise_key = None
         self._promise_came = None
@@ -534,15 +544,21 @@ class ClipboardSync:
         msg, self._files_waiting = self._files_waiting, None
         if msg is None:
             return
+        who = msg.get("origin") or msg.get("from") or "another device"
         if self.offer_paste is not None:
             try:
-                if self.offer_paste(msg):
-                    return            # on the clipboard as a promise: a paste fetches them
+                done = self.offer_paste(msg)
             except Exception as e:
                 self.log(f"clipboard: the files could not be offered for pasting: {e!r}")
+                done = False
+            if done == LATER:
+                self._files_waiting = msg     # the helper is on its way: next tick
+                self._wait_said(msg, f"the files {who} copied wait for the paste helper")
+                return
+            if done:
+                return                # on the clipboard as a promise: a paste fetches them
         if self.fetch_files is None:
             return
-        who = msg.get("origin") or msg.get("from") or "another device"
         self._fetched_at = self._copies
         self.log(f"clipboard: fetching the files {who} copied ({_size(msg.get('bytes', 0))})")
         try:
@@ -621,15 +637,20 @@ class ClipboardSync:
 
     def _promise(self, msg, fmt, who, size) -> bool:
         """Onto this clipboard as a promise of `fmt` only - True - where a
-        paste helper can hold one; else False, and it is fetched now."""
+        paste helper can hold one; else False, and it is fetched now. True
+        too while the helper is on its way: the promise waits (waiting)."""
         if self.offer_paste is None or self.deliver is None:
             return False
         try:
-            ok = bool(self.offer_paste(dict(msg, formats=[fmt])))
+            ok = self.offer_paste(dict(msg, formats=[fmt]))
         except Exception as e:
             self.log(f"clipboard: {_what(fmt)} {who} copied could not be offered "
                      f"for pasting ({e!r}) - asking for it now")
             return False
+        if ok == LATER:
+            self._later = (msg, fmt, who, size)
+            self._wait_said(msg, f"{_what(fmt)} {who} copied waits for the paste helper")
+            return True
         if not ok:
             return False
         seq = msg["seq"]
@@ -645,6 +666,31 @@ class ClipboardSync:
         self.log(f"clipboard: {who} copied {_what(fmt)} ({_size(size)}) - "
                  f"ready to paste here, brought at the paste")
         return True
+
+    def waiting(self) -> list:
+        """Each tick: text or an image whose promise waits for the paste
+        helper is offered again - cheap, nothing to do when none waits. Once
+        the helper is up and cannot hold that kind (Linux: files only), it is
+        asked for now, as before; the request names who copied it, since a
+        tick has no message to answer (Node._clip_loop)."""
+        if self._later is None:
+            return []
+        msg, fmt, who, size = self._later
+        self._later = None
+        if self._promise(msg, fmt, who, size):
+            return []
+        self.log(f"clipboard: {who} copied {_what(fmt)} ({_size(size)}) - asking for it")
+        self._asked = {msg["seq"]: who}
+        get = protocol.clipget(msg["seq"], fmt)
+        get["to"] = msg.get("origin") or msg.get("from")
+        return [get] if get["to"] else []
+
+    def _wait_said(self, msg, line) -> None:
+        """Said once a copy, not each tick it waits."""
+        key = (msg.get("origin") or msg.get("from"), msg.get("seq"))
+        if self._later_said != key:
+            self._later_said = key
+            self.log(f"clipboard: {line}")
 
     def _ask(self, msg) -> list:
         """A paste here wants a copy promised from over there (Node.clip_ask)."""

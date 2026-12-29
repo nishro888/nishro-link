@@ -657,9 +657,15 @@ offering that one kind only, so a folder offers no paste of copied text. A
 program reading it is the paste: the helper says so, the node sends the
 `clipget`, and the `clipdata` goes to the helper for that paste, never onto
 the clipboard. Nothing changes on the wire - an older computer is asked as
-it always was, only later. Where no helper holds the kind (none could
-start, or it does not offer it - Linux, below), the request goes at once,
-as before. On Windows a promise says "not for the clipboard history"
+it always was, only later. Where the helper does not hold the kind (Linux,
+below), the request goes at once, as before. Where none is up yet - starting,
+nobody signed in, or failing - the copy waits for it, files too: nothing is
+asked for or fetched meanwhile (the maintainer's choice, 2026-12-29). The
+offer never waits for a helper - it is made on the clipboard's thread, and
+a start can take 15 s - so the copy is offered again each tick while one is
+started in the background, one start at a time, each failed one followed by
+a wait twice as long as the last, up to five minutes; a desktop starting
+tries at once. On Windows a promise says "not for the clipboard history"
 (`CanIncludeInClipboardHistory` 0, and the formats beside it): the history
 reads every copy as it is made. On Linux text and images are not promised:
 GNOME's own clipboard manager reads every copy as it is made, and no

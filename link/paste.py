@@ -64,6 +64,16 @@ REST_S = 10.0                   # a helper nothing needs is let go of after this
 REVIVE_S = 2.0                  # a helper kept up that went is started again after this
 REVIVE_MAX_S = 300.0            # long - and, while none can start, less often, up to this
 UP_S = 60.0                     # up this long, a helper had worked; one gone sooner had not
+# offer(): no helper is up yet. One is being started, in the background; the
+# caller keeps the copy and offers it again (clip.py, each tick) - nothing is
+# fetched meanwhile: "shouldn't start copying unless user [does] it" (the
+# maintainer, 2026-12-29), and with a helper that cannot start, "wait".
+LATER = "later"
+# What this system's helper holds (paste_win.KINDS, paste_tk.KINDS - a test
+# keeps them the same), known before one is up: a kind it cannot hold - text
+# on Linux, where GNOME reads every copy at once - is asked for at once, as
+# before, not after waiting for a helper to start and say so.
+HELPER_KINDS = ("files", "text", "image") if sys.platform == "win32" else ("files",)
 # Text or an image asked for at a paste comes in one go over the link: the
 # paste is given up on if it has not come in VALUE_S, plus its size at
 # VALUE_RATE (bytes a second) - an image of 16 MB is paced (Node.CLIP_RATE).
@@ -152,7 +162,7 @@ class PasteBroker:
         self.token = secrets.token_hex(16)
         self._lock = threading.Lock()
         self._ch = None                 # the helper, once it has proved itself
-        self._kinds = frozenset(["files"])  # what it says it can hold
+        self._kinds = frozenset(HELPER_KINDS)  # what it holds - as it says, once up
         self._proc = None
         self._hello = threading.Event()
         self._launching = threading.Lock()  # one start at a time
@@ -167,6 +177,9 @@ class PasteBroker:
         self._back_gen = 0              # the try waiting; a newer one replaces it
         self._back_due = False          # one is waiting
         self._said = False              # a start that failed, said - until one says hello
+        self._starting = False          # a start for a copy under way (_start_for_copy)
+        self._next_start = 0.0          # and, after one that failed, the next not before
+        self._start_wait = REVIVE_S
         self._srv = socket.socket()
         self._srv.bind(("127.0.0.1", 0))
         self._srv.listen(2)
@@ -179,16 +192,25 @@ class PasteBroker:
         would be reading our own - and on Linux would start the fetch."""
         return self._current is not None
 
-    def offer(self, msg: dict) -> bool:
-        """Put the copy announced in `msg` on this clipboard as a promise.
-        False if no helper can be had, or it cannot hold that kind: the
-        caller then does it the old way."""
+    def offer(self, msg: dict):
+        """Put the copy announced in `msg` on this clipboard as a promise:
+        True. False if the helper cannot hold that kind: the caller then
+        does it the old way. LATER if no helper is up: one is started in the
+        background, and the caller offers the copy again.
+
+        Never waits for a helper. It is asked on the clipboard's thread, and
+        a start may take HELLO_S: with none able to start - the login screen,
+        or a helper that fails - every copy from over there held that thread
+        up to 15 s, and with it every other copy and paste."""
         with self._lock:
             self._used = time.monotonic()       # before asking for it: see _rest
-        ch = self._helper()
+            ch, kinds = self._ch, self._kinds
         kind = kind_of(msg)
-        if ch is None or kind not in self._kinds:
+        if kind not in kinds:
             return False
+        if ch is None:
+            self._start_for_copy()
+            return LATER
         who = msg.get("origin") or msg.get("from") or "another device"
         with self._lock:
             seq = self._name(who, msg.get("seq"), kind)
@@ -313,6 +335,33 @@ class PasteBroker:
         must be there the moment a drag crosses. Off the input path."""
         threading.Thread(target=self._helper, daemon=True, name="paste-start").start()
 
+    def _start_for_copy(self) -> None:
+        """A copy waits for a helper (offer): one is started, in the
+        background. One start at a time; after one that failed, the next
+        waits twice as long as the last, up to REVIVE_MAX_S, as for a helper
+        kept up (_come_back, which tries on its own then) - the copy is
+        offered each tick, and must not start one each tick."""
+        now = time.monotonic()
+        with self._lock:
+            if (self._stopped or self._starting or self._back_due
+                    or now < self._next_start):
+                return
+            self._starting = True
+        threading.Thread(target=self._start_bg, daemon=True, name="paste-start").start()
+
+    def _start_bg(self) -> None:
+        up = False
+        try:
+            up = self._helper() is not None
+        finally:
+            with self._lock:
+                self._starting = False
+                if up:
+                    self._next_start, self._start_wait = 0.0, REVIVE_S
+                else:
+                    self._next_start = time.monotonic() + self._start_wait
+                    self._start_wait = min(REVIVE_MAX_S, self._start_wait * 2)
+
     def revive(self) -> None:
         """A person's desktop has just started (Node._desktop_started): a
         helper kept up and not there is started in it now, not at the next
@@ -324,6 +373,8 @@ class PasteBroker:
         pasted from over there, or a restart of Nishro Link did. The same
         after a boot, when the service starts before anyone has logged in."""
         with self._lock:
+            # A copy waiting for a helper (offer) gets one at its next try.
+            self._next_start, self._start_wait = 0.0, REVIVE_S
             if self._stopped or not self._keep or self._ch is not None:
                 return
             self._back_gen += 1                 # the try waiting gives way to this one
