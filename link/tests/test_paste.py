@@ -373,6 +373,75 @@ def test_a_folder_pasted_shows_its_files_at_once_and_each_waits_only_for_itself(
     assert not list((album.parent / paste.FETCHING).rglob("*")), "nothing left beside"
 
 
+def _slow(monkeypatch, each_s):
+    monkeypatch.setattr(files, "CHUNK", 20000)
+    real = files.Offer.pieces
+
+    def slowly(self, *a, **k):
+        for piece in real(self, *a, **k):
+            time.sleep(each_s)
+            yield piece
+    monkeypatch.setattr(files.Offer, "pieces", slowly)
+
+
+def _signs(said):
+    """The paste's signs: the keyboard's, as the pointer comes over, aside."""
+    return [t for t, icon in said if icon in ("paste", "warn")]
+
+
+def test_while_files_waits_for_a_pasted_file_the_pointer_says_how_far_it_has_come(
+        spair, src, monkeypatch):
+    """Files reads a whole file in one call, so its own bar cannot move
+    within one (design-decisions, "Not each read held"): while it waits, the
+    sign by the pointer says how far the paste has come, again and again,
+    then "Pasted from" (the maintainer's choice, 2026-12-29)."""
+    (src / "big.bin").write_bytes(os.urandom(800000))
+    _slow(monkeypatch, 0.05)                    # 40 pieces: about 2 s
+    said = []
+    spair.aio.sign = lambda text, icon, x, y: said.append((text, icon))
+    helper, offer = stand_ins_offered(spair, src, what=("big.bin",))
+    big = Path(offer["tops"][0])
+    fd = spair.fan.open(str(big))               # Files, pasting: held till it has come
+    spair.wait(lambda: fd in spair.fan.answers, what="the file let through", timeout=20)
+    assert big.read_bytes() == (src / "big.bin").read_bytes()
+    spair.wait(lambda: any(t.startswith("Pasted from") for t in _signs(said)),
+               what="the paste's sign")
+    texts = _signs(said)
+    going = [t for t in texts if t.startswith("Pasting from")]
+    assert len(going) >= 2, texts
+    who = texts[-1][len("Pasted from "):]
+    shares = [int(t.rsplit(" ", 1)[1].rstrip("%")) for t in going]
+    assert all(t.startswith(f"Pasting from {who}\u2026 ") for t in going)
+    assert shares == sorted(shares) and shares[-1] < 100 and shares[-1] > shares[0]
+    assert texts[-1] == f"Pasted from {who}", "the last: how it went"
+
+
+def test_a_paste_nothing_waits_for_is_not_said_to_go_on(spair, src, monkeypatch):
+    """Fetched with no open held - Files' copy stopped, say - it is not said
+    to go on: only how it went."""
+    (src / "big.bin").write_bytes(os.urandom(400000))
+    _slow(monkeypatch, 0.05)                    # 20 pieces: about 1 s
+    said = []
+    spair.aio.sign = lambda text, icon, x, y: said.append((text, icon))
+    helper, offer = stand_ins_offered(spair, src, what=("big.bin",))
+    helper.paste(offer["seq"])                  # asked for, but no open held
+    spair.wait(lambda: _signs(said), what="the paste's sign", timeout=20)
+    texts = _signs(said)
+    assert len(texts) == 1 and texts[0].startswith("Pasted from "), texts
+
+
+def test_a_quick_paste_says_only_how_it_went(spair, src):
+    """Quicker than PASTING_AFTER_S: no progress, only "Pasted from"."""
+    said = []
+    spair.aio.sign = lambda text, icon, x, y: said.append((text, icon))
+    helper, offer = stand_ins_offered(spair, src, what=("letter.docx",))
+    fd = spair.fan.open(offer["tops"][0])
+    spair.wait(lambda: fd in spair.fan.answers, what="the file let through")
+    spair.wait(lambda: _signs(said), what="the paste's sign")
+    texts = _signs(said)
+    assert len(texts) == 1 and texts[0].startswith("Pasted from "), texts
+
+
 def test_files_from_a_computer_that_says_no_items_are_promised_as_before(
         spair, src, tmp_path):
     """An older 1.x says no top-level items: its copy is promised as files,

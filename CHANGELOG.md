@@ -71,6 +71,12 @@ change the protocol, and a group had to run the same minor version.
   Files copies it file by file, each one as soon as it has come - the one
   Files is copying sent first. Before, Files waited for the whole folder,
   then copied it all at once.
+- **On Ubuntu, the sign by the pointer says how far a paste has come.**
+  While Files waits for files pasted from another computer, the sign says
+  "Pasting from laptop… 45%", until they have all arrived and it says
+  "Pasted from laptop". Files' own bar cannot move within one file: it
+  copies a whole file in one go. A paste that takes less than half a
+  second shows only "Pasted from".
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

@@ -54,7 +54,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import files, protocol
+from . import files, protocol, signs
 
 HELLO_S = 15.0                  # how long a new helper is given to say hello
 LISTED_S = 60.0                 # how long the other computer is given to start sending
@@ -205,10 +205,14 @@ class _StandInTarget(_Target):
         self._put = set()               # those put in place, or refused
         self._trees = set()             # folders whose tree is in their stand-in
         self._top_of = {}               # a file's index -> its top-level name
+        self._began = time.monotonic()  # the paste: Files' first open (_paste)
+        self._said = None               # when how far it has come was last said
+        self._total = 0                 # the files' bytes, once listed
 
     def listed(self, receive):
         super().listed(receive)
         root = Path(self.dest)
+        self._total = sum(int(i["size"]) for i in receive.items if not i["dir"])
         inside = {}                     # a folder -> what is in it, for its tree
         for n, item in enumerate(receive.items):
             rel = Path(item["path"]).relative_to(root)
@@ -235,6 +239,27 @@ class _StandInTarget(_Target):
 
     def moving(self, received):
         self.broker.standins.moved(self.copy)
+        self._pasting(received)
+
+    def _pasting(self, received):
+        """While Files waits on one of the stand-ins: how far the paste has
+        come, by the pointer (signs.pasting) - once it has waited
+        PASTING_AFTER_S, then every PASTING_S. Nothing while nothing waits:
+        a paste stopped in Files is not said to go on. On the fetch's
+        thread, at each piece: a clock read, mostly."""
+        now = time.monotonic()
+        if now - self._began < signs.PASTING_AFTER_S or (
+                self._said is not None and now - self._said < signs.PASTING_S):
+            return
+        say = getattr(self.broker.node, "pasting", None)
+        if say is None or not self._total or not self.broker.standins.waiting(self.copy):
+            return
+        self._said = now
+        who = self.copy.offer.get("origin") or self.copy.offer.get("from") or "another device"
+        try:
+            say(who, min(1.0, received / self._total))
+        except Exception:
+            pass                        # a sign is never a reason to stop a paste
 
     def landed(self, index, path):
         super().landed(index, path)

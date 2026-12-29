@@ -871,6 +871,16 @@ until a paste asks for it.
   without reading at all - no event - and made a file of zeros. So a
   stand-in's open stays held until its file has come, and nothing can copy
   it early; the maintainer chose to leave it so.
+- **So the sign by the pointer says how far it has come** (the
+  maintainer's choice, 2026-12-29). Checked by hand with a single file,
+  Files showed no progress at all; a folder showed its count, behind Files'
+  round progress button. While an open of a stand-in is held - Files
+  waiting - the service says "Pasting from laptop… 45%" by the pointer every
+  half second, under the sign's own time on screen, so it stays up and
+  follows the pointer; then "Pasted from". Nothing while nothing waits: a
+  copy stopped in Files is not said to go on. No new message: the sign the
+  paste helper draws already, said again. Not on Windows, where Explorer's
+  own bar moves.
 - **Text and images come only at a paste too** (2026-12-29: "Ubuntu or
   Windows or anyone shouldn't start copying unless user [does] it ... if I
   copy a text and go to another PC and on the file explorer click the right
