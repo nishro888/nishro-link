@@ -2,7 +2,29 @@
 
 **Last updated:** 2026-12-29
 
-## Now - signs after a quick move (`fix/sign-timing`)
+## Now - a paste's progress in the receiver's own file manager (`feat/paste-progress`)
+
+Asked for by the maintainer after the hand checks (2026-12-29): "receiver
+device will show the progress, as the receiver device's explorer progress
+bar, if possible"; of the ways offered he took "both, smooth". Four pull
+requests, in order:
+
+1. **The file a paste waits on comes first** (this branch): the receiver
+   says which (`fwant`), a sender that said it can (`"first"` in its list)
+   sends it next and the rest on from it (`files.Offer.pieces`). The
+   Windows helper says it for each file Explorer asks for.
+2. **Windows:** Explorer gets a stream of our own, read as the file comes,
+   so its bar moves within a big file; the last bytes only once the file is
+   checked.
+3. **Ubuntu:** a folder's stand-in gets its tree at its first open, each
+   file a stand-in held only until it has come - Files' bar moves file by
+   file, on any kernel with fanotify - and the file opened is asked for
+   first.
+4. **Ubuntu, kernel 6.14+:** each read held only until its part has come
+   (`FAN_PRE_ACCESS`). The AIO: Ubuntu 26.04.1, kernel 7.0, Files 50.2.2,
+   its home on ext4.
+
+## Merged just before - signs after a quick move (#90)
 
 `main` (17fe34c) was installed on both computers and checked by hand with
 the maintainer (TESTLOG 2026-12-29): all worked, but files copied on the
@@ -13,9 +35,7 @@ looks at the clipboard first after 0.05 s, not 0.25 s
 pointer had gone is said in the log (`Node._show_sign`). His choice too:
 the Windows paste helper stays up while another computer is connected,
 in Full and in Lite (`Node._keep_helper`) - its own commit on this
-branch. Both commits done; next the PR, CI, his merge OK. Then: the receiving
-computer's own file manager shows a paste's progress (his words: "as the
-receiver device's explorer progress bar, if possible"), then the
+branch. Merged as #90 (2e4a534). After the progress bar: the
 released-but-untested items.
 
 ## Merged just before - window capture: the findings, not the code

@@ -99,8 +99,8 @@ def test_files_copied_here_are_read_as_the_person_who_copied_them(pair, src, tmp
             opened_as.append(threading.get_ident() in reading.inside)
             super().__init__(paths, **kw)
 
-        def pieces(self):
-            for piece in super().pieces():
+        def pieces(self, **kw):
+            for piece in super().pieces(**kw):
                 opened_as.append(threading.get_ident() in reading.inside)
                 yield piece
     files.Offer = Watched
@@ -398,8 +398,8 @@ def test_a_receiver_that_stops_stops_the_sender_with_its_reason(pair, tmp_path, 
     read = []
     real_pieces = Offer.pieces
 
-    def pieces(self, chunk=None):
-        for piece in real_pieces(self, chunk):
+    def pieces(self, chunk=None, **kw):
+        for piece in real_pieces(self, chunk, **kw):
             read.append(1)
             yield piece
     monkeypatch.setattr(Offer, "pieces", pieces)

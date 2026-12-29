@@ -1023,6 +1023,24 @@ coming or going changes nothing: it still comes for a copy. The node asks
 again whenever a link comes or goes, under the links' lock, so two at once
 never tell it in the wrong order (`Node._keep_helper`).
 
+**The file a paste waits on comes first.** Explorer and Files copy a paste
+one file at a time, in an order of their own - Files as its folder lists
+them, which on ext4 is not the order they were made in. Sent in the list's
+order, the file waited on could come last: the paste's progress stood still,
+then jumped. Asked for by the maintainer (2026-12-29): the receiving
+computer's own file manager shows the paste's progress, smoothly. So the
+receiving side says which file it waits on (`fwant`), and the sender sends
+that one next, then the rest on from it - a file begun is put aside and
+goes on later from where it was. The receiver keeps only the file being
+written open, however many wait; the sender reopens one put aside at its
+place.
+
+- An older sender takes anything said during a copy for a stop - so it is
+  never asked: a sender that can be says so in its list (`"first": true`),
+  which an older receiver ignores.
+- An ask that arrives after the last piece (the paste asked as it came) is
+  passed over, not taken for the receiver's reply.
+
 **In one sentence:** announce on copy, fetch in paced chunks, text or PNG, so
 a large copy never holds up the pointer; files only when pasted, through a
 helper that runs as the person.

@@ -96,6 +96,7 @@ class _Copy:
         self.events = []                # what the helper has been told of the fetch
         self.fetching = False
         self.dest = None                # its staging folder, once fetched into
+        self.target = None              # its fetch's _Target, once fetching
         self.gone = False               # nothing holds the promise any more
         self.standins = None            # its stand-ins' paths, where it has them (Linux)
 
@@ -109,6 +110,16 @@ class _Target:
     def __init__(self, broker, copy, dest):
         self.broker, self.copy, self.dest = broker, copy, dest
         self.watch = self
+        self._receive = None            # files.Receive, once the list has come
+        self._first = None              # a file asked for before then
+
+    def first(self, index: int) -> None:
+        """The paste waits on file `index`: asked for next (files.Receive.first)."""
+        receive = self._receive
+        if receive is None:
+            self._first = index
+        else:
+            receive.first(index)
 
     def _wanted(self):
         # The paste was stopped and something else copied since: the rest of
@@ -118,6 +129,9 @@ class _Target:
 
     def listed(self, receive):
         self._wanted()
+        self._receive = receive
+        if self._first is not None:
+            receive.first(self._first)
         root = Path(self.dest)
         items = [{"p": Path(i["path"]).relative_to(root).as_posix(), "s": i["size"],
                   "d": i["dir"]} for i in receive.items]
@@ -693,6 +707,8 @@ class PasteBroker:
             self._rest_later()
         if t == "paste":
             self._paste(copy)
+        if t == "want" and copy.target is not None and isinstance(msg.get("i"), int):
+            copy.target.first(msg["i"])         # the file a paste waits on, next
 
     def _drag(self, t: str, paths, gen=None) -> None:
         """The drop pad's news (paste_win, dragpic_gtk), for showing `gen`:
@@ -735,10 +751,12 @@ class PasteBroker:
                 dest, target = root / f"{secrets.token_hex(4)}-{copy.seq}", _Target
             with writing_as():
                 dest.mkdir(parents=True, exist_ok=True)
+            fetch = target(self, copy, dest)
             with self._lock:
                 if copy.dest is None:
                     copy.dest = dest
-            self.node.files_fetch(copy.offer, target(self, copy, dest))
+                copy.target = fetch
+            self.node.files_fetch(copy.offer, fetch)
         except (files.FilesError, OSError) as e:
             self._event(copy, {"t": "failed", "why": str(e)}, last=True)
             return

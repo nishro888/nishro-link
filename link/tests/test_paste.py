@@ -76,6 +76,10 @@ class FakeHelper:
     def paste(self, seq):
         self.ch.send({"t": "paste", "seq": seq})
 
+    def want(self, seq, index):
+        """The file a paste waits on (paste_win: Explorer asks for it)."""
+        self.ch.send({"t": "want", "seq": seq, "i": index})
+
     def released(self, seq):
         self.ch.send({"t": "released", "seq": seq})
 
@@ -219,6 +223,40 @@ def test_a_paste_on_the_hub_asks_the_member_for_its_copy(pair, src, tmp_path):
     assert open(tops[0], "rb").read() == (src / "letter.docx").read_bytes()
     assert not (tmp_path / "laptop" / files.FOLDER).exists()
     assert pair.hub.files_last["paste"] is True, "the tray says nothing of it (tray.py)"
+
+
+@pytest.mark.parametrize("member_pastes", [True, False])
+def test_the_file_a_paste_waits_on_comes_first(pair, tmp_path, monkeypatch, member_pastes):
+    """Explorer and Files copy one file at a time, in an order of their own:
+    the one waited on comes next from the other computer, pulled or pushed."""
+    many = tmp_path / "many"
+    many.mkdir()
+    for i in range(4):
+        (many / f"f{i}.bin").write_bytes(os.urandom(4 * 7000))
+    monkeypatch.setattr(files, "CHUNK", 7000)
+    real = files.Offer.pieces
+
+    def slowly(self, *a, **k):                  # time for the ask to arrive
+        for piece in real(self, *a, **k):
+            time.sleep(0.02)
+            yield piece
+    monkeypatch.setattr(files.Offer, "pieces", slowly)
+    if member_pastes:
+        pair.hub_board.copy((clip.FILES, [str(many)]))
+        pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+        pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+        helper = promised(pair, "aio")
+    else:
+        pair.aio_board.copy((clip.FILES, [str(many)]))
+        helper = promised(pair, "laptop")
+    seq = helper.offered()[0]["seq"]
+    helper.paste(seq)
+    helper.want(seq, 4)                         # many/f3.bin: before the list, even
+    pair.wait(lambda: "done" in helper.kinds(), what="the copy fetched for the paste")
+    landed = [m["i"] for m in helper.got if m["t"] == "landed"]
+    assert landed == [4, 1, 2, 3], "the one waited on first, then the rest"
+    tops = next(m for m in helper.got if m["t"] == "done")["tops"]
+    assert tree(Path(tops[0])) == tree(many)
 
 
 # ------------------------------------------------- stand-ins (Linux)

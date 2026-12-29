@@ -223,46 +223,81 @@ class Offer:
 
     def manifest(self) -> dict:
         # What was left out travels too, so the computer that receives says
-        # it. An older 1.x ignores the two keys.
+        # it. An older 1.x ignores the two keys. "first": this side sends a
+        # file asked for first (send_over, "fwant") - said, because an older
+        # one takes anything said during a copy for a stop.
         return {"items": self.items, "total": self.total, "files": self.files,
                 "left_n": len(self.left_out),
-                "left": [{"p": p, "why": w} for p, w in self.left_out[:LEFT_SHOWN]]}
+                "left": [{"p": p, "why": w} for p, w in self.left_out[:LEFT_SHOWN]],
+                "first": True}
 
-    def pieces(self, chunk: int = None):
-        """Everything to send after the manifest, in order:
+    def pieces(self, chunk: int = None, first=None):
+        """Everything to send after the manifest:
         ("data", index, base64 text) for each piece of each file, then
         ("end", index, sha256 hex) once a file is complete - or
         ("skip", index, why) for one that cannot be sent after all:
         gone, held by another program, failing to read, or shorter than
         listed (rewritten meanwhile). A file that grew is sent as long as it
         was listed: what was there when the copy began - a log still being
-        written to, say."""
+        written to, say.
+
+        In the list's order - unless `first()`, asked before each piece,
+        names a file still to come: a paste over there is waiting on it
+        (Explorer or Files, copying one file at a time, in an order of their
+        own). That one comes next, and the rest on from it, as the paste
+        goes on; a file begun is put aside, closed, and goes on from where it
+        was when its turn comes again."""
         chunk = chunk or CHUNK
-        for index, (item, src) in enumerate(zip(self.items, self._src)):
-            if item["d"]:
-                continue
+        todo = [n for n, item in enumerate(self.items) if not item["d"]]
+        begun = {}                      # index -> (bytes sent, its sha256): put aside
+        while todo:
+            want = first() if first is not None else None
+            if want in todo:
+                todo = _on_from(todo, want)
+            index = todo.pop(0)
+            item, src = self.items[index], self._src[index]
+            done, h = begun.pop(index, (0, None))
+            h = h or hashlib.sha256()
             try:
                 f = open(_long(src), "rb")
+                if done:
+                    f.seek(done)
             except OSError as e:
                 yield ("skip", index, _why(e))
                 continue
+            aside, left = None, item["s"] - done
             with f:
-                h, left = hashlib.sha256(), item["s"]
                 try:
                     while left > 0:
+                        want = first() if first is not None else None
+                        if want is not None and want != index and want in todo:
+                            aside = want
+                            break
                         data = f.read(min(chunk, left))
                         if not data:
                             break
                         left -= len(data)
+                        done += len(data)
                         h.update(data)
                         yield ("data", index, base64.b64encode(data).decode("ascii"))
                 except OSError as e:
                     yield ("skip", index, _why(e))
                     continue
+            if aside is not None:
+                begun[index] = (done, h)
+                todo = _on_from(todo + [index], aside)
+                continue
             if left:
                 yield ("skip", index, "changed while it was being copied")
                 continue
             yield ("end", index, h.hexdigest())
+
+
+def _on_from(todo: list, want: int) -> list:
+    """The files still to send, `want` first and the rest in the list's
+    order on from it, then those before it: a paste goes on to the next."""
+    rest = sorted(n for n in todo if n != want)
+    return [want] + [n for n in rest if n > want] + [n for n in rest if n < want]
 
 
 def _why(e: OSError) -> str:
@@ -323,17 +358,41 @@ class Receive:
         for item in self.items:       # folders first, so empty ones arrive too
             if item["dir"]:
                 Path(_long(item["path"])).mkdir(parents=True, exist_ok=True)
-        self._open = {}               # index -> (file, sha256, bytes so far)
+        # index -> [file, sha256, bytes so far]. The file is None for one put
+        # aside: the sender sent another first (first), and goes on with it
+        # later - so only the one being written is open, however many wait.
+        self._open = {}
+        self._writing = None          # the index whose file is open
+        self._ask = None              # (index) -> asks the sender for it next
         self.received = 0
         self.done = set()
         self.skipped = set()          # files the other side could not send after all
 
+    def first(self, index: int) -> None:
+        """Ask the other side for file `index` next: a paste here is waiting
+        on it. Only of a sender that said it can ("first" in its list): an
+        older one takes anything said during a copy for a stop. Only for a
+        file still to come. From any thread."""
+        ask = self._ask
+        if (ask is None or not isinstance(index, int) or not 0 <= index < len(self.items)
+                or self.items[index]["dir"] or index in self.done or index in self.skipped):
+            return
+        ask(index)
+
     def data(self, index: int, text: str) -> None:
         item = self._item(index)
+        if self._writing is not None and self._writing != index:
+            aside = self._open.get(self._writing)
+            if aside is not None and aside[0] is not None:
+                aside[0].close()      # put aside for this one: closed till its turn
+                aside[0] = None
+        self._writing = index
+        part = _long(str(item["path"]) + PART)
         if index not in self._open:
             item["path"].parent.mkdir(parents=True, exist_ok=True)
-            part = _long(str(item["path"]) + PART)
             self._open[index] = [open(part, "wb"), hashlib.sha256(), 0]
+        elif self._open[index][0] is None:
+            self._open[index][0] = open(part, "ab")     # its turn again
         f, h, n = self._open[index]
         data = base64.b64decode(text)
         if n + len(data) > item["size"]:
@@ -349,7 +408,10 @@ class Receive:
         if index not in self._open:               # an empty file
             self.data(index, "")
         f, h, n = self._open.pop(index)
-        f.close()
+        if f is not None:
+            f.close()
+        if self._writing == index:
+            self._writing = None
         part = Path(_long(str(item["path"]) + PART))
         if n != item["size"] or h.hexdigest() != sha:
             part.unlink()
@@ -365,9 +427,13 @@ class Receive:
         item = self._item(index)
         if index in self.done:
             raise FilesError(f"{item['path'].name}: left out after it came")
+        begun = index in self._open
         f, _, got = self._open.pop(index, (None, None, 0))
         if f is not None:
             f.close()
+        if self._writing == index:
+            self._writing = None
+        if begun:
             try:
                 os.unlink(_long(str(item["path"]) + PART))
             except OSError:
@@ -390,7 +456,8 @@ class Receive:
     def abort(self) -> None:
         """Remove whatever is half-written; finished files stay."""
         for index, (f, _, _) in list(self._open.items()):
-            f.close()
+            if f is not None:
+                f.close()
             try:
                 os.unlink(_long(str(self.items[index]["path"]) + PART))
             except OSError:
@@ -430,26 +497,33 @@ def send_over(ch, offer: Offer, seq: int, progress=None, stopped=lambda: False) 
         ch.send({"t": "ferr", "msg": str(e)})
         raise
     ch.send(dict({"t": "fman", "seq": seq}, **now.manifest()))
-    sent = this = 0                   # bytes sent: all, and of the file under way
+    sent, of = 0, {}                  # bytes sent: all, and of each file begun
+    asked = []                        # files the other side asked for first (_heard)
+
+    def first():
+        want = asked[-1] if asked else None     # the newest ask is the one waited on
+        asked.clear()
+        return want
     try:
-        for kind, index, value in now.pieces():
-            _heard(ch)
+        for kind, index, value in now.pieces(first=first):
+            _heard(ch, asked)
             while ch.backlog() > BACKLOG:
                 if stopped():
                     raise FilesError("the copy was stopped")
-                _heard(ch)            # a receiver that stopped also stops taking
+                _heard(ch, asked)     # a receiver that stopped also stops taking
                 time.sleep(0.002)
             if kind == "data":
                 ch.send({"t": "fdata", "f": index, "d": value})
                 n = len(value) * 3 // 4
-                sent, this = sent + n, this + n
+                sent += n
+                of[index] = of.get(index, 0) + n
             elif kind == "skip":
                 ch.send({"t": "fskip", "f": index, "why": value})
                 now.left_out.append((now.items[index]["p"], value))
-                sent, this = sent + now.items[index]["s"] - this, 0
+                sent += now.items[index]["s"] - of.pop(index, 0)
             else:
                 ch.send({"t": "fend", "f": index, "h": value})
-                this = 0
+                of.pop(index, None)
             if progress:
                 progress(sent, now.total)
     except FilesError as e:
@@ -457,22 +531,30 @@ def send_over(ch, offer: Offer, seq: int, progress=None, stopped=lambda: False) 
         raise
     ch.send({"t": "fdone", "seq": seq})
     reply = ch.recv()
+    while reply and reply.get("t") == "fwant":
+        reply = ch.recv()             # asked for as the last piece went: all there
     if not reply or reply.get("t") != "fok":
         raise FilesError((reply or {}).get("msg") or "the other side did not confirm the copy")
     return now
 
 
-def _heard(ch) -> None:
+def _heard(ch, asked=None) -> None:
     """The other side spoke, or hung up, in the middle of a copy it only
-    receives: that is it stopping the copy - FilesError, with its reason."""
+    receives. A file asked for first goes into `asked`; anything else is it
+    stopping the copy - FilesError, with its reason."""
     ready = getattr(ch, "ready", None)
-    if ready is None or not ready():
-        return
-    try:
-        msg = ch.recv()
-    except Exception:
-        msg = None
-    raise FilesError((msg or {}).get("msg") or "the connection dropped in the middle of the copy")
+    while ready is not None and ready():
+        try:
+            msg = ch.recv()
+        except Exception:
+            msg = None
+        want = (msg or {}).get("f")
+        if (asked is not None and msg and msg.get("t") == "fwant"
+                and isinstance(want, int) and not isinstance(want, bool)):
+            asked.append(want)
+            continue
+        raise FilesError((msg or {}).get("msg")
+                         or "the connection dropped in the middle of the copy")
 
 
 def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
@@ -493,6 +575,8 @@ def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
     moving = getattr(watch, "moving", None)
     try:
         receive = Receive(dest, first)
+        if first.get("first") is True:          # it sends a file asked for first
+            receive._ask = lambda index: ch.send({"t": "fwant", "f": int(index)})
         if told is not None:
             told["left_n"], told["left_out"] = receive.left_n, receive.left_out
         if watch is not None:

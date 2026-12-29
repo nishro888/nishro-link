@@ -56,6 +56,11 @@ change the protocol, and a group had to run the same minor version.
   you paste it. In Lite it used to stop 10 seconds after the last copy, and
   the next copy from over there waited for it to start again - a paste in
   that moment found the copy not there yet.
+- **A paste of many files gets the file it is waiting on first.** Explorer
+  and Files copy one file at a time, in their own order; the computer the
+  files come from now sends the one they are waiting on next, instead of
+  going through its list in order. Both computers need this version; with
+  an older one, the files come in the list's order, as before.
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.
