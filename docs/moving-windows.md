@@ -646,7 +646,13 @@ The questions, as they were asked:
 6. **From GNOME**, sharing (shown on both) is what exists. Is that enough
    for A1, or is stage 6, a real move from GNOME, wanted after all?
 
-## 10. Capturing on Windows the way GNOME does (design, 2026-10-19)
+## 10. Capturing on Windows the way GNOME does (design, 2026-10-19; tried, not taken)
+
+**Decided (the maintainer, 2026-12-29): keep `PrintWindow`.** The capture
+below was built and measured, and it costs a moved window a taskbar
+button, an Alt+Tab entry and, on Windows 10, a yellow outline, for half
+the work of a picture. What was found is kept here, so that nobody tries
+it again blind ("Tried", at the end of this section).
 
 **What the maintainer saw.** A window shared from GNOME to the laptop felt
 "way faster ... like a remote share", the pointer showing on both screens -
@@ -678,7 +684,8 @@ No GDI way is faster for the windows that matter (browsers draw with the
 GPU). Windows.Graphics.Capture - Windows 10 1903 and later, the API screen
 recorders use - is Windows' own counterpart of GNOME's stream: the
 compositor hands over each new picture, GPU-drawn windows included, and it
-still works on a window hidden the way Nishro Link hides one. The probe used
+still worked on a window made layered at alpha 1 and click-through - but
+not on one hidden all the way Nishro Link hides one ("Tried", below). The probe used
 `ctypes` alone (WinRT activation, Direct3D 11, a staging copy to read the
 pixels): no new dependency.
 
@@ -713,3 +720,40 @@ present interface, `PrintWindow` as fallback, with the probe's checks as
 tests (pictures come, change, are not black; still when away; a resize
 recreates the pool); (2) pictures sent when the window draws, never faster
 than the away side acknowledges; (3) the measurements of point 3 above.
+
+**Tried (2026-10-23).** The capture was built - from `ctypes`, as the probe
+was - behind `window_win.Window.capture`, laid out as PrintWindow's picture
+is (the window's whole rectangle, the invisible borders it is resized by
+in black, every pixel opaque), so the frame over there kept its size and
+clicks landed where they did, with PrintWindow taking over wherever it was
+refused or failed. Three things were found on the laptop:
+
+1. **Windows will not capture a moved window.** It captures only a window
+   it would offer in Alt+Tab. Hiding makes a moved window
+   `WS_EX_NOACTIVATE`, so that this computer never hands its keyboard to a
+   window it cannot see - and that takes it out: a capture already going
+   stops, a new one is refused. Measured bit by bit: layered at alpha 1,
+   click-through and topmost change nothing; no-activate, or a tool
+   window, does it. Marked as an app window as well (`WS_EX_APPWINDOW`), it
+   is captured again - and is back on the taskbar and in Alt+Tab: a button
+   and an entry for a window nobody can see, where a click would hand it
+   the focus, or minimize it, which stops it drawing.
+2. **About half the work, not a third.** `Window.capture()` end to end, a
+   1000x700 window changing before every picture: PrintWindow 18.6 ms
+   (p90 32.8), the capture 9.0 ms (p90 21.5). The probe's 4.5 ms is the
+   copy from the GPU alone; laying the picture out takes the rest.
+3. **A picture coming says nothing about a change.** The capture handed
+   over 60 pictures a second of a window that did not change, all the
+   same; at other times it stopped when the window did. So step 2 above -
+   pictures when the window draws - cannot be had this way on Windows 10:
+   looking more often would copy a picture each time.
+
+**Why it was not taken.** Half the work of a picture, against an invisible
+window with a taskbar button and an Alt+Tab entry (a guard would have to
+hand the focus back after every click there), and on Windows 10 a yellow
+outline round a window nobody can see. And the smoothness seen from GNOME
+- pictures only when the window draws - cannot come from it on Windows 10
+(point 3). The code is kept on a branch of the maintainer's machine, not in
+the repository. Worth a new look if Windows 10 goes (Windows 11 can drop
+the outline), or if the delay from a key to its picture on the real pair
+(open point 3 above) shows the capture is where the time goes.

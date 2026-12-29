@@ -2,7 +2,17 @@
 
 **Last updated:** 2026-12-29
 
-## Now - the keyboard sign
+## Now - window capture: the findings, not the code
+
+The maintainer's plan (2026-12-29), item 4, his choice A: keep
+`PrintWindow`. October's Windows.Graphics.Capture branch (da68f79) was
+built and measured; what it found - Windows will not capture a window
+hidden as a moved one is, half the work not a third, pictures that say
+nothing about a change - is now in docs/moving-windows.md section 10, with
+why it was not taken. Docs only; the code stays off the repository.
+Next: the released-but-untested items (item 5).
+
+## Merged just before - the keyboard sign (#88)
 
 The maintainer's plan (2026-12-29), item 3, his choice "By the pointer,
 always": `feat/keyboard-sign-by-pointer`. "Keyboard -> aio" by the arrow,
@@ -11,8 +21,8 @@ Node._apply: one comparison; drawn on a thread of its own), each time it
 comes from another computer's screen. Its own switch, "Keyboard sign",
 in Developer options beside "Signs by the pointer" - drawn the same way,
 so the same cost and the same Lite rule. October's `feat/keyboard-sign`
-(ad9150c, its own top-of-screen bar) was the reference only. Next: the
-window-capture docs (item 4), then the released-but-untested items.
+(ad9150c, its own top-of-screen bar) was the reference only. Not yet
+seen on the real machines: how it looks there.
 
 ## Merged just before - the clipboard at the paste, steps 1 to 3
 
