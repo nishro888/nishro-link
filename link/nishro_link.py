@@ -35,7 +35,7 @@ import threading
 import time
 
 from . import (access, config, control_api, desk, desktop, discovery, features,
-               pairing, start, userdirs)
+               pairing, session, start, userdirs)
 from .inject import make_injector
 from .node import Node, NodeCore
 from .runtime import RunLog, SingleInstance, log_path
@@ -709,7 +709,15 @@ def _engine(args, cfg, stop=None) -> int:
     # Files copied over there go on this clipboard as a promise, fetched only
     # when something here pastes them (paste.py).
     from . import paste
-    n.paste = paste.PasteBroker(n, paste.launcher(log), userdirs.paste_folder, log)
+    # On Linux, as stand-ins (standins.py): Files reads the list of a promise
+    # at every look, and the files would come then. Root only - fanotify.
+    held = None
+    if sys.platform != "win32" and session.running_as_root():
+        from . import standins
+        fan = standins.available(log)
+        held = standins.StandIns(fan, log) if fan is not None else None
+    n.paste = paste.PasteBroker(n, paste.launcher(log), userdirs.paste_folder, log,
+                                standins=held)
     # Files another computer is dragging, the pointer here: the same helper
     # shows them following the pointer. On Windows it asks where the pointer
     # is; under Wayland nothing may, so it is told.

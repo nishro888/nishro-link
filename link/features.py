@@ -139,6 +139,9 @@ LOOPS = {                   # module.function: one that pauses and looks again
     "paste.PasteBroker._watchdog": BRIEFLY,
     # While a paste waits for text or an image: 15 s and a second a MB at most.
     "paste.PasteBroker._value_watchdog": BRIEFLY,
+    # Linux, the service, with fanotify: only while a paste is held on a
+    # stand-in, a look each second for one with nothing coming.
+    "standins.StandIns._watch": BRIEFLY,
     "service.control": BRIEFLY,
 }
 

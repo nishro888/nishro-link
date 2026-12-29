@@ -70,6 +70,43 @@ def test_the_manifest_says_what_is_coming(src):
     assert [i["p"] for i in m["items"]][:2] == ["Photos", "Photos/2026"], "folders first"
 
 
+def test_a_copy_says_its_top_level_items_for_stand_ins(src):
+    """For a computer that holds the paste as stand-ins (standins.py): each
+    top-level item's name, whether it is a folder, and its bytes - all of a
+    folder's."""
+    offer = Offer([src / "Photos", src / "report.pdf", src / "empty.txt"])
+    assert offer.tops() == [
+        {"n": "Photos", "d": True, "s": 5000 + len(b"trip notes")},
+        {"n": "report.pdf", "d": False, "s": (src / "report.pdf").stat().st_size},
+        {"n": "empty.txt", "d": False, "s": 0}]
+
+
+def test_a_copy_of_too_many_items_says_none(tmp_path, monkeypatch):
+    monkeypatch.setattr(Offer, "TOPS_MAX", 2)
+    for name in "abc":
+        (tmp_path / name).write_text(name)
+    assert Offer([tmp_path / n for n in "ab"]).tops() is not None
+    assert Offer([tmp_path / n for n in "abc"]).tops() is None
+
+
+def test_stand_ins_are_named_as_the_fetch_will_name_them(dest):
+    """top_names gives what a fresh Receive gives, or the fetched content
+    would not find its stand-in: two that differ only in case, one that
+    cleans to another's name, and a folder."""
+    tops = [{"n": "Notes.txt", "d": False, "s": 1}, {"n": "notes.txt", "d": False, "s": 1},
+            {"n": "re?port.txt", "d": False, "s": 1}, {"n": "Album", "d": True, "s": 0}]
+    receive = Receive(dest, {"items": [{"p": t["n"], "s": t["s"], "d": t["d"]} for t in tops],
+                             "total": 3})
+    assert files.top_names(tops) == [p.name for p in receive.top_paths]
+    assert files.top_names(tops) == ["Notes.txt", "notes (2).txt", "re_port.txt", "Album"]
+
+
+@pytest.mark.parametrize("bad", ["..", "a/b", "C:evil", ""])
+def test_a_top_level_name_that_cannot_be_one_is_refused(bad):
+    with pytest.raises(FilesError):
+        files.top_names([{"n": bad, "d": False, "s": 1}])
+
+
 def test_two_items_with_one_name_both_arrive(tmp_path, dest):
     a, b = tmp_path / "a", tmp_path / "b"
     a.mkdir()

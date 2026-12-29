@@ -198,6 +198,25 @@ class Offer:
     def skipped(self) -> int:
         return len(self.left_out)
 
+    # A copy says what its top-level items are, for a computer that holds a
+    # paste as stand-ins of them (standins.py) - so many at most, else none.
+    TOPS_MAX = 64
+
+    def tops(self):
+        """[{"n": name, "d": is it a folder, "s": its bytes, all inside}] - in
+        the manifest's order, as a fresh Receive names them - or None for a
+        copy of more than TOPS_MAX."""
+        out, at = [], {}
+        for item in self.items:
+            top, _, rest = item["p"].partition("/")
+            if top not in at:
+                if len(out) >= self.TOPS_MAX:
+                    return None
+                at[top] = len(out)
+                out.append({"n": top, "d": bool(item["d"] or rest), "s": 0})
+            out[at[top]]["s"] += int(item["s"])
+        return out
+
     def manifest(self) -> dict:
         # What was left out travels too, so the computer that receives says
         # it. An older 1.x ignores the two keys.
@@ -465,6 +484,9 @@ def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
     if not first or first.get("t") != "fman":
         raise FilesError((first or {}).get("msg") or "the other side sent no list of files")
     receive = None
+    # And watch.moving(bytes so far), if it has one, as each piece comes: a
+    # paste held for one big file waits on while it is still coming.
+    moving = getattr(watch, "moving", None)
     try:
         receive = Receive(dest, first)
         if told is not None:
@@ -483,6 +505,8 @@ def receive_over(ch, dest, progress=None, told=None, watch=None) -> list:
                 receive.data(int(msg["f"]), msg.get("d") or "")
                 if progress:
                     progress(receive.received, int(first.get("total") or 0))
+                if moving is not None:
+                    moving(receive.received)
             elif t == "fend":
                 index = int(msg["f"])
                 receive.end(index, str(msg.get("h") or ""))
@@ -533,6 +557,20 @@ def _drain(ch, most: float = 2.0) -> None:
 
 
 # ----------------------------------------------------------------- helpers
+def top_names(tops) -> list:
+    """The names a fresh Receive gives a copy's top-level items (Offer.tops
+    from the other side): cleaned as every name from there is, and the
+    second of two that clean to one, or differ in case, made "name (2)".
+    FilesError for a name that cannot be one."""
+    seen, out = set(), []
+    for top in tops:
+        name = safe_rel(str(top.get("n") or ""))
+        if "/" in name:
+            raise FilesError(f"refused a top-level name with a folder in it: {name!r}")
+        out.append(_unseen(Path(name), seen, bool(top.get("d"))).name)
+    return out
+
+
 def _unseen(path: Path, seen: set, is_dir: bool) -> Path:
     """Two names the other side kept apart may clean to one ("a:b" and "a_b"),
     or differ only in case, which Windows does not tell apart: the second

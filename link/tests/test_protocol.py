@@ -396,3 +396,13 @@ def test_dropped_starts_at_zero():
         assert ca.dropped == 0
     finally:
         ca.close(), b.close()
+
+
+def test_clipmeta_of_files_may_say_their_top_level_items():
+    """New in 1.3.0, for stand-ins (standins.py); an older computer ignores
+    it, and an older one's has none."""
+    tops = [{"n": "Album", "d": True, "s": 9}, {"n": "a.txt", "d": False, "s": 1}]
+    ev = p.clipmeta("aio", 3, ["files"], 10, tops=tops)
+    assert ev["tops"] == tops
+    assert "tops" not in p.clipmeta("aio", 3, ["files"], 10)
+    assert p.decode(p.encode(ev)) == ev

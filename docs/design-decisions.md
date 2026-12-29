@@ -827,13 +827,26 @@ until a paste asks for it.
   That moved every copy, pasted or not, and put files somewhere nobody had
   chosen. It was kept as the fallback when the helper could not start,
   until 1.3: such a copy now waits for the helper (below).
-- **On Ubuntu the files still come when the pointer arrives.** Files reads
-  the clipboard at every change and every folder load, to dim cut files,
-  and asks for the same list a paste asks for - so the look and a paste
-  cannot be told apart, and the look fetches. Kept for 1.2.0, and said in
-  the manual (the maintainer's choice, 2026-11-03); fetching a file only
-  when it is opened - a FUSE staging folder, as Windows' virtual files do
-  it - would end it.
+- **On Ubuntu the files used to come when the pointer arrived.** Files
+  reads the clipboard at every change and every folder load, to dim cut
+  files, and asks for the same list a paste asks for - so the look and a
+  paste cannot be told apart, and the look fetched. Kept for 1.2, and said
+  in the manual (the maintainer's choice, 2026-11-03). From 1.3 the list is
+  of **stand-ins** (`standins.py`): an empty file of the right size, or an
+  empty folder, for each top-level item, watched with fanotify permission
+  events. Reading the list moves nothing; the first open of a stand-in by
+  another program is the paste, held while the copy comes and each item is
+  put into its stand-in. A file's bytes are written into the stand-in's own
+  inode, not renamed over it: the open that waited is on that inode, and
+  would read the empty one. FUSE, the other way to fetch at the open, was
+  set aside: it needs a mount in the person's session and a library or a
+  protocol of its own, and every read of a FUSE folder goes through a
+  process that can hang. fanotify is in the kernel, and needs only the root
+  the service has. A paste never waits for ever: an item that cannot come,
+  or a fetch that has not moved for a minute, refuses the open - Files says
+  so - and the service stopping lets every held open go. Without fanotify
+  (a kernel built without permission events), or from an older 1.x, files
+  come at the first look, as before.
 - **Text and images come only at a paste too** (2026-12-29: "Ubuntu or
   Windows or anyone shouldn't start copying unless user [does] it ... if I
   copy a text and go to another PC and on the file explorer click the right

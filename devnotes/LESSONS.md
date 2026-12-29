@@ -189,6 +189,14 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   to the AIO, as any copy there does. **Works:** a real-clipboard test of
   "nothing before a read" allows for it only while NishroLink.exe runs
   (`test_paste_win.another_reader`); CI checks it strictly.
+- **A file's inode number is no proof it is the same file.** The
+  stand-ins (`standins.py`) checked (st_dev, st_ino) before writing into
+  one; a test removed it and made another under its name, and on CI's
+  Linux the new file got the same number - the check passed, and the
+  content went into the wrong file. Windows never showed it: there an
+  open file cannot be removed (2026-12-29). **Works:** keep the file open
+  from when it is made and write through that descriptor; a test that
+  removes or renames an open file runs on Linux only.
 - **A live test that joins two computers waits for both ends.** The
   three-computer game mode test waited for the hub to list the member,
   then switched on the member: under load the switch came while the

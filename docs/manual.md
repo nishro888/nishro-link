@@ -492,9 +492,9 @@ Files and folders too: copy them in Explorer or Files, move to the other
 computer, and paste them where you want them - in a folder, or in a program
 that takes pasted files. On Windows nothing travels until you paste: the
 paste fetches them from the other computer, and Explorer shows its usual
-progress while they come. On Ubuntu they usually come as soon as the
-pointer arrives: Files looks at the clipboard whenever it changes, and
-that fetches them, so the paste is quick. Paste again somewhere else and
+progress while they come. On Ubuntu too: until you paste, Files shows
+what was copied without anything coming, and the paste waits while they
+come, as for a slow disk. Paste again somewhere else and
 they come at once, from the first paste. No notification says they have
 come: the paste shows it, and so does the sign by the pointer. Up to 2 GB a
 copy. In a group of three or more, files go to and from the hub, not yet

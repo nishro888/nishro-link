@@ -129,6 +129,10 @@ and the log on the computer you paste on says why. Otherwise:
   while you are signed in. Until it is running, files, text and images
   copied on another computer wait for it, and the log says they "wait for
   the paste helper". If it cannot start, the log says why.
+- **Ubuntu said it could not copy them.** A paste waits while the files
+  come; if one cannot come - the computer you copied on went away, or the
+  copy stopped moving for a minute - Files says the copy failed, and the
+  log says why. Copy them again.
 - **Copy them again if you copied something else in between.** A newer copy,
   on either computer, takes the place of files that have not come over yet.
 - **A drag starts on Windows** for now. From Linux, copy and paste instead.

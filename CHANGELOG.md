@@ -35,6 +35,12 @@ change the protocol, and a group had to run the same minor version.
   from another computer stays out of the clipboard history (Win+V), which
   would bring every copy at once. On Ubuntu, text and images still come
   at the copy: GNOME itself reads every copy as it is made, to keep it.
+- **On Ubuntu, files come only when you paste them too.** Files looks at
+  the clipboard whenever it changes, and that used to bring copied files
+  over as soon as the pointer arrived. Now it is shown what was copied
+  without anything coming, and the paste brings them, waiting while they
+  come. The computer you copied on needs this version too; from an older
+  one, files come as before.
 - **A copy waits for the paste helper.** While the small program that
   offers a paste is not running yet - just after signing in, or if it
   fails - files, text and images copied on another computer wait for it,

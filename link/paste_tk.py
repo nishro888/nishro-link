@@ -23,6 +23,12 @@ promise of text would be brought at the copy all the same, and cost a
 helper kept up for it. So text comes at the copy, as before; an image too,
 which Tk could not hand over anyway. A promise of files lists the file
 types only, which no clipboard manager reads.
+
+But Files itself reads that list at every change of the clipboard and every
+folder it shows, as a paste does, so a promise answered by fetching was
+fetched at the first look. Where the service holds the copy as stand-ins
+(standins.py), the offer names them: they are the answer, at once, and the
+copy comes only when Files opens them - the paste.
 """
 from __future__ import annotations
 
@@ -88,11 +94,14 @@ def serve(root, kind: str, answers: dict, text_answer: str) -> None:
 class Promise:
     """One copy from another computer, promised on this clipboard."""
 
-    def __init__(self, seq, ask, kind="files"):
+    def __init__(self, seq, ask, kind="files", standins=None):
         self.seq, self.ask = seq, ask
         self.kind = kind if kind in HOLDS else "files"
         self.cond = threading.Condition()
-        self.tops = None
+        # The service's stand-ins of the copy (standins.py): handed over as
+        # they are, with nothing asked - opening them is what fetches it.
+        self.standins = [str(p) for p in standins] if standins else None
+        self.tops = self.standins
         self.value = None               # the text, once it has come
         self._pieces = {}
         self.error = None
@@ -105,14 +114,17 @@ class Promise:
         clipboard, and never pasted - or not for GRACE_S."""
         if self.released is None:
             return False
-        if not self.asked or self.kind != "files":
+        if self.kind != "files":
             return True                 # text: handed over whole, and read then
+        if not (self.standins and self.handed) and not self.asked:
+            return True
+        # Stand-ins handed over may be being pasted: nothing here says when.
         return now - max(self.released, self.handed or 0.0) >= GRACE_S
 
     def event(self, msg: dict) -> None:
         with self.cond:
             if msg.get("t") == "done":
-                self.tops = [str(t) for t in msg.get("tops") or []]
+                self.tops = self.standins or [str(t) for t in msg.get("tops") or []]
             elif msg.get("t") == "failed":
                 self.error = str(msg.get("why") or "failed")
             elif msg.get("t") == "value" and self.value is None:
@@ -126,6 +138,8 @@ class Promise:
         """The copy's top-level files once they are all here - fetching them
         first if nobody has yet - or None if that failed."""
         with self.cond:
+            if self.standins:
+                return self.standins
             if not self.asked:
                 self.asked = True
                 self.ask(self.seq)
@@ -316,7 +330,8 @@ def run(ch) -> int:
             seq = offer.get("seq")
             promise = promises.get(seq)
             if promise is None:
-                promise = promises[seq] = Promise(seq, ask, str(offer.get("kind") or "files"))
+                promise = promises[seq] = Promise(seq, ask, str(offer.get("kind") or "files"),
+                                                  standins=offer.get("tops"))
             promise.released = None
             old, now["promise"] = now["promise"], promise
             if old is promise and ours():

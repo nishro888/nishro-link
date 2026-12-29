@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-29
 
-## Now - the clipboard at the paste, step 1
+## Now - the clipboard at the paste, step 3
 
 The maintainer's plan (2026-12-29), item 2: "Ubuntu or Windows or anyone
 shouldn't start copying unless user [does] it". Branch
@@ -34,8 +34,19 @@ shouldn't start copying unless user [does] it". Branch
   a time, failed ones further apart. A kind the system's helper cannot
   hold (`paste.HELPER_KINDS`: text on Linux) is asked for at once, as
   before.
-- **Next, in this item:** files on Ubuntu as stand-ins (fanotify; the
-  service is root).
+- **Step 3, `feat/linux-paste-standins`** (steps 1 and 2 merged): files
+  on Ubuntu as stand-ins (`standins.py`). The copy says its top-level
+  items (`clipmeta` `tops`, optional); the helper is handed an empty file
+  of each size, or an empty folder, which Files' looks read without
+  anything moving; fanotify holds the first open by another program, the
+  copy comes beside them, and each item is put into its stand-in before
+  that open goes on. Built and tested with a stand-in for the kernel;
+  **not yet seen on a real Ubuntu** - the real fanotify test
+  (`test_standins.py`, last) needs root on the AIO, and a real paste in
+  Files is the check that matters.
+- **Next:** the join gap (a member counts the hub online before its link
+  is registered, so a switch pressed then is dropped), then the keyboard
+  sign, then the window-capture docs.
 
 ## Merged just before - game mode
 
