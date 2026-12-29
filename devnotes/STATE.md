@@ -27,6 +27,12 @@ requests, in order:
    probe on the AIO (TESTLOG, design-decisions "Not each read held"):
    Files reads a file in one call, so it would gain nothing, and `cp`
    copied a stand-in let open early as zeros.
+5. **The sign says how far** (`feat/pasting-sign`, after the hand check of
+   1-3): on Ubuntu, while Files waits on a stand-in, the sign by the
+   pointer says "Pasting from laptop… 45%" every half second
+   (`signs.pasting`, `_StandInTarget._pasting`, `StandIns.waiting`,
+   `Node.pasting`); then "Pasted from". The maintainer's choice: a single
+   file showed no progress in Files at all.
 
 ## Merged just before - signs after a quick move (#90)
 

@@ -446,6 +446,18 @@ def test_a_tree_that_cannot_be_made_leaves_nothing_of_it(tree_held):
     assert sorted(p.name for p in album.iterdir()) == ["list.txt"], "what it made, gone"
 
 
+def test_it_says_whether_something_waits_for_the_copy(tree_held):
+    """While an open is held, Files waits: the paste's progress is said by
+    the pointer then, and only then (paste.py)."""
+    s, fan, (letter, album) = tree_held
+    assert not s.waiting("copy") and not s.waiting("another")
+    fd = fan.open(str(letter))
+    held_open(s, fd)
+    assert s.waiting("copy")
+    s.fail("copy", None, "the copy failed")
+    assert not s.waiting("copy")
+
+
 def test_a_copy_dropped_lets_go_of_its_trees_stand_ins(tree_held):
     s, fan, (letter, album) = tree_held
     fan.open(str(letter))

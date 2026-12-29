@@ -4,6 +4,26 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-29 - the progress bar by hand, main 4a35500 on both computers
+
+- **Builds:** the Release workflow run by hand, publishing nothing; the
+  setup scanned clean by Defender and installed on the laptop (its UAC,
+  19 s); the `.deb`'s 68 `.py` files main's byte for byte, reinstalled on
+  the AIO (the maintainer's password; `dpkg --verify` silent; linked again
+  in 6 s).
+- **AIO -> laptop, one big file, Explorer:** its bar moved as the file came.
+- **Laptop -> AIO, a folder, Files:** "Copied 55 files", the count moving
+  file by file - but behind Files' round progress button, its bar shown
+  only on a click (Files 50 shows every copy so).
+- **Laptop -> AIO, one file, Files:** no progress at all - as the probe
+  said it would be. So the sign by the pointer says how far
+  (`feat/pasting-sign`).
+- **The sign, on the laptop** (`feat/pasting-sign`): a slow paste waited
+  on says "Pasting from ..." at least twice, its share rising, then
+  "Pasted from"; one nothing waits for, and a quick one, only "Pasted
+  from"; each test failed with its part taken out. The whole suite:
+  3121 passed, 17 skipped.
+
 ## 2026-12-29 - pre-content events (`FAN_PRE_ACCESS`), probed on the AIO
 
 - **A probe, run once as root** (the maintainer's password), on Ubuntu

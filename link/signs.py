@@ -17,6 +17,11 @@ when (Node._sign_asked): only for what really happened.
   something copied on this computer is this computer's own business. Files
   promised from over there (paste.py) are signed when they have arrived -
   or "Not pasted" when they cannot.
+- Pasting from <computer>... 45%: on Linux, while Files waits for files
+  pasted from over there - how far they have come, said again and again
+  until they have. Files' own bar cannot move within one file: it reads a
+  whole file in one call (docs/design-decisions.md, "Not each read held").
+  The maintainer's choice (2026-12-29).
 - Keyboard -> <computer>: the pointer has just come to this computer's
   screen from another's - across an edge, by this computer's own mouse, or
   brought home when a link dropped - so the typing goes here now
@@ -44,6 +49,19 @@ def pasted(who: str) -> tuple:
 
 
 NOT_PASTED = ("Not pasted", "warn")
+
+# Pasting from: said first once a paste has waited PASTING_AFTER_S - a
+# quicker one shows only its "Pasted from" - then every PASTING_S, less than
+# HOLD_S, so it stays up, following the pointer, while the paste goes on.
+PASTING_AFTER_S = 0.5
+PASTING_S = 0.5
+
+
+def pasting(who: str, done: float) -> tuple:
+    """`done` (0 to 1) of what is pasted from `who` has come. Never 100%:
+    that is "Pasted from". The name is cut, never the share."""
+    share = min(99, max(0, int(done * 100)))
+    return (f"Pasting from {who[:40]}\u2026 {share}%", "paste")
 
 
 def keyboard(where: str) -> tuple:

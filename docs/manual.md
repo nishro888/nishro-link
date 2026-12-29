@@ -520,6 +520,12 @@ or a paste has worked, for about a second:
   computer has no sign.
 - Files from another computer say **Pasted from aio** once they have all
   arrived, or **Not pasted** if they could not come.
+- On Ubuntu, while Files waits for files pasted from another computer, the
+  sign says how far they have come - **Pasting from laptop… 45%** - and
+  follows the pointer until they have all arrived. Files' own bar cannot
+  move within one file: it copies a whole file in one go. (Files shows its
+  progress in the round button at the bottom left of its window; click it
+  to see the bar.)
 
 It shows on the screen the pointer is on, whichever keyboard you typed on,
 and only while the computers are connected. On Linux it goes where Nishro
