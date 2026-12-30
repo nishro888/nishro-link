@@ -4,6 +4,21 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - the cross-version check as a tool (`tools/crossversion/`)
+
+The harness that checked 1.3.0 against 1.2.2 before the release, moved
+into the repository: `python tools/crossversion/run.py <release>` takes the
+release out of git (`git archive`, into a temporary folder it removes) and
+links it with the working tree, in five mixes - each version as the hub,
+Windows' paste helper and Linux's, and Linux with stand-ins.
+- Against `v1.2.2`: 30 of 30 ok, 30 s. Against `v1.3.0` (the same
+  version as the tree): 30 of 30 ok.
+- `v1.0.0` (no paste broker) and a revision git does not know: refused,
+  exit code 1, no temporary folder left behind.
+- When it was first written, it failed every hub -> member transfer: the
+  fake helper never said "released" after a paste, so the next copy went
+  unseen. The real helpers do say it; `node.py` now does too.
+
 ## 2026-12-30 - the laptop asleep while the AIO's mouse drives it (1.3.0)
 
 The dead-link fix (`6906f09`, 2026-10-10), on the real computers at last.

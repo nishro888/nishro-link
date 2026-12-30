@@ -5,6 +5,7 @@ own Python environment (`pip install -e ".[dev]"`) and Pillow.
 
 | | |
 |---|---|
+| `crossversion/run.py` | An earlier release and this working tree linked, in two processes on this computer: text, an image and files copied on each and pasted on the other, each version as the hub in turn, playing Windows and Linux - `python tools/crossversion/run.py v1.3.0`. Fake mouse, keyboard and clipboards: it runs while the computer is in use. Exit code 1 if anything failed. |
 | `dev-install-windows.ps1` | Install a freshly built program folder on this computer, as the setup would - for when Defender blocks a locally compiled setup (see RELEASING.md). Run elevated. |
 | `docs/shot_manual.py` | Every screenshot in `docs/manual.md`, with numbered callouts. |
 | `docs/shot_tray.py` | The tray menu and the icon's three states, for the manual. |

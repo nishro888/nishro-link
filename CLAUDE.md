@@ -26,7 +26,7 @@ work. `devnotes/README.md` has the routine. Nothing personal in any of it.
 | `RELEASING.md` | The release checklist, including the checks made by hand on real machines. |
 | `CHANGELOG.md` | What changed, per version. Update it with every user-visible change. |
 | `docs/manual.md` | The user manual. Update it when behaviour or the window changes. |
-| `tools/` | The docs' screenshots, and a local Windows install. |
+| `tools/` | The docs' screenshots, a local Windows install, and a check that an earlier release and this code work together. |
 
 ## Commands
 
