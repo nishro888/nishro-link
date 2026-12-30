@@ -898,6 +898,19 @@ until a paste asks for it.
   brings it again, as one after Explorer's own Cancel does. Not if
   something newer has been copied meanwhile: that is what the clipboard
   holds. No sign for a Cancel: it was the person's own doing.
+- **Explorer's Cancel, seen from the data object.** Nothing tells a data
+  object that a paste was cancelled: Explorer stops reading, and lets go.
+  Before, the fetch went on to the end in the background. Now the Windows
+  helper takes a file handed over as it came, let go of before its end,
+  with nothing more of the paste asked for and nothing of it still read
+  for two seconds - Explorer asks for the next file at once - as a Cancel,
+  and says `cancel`; the service does what it does for the window's
+  Cancel. A file let go of while the copy is over or has failed stops
+  nothing. A file that had come whole is handed over on its staging copy
+  as Windows' own stream (SHCreateStreamOnFileEx), which says nothing when
+  let go of; a Cancel while Explorer reads one is not seen, and the fetch
+  ends in the background, as before - kept so rather than put every file
+  through Python's reads.
 - **Text and images come only at a paste too** (2026-12-29: "Ubuntu or
   Windows or anyone shouldn't start copying unless user [does] it ... if I
   copy a text and go to another PC and on the file explorer click the right

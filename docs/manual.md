@@ -509,7 +509,8 @@ is left out, and the rest still come; the tray icon names what was left
 out and why.
 
 **How far a paste has come.** On Windows, Explorer shows it in its own
-window. On Ubuntu, a paste from another computer that takes more than a
+window, and its **Cancel** stops the paste on both computers: the other one
+stops sending. On Ubuntu, a paste from another computer that takes more than a
 second opens a small Nishro Link window: what is coming and from which
 computer, a bar, how much of how much, and the time left. **Cancel** - or
 the window's close button, or Esc - stops the paste: the other computer
