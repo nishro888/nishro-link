@@ -20,6 +20,10 @@ Every 1.x must work with every other 1.x
 - [ ] If the look changed, the pictures: `python link/packaging/make-icons.py`
       for the icons, and the manual's and README's screenshots.
 - [ ] `python -m ruff check .` and `python -m pytest`: clean.
+- [ ] `python tools/crossversion/run.py v<previous>`: the previous release
+      and this code, linked on this computer, copy and paste text, an image
+      and files both ways (exit code 0). Section 3 still checks it on the
+      real computers.
 - [ ] Push to `main`; CI green on every job.
 
 ## 2. Build what users install
