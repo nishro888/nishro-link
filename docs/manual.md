@@ -508,6 +508,18 @@ program holds open and will not share (a mail program's data file, say),
 is left out, and the rest still come; the tray icon names what was left
 out and why.
 
+**How far a paste has come.** On Windows, Explorer shows it in its own
+window. On Ubuntu, a paste from another computer that takes more than a
+second opens a small Nishro Link window: what is coming and from which
+computer, a bar, how much of how much, and the time left. **Cancel** - or
+the window's close button, or Esc - stops the paste: the other computer
+stops sending, the file that was half-pasted is removed, and the files that
+had finished stay where you pasted them. Files then says it could not copy
+the file; close its message with **Cancel**. To start again, paste again.
+(Files' own progress - the round button at the bottom left of its window -
+moves file by file through a folder, but not within one file, which it
+copies in one go.)
+
 **Signs by the pointer.** A small sign by the arrow says that a copy, a cut
 or a paste has worked, for about a second:
 
@@ -519,13 +531,8 @@ or a paste has worked, for about a second:
   was copied on that computer. A paste of something copied on the same
   computer has no sign.
 - Files from another computer say **Pasted from aio** once they have all
-  arrived, or **Not pasted** if they could not come.
-- On Ubuntu, while Files waits for files pasted from another computer, the
-  sign says how far they have come - **Pasting from laptop… 45%** - and
-  follows the pointer until they have all arrived. Files' own bar cannot
-  move within one file: it copies a whole file in one go. (Files shows its
-  progress in the round button at the bottom left of its window; click it
-  to see the bar.)
+  arrived, or **Not pasted** if they could not come. A paste you cancel
+  has no sign.
 
 It shows on the screen the pointer is on, whichever keyboard you typed on,
 and only while the computers are connected. On Linux it goes where Nishro

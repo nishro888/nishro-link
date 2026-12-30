@@ -298,6 +298,25 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   doing what it should meet. To see it every time: a plugin, loaded with
   `-p`, that has `FakeFan.events` sleep 0.3 s after each open - both
   tests then failed without the wait.
+- **The stand-in tests (`spair`) ran Windows' path too, on the laptop.**
+  `paste.STREAMS` is true on Windows, so a paste there is also told each
+  file as it comes (`_Target.growing`), and that checks for a Cancel at
+  every piece. Taking out the check meant for Linux (`moving`) changed
+  nothing on the laptop: the other one stopped the copy (2026-12-30). On
+  CI's Linux the test would have caught it, on the laptop never.
+  **Works:** `spair` sets `STREAMS` false, as on Linux, and a test that a
+  change "fails without the fix" is run with the part taken out - on the
+  laptop that is not proof for a Linux-only path unless the fixture is
+  Linux's.
+- **A test that ran the paste helper whole (`paste_tk.run`) started a Tk
+  of its own: Python aborted on CI's Linux** ("Fatal Python error:
+  Aborted", two jobs of #96, 2026-12-30), the collector running on a
+  thread the test had left, with that Tk still about. On the laptop both
+  tests passed. The suite has one interpreter (conftest) for this reason.
+  **Works:** what is worth testing is taken out of `run()` - the reader
+  (`read`) and the window's feed (`ToTheWindow`) - and tested with no Tk
+  at all; a test never makes a `tk.Tk()` and never leaves a thread that
+  holds Tk objects behind it.
 - **A `Pair`'s two nodes share one port, so only one of them answers
   "who is ...?"** - the hub's on the laptop, the other's on CI's Linux, as
   their threads happen to start. A test that asked for the hub's own
