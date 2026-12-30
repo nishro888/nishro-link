@@ -4,6 +4,16 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - the .deb taken away, in CI (`chore/deb-remove-test`)
+
+- **On all five systems the `.deb` installs on** (Ubuntu 20.04, 22.04,
+  24.04; Debian 11, 12), after the install checks: `apt-get remove`
+  took every file the package listed and `/usr/lib/nishro-link` with
+  them (the bytecode postinst compiled included), and kept the
+  service's settings; `apt-get purge` took the settings and the log,
+  and dpkg knew the package no more. Before, only read in prerm and
+  postrm (STATE, Open).
+
 ## 2026-12-30 - 1.2.2 and 1.3.0 linked, on the laptop (`release/1.3.0`)
 
 - **How:** 1.2.2 (its tag, checked out apart) and this branch's code, each
