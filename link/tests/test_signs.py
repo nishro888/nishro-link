@@ -86,15 +86,6 @@ def test_what_it_says():
             } == set(signs.ICONS)
 
 
-def test_a_paste_waited_on_says_how_far_it_has_come():
-    assert signs.pasting("laptop", 0.456) == ("Pasting from laptop\u2026 45%", "paste")
-    assert signs.pasting("laptop", 0) == ("Pasting from laptop\u2026 0%", "paste")
-    assert signs.pasting("laptop", 1.0)[0].endswith(" 99%"), "100% is \"Pasted from\""
-    long = signs.pasting("x" * 200, 0.5)[0]
-    assert len(long) <= 60 and long.endswith(" 50%"), "the name is cut, not the share"
-    assert signs.PASTING_S < signs.HOLD_S, "said again before it fades: it stays up"
-
-
 def test_it_comes_in_stays_and_fades_then_is_gone():
     assert signs.opacity(-1) == 0 and signs.opacity(0) == 0
     rising = [signs.opacity(t / 1000) for t in range(0, int(signs.IN_S * 1000), 10)]
@@ -357,20 +348,6 @@ def test_where_a_look_runs_a_program_a_copy_is_signed_about_as_soon_as_it_is_mad
             break
         time.sleep(0.005)
     assert node.sign == [("Copied", "copy")]
-
-
-def test_how_far_a_paste_has_come_is_signed_and_never_logged_when_missed(node):
-    node.pasting("aio", 0.25)
-    assert node.sign == [("Pasting from aio\u2026 25%", "paste")]
-    node.core.cursor = Cursor(node.core.layout, "aio", 100, 100)    # gone over there
-    node.pasting("aio", 0.5)
-    assert node.sign == [("Pasting from aio\u2026 25%", "paste")]
-    assert not [line for line in _drain_log(node) if "sign" in line], \
-        "said again in a moment: not a sign missed"
-    node.core.cursor = Cursor(node.core.layout, "laptop", 100, 100)
-    node.set_features("full", dict(features.switches({}), copy_signs=False))
-    node.pasting("aio", 0.75)
-    assert node.sign == [("Pasting from aio\u2026 25%", "paste")], "switched off"
 
 
 def test_a_sign_due_once_the_pointer_has_gone_is_said_in_the_log(node):

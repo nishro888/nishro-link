@@ -871,16 +871,33 @@ until a paste asks for it.
   without reading at all - no event - and made a file of zeros. So a
   stand-in's open stays held until its file has come, and nothing can copy
   it early; the maintainer chose to leave it so.
-- **So the sign by the pointer says how far it has come** (the
-  maintainer's choice, 2026-12-29). Checked by hand with a single file,
-  Files showed no progress at all; a folder showed its count, behind Files'
-  round progress button. While an open of a stand-in is held - Files
-  waiting - the service says "Pasting from laptop… 45%" by the pointer every
-  half second, under the sign's own time on screen, so it stays up and
-  follows the pointer; then "Pasted from". Nothing while nothing waits: a
-  copy stopped in Files is not said to go on. No new message: the sign the
-  paste helper draws already, said again. Not on Windows, where Explorer's
-  own bar moves.
+- **So a window says how far it has come, with Cancel.** Checked by hand
+  with a single file, Files showed no progress at all; a folder showed its
+  count, behind Files' round progress button. A sign by the pointer said
+  it first, "Pasting from laptop… 45%" every half second (2026-12-29); the
+  maintainer, having seen it, asked for "a proper window with proper view
+  there, and can be cancelled there by choosing close button or close it"
+  and the sign taken out - "it's very bad" (2026-12-30). The service tells
+  the paste helper how far a paste of stand-ins has come - at its start,
+  once the list is in, and every quarter second between (`progress`) -
+  and the helper, in the person's session, shows a window in Nishro Link's
+  own look once the paste has gone on a second (progress_tk): what is
+  coming, from whom, a bar, how much of how much, the time left from the
+  last few seconds' speed. Never 100%: then the window is gone. Not on
+  Windows, where Explorer's own window shows a paste.
+- **Cancel stops it where it is, and the copy can be pasted again.**
+  Cancel, the window's close button or Esc says `cancel` to the service:
+  the fetch stops at its next piece, which tells the computer sending with
+  the stop the protocol always had (`ferr`) - nothing new between
+  computers, so every 1.x is stopped the same way - and removes what was
+  half-written. What finished stays (the maintainer's choice). Files, held
+  on a stand-in, is let go of refused, and says it could not copy the
+  file: a stand-in let through would be a file of nothing. Then the copy
+  is promised again as a new one - new stand-ins, a new number for the
+  helper; the old ones are refused for good - so a paste after Cancel
+  brings it again, as one after Explorer's own Cancel does. Not if
+  something newer has been copied meanwhile: that is what the clipboard
+  holds. No sign for a Cancel: it was the person's own doing.
 - **Text and images come only at a paste too** (2026-12-29: "Ubuntu or
   Windows or anyone shouldn't start copying unless user [does] it ... if I
   copy a text and go to another PC and on the file explorer click the right

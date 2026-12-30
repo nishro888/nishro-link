@@ -29,6 +29,8 @@ A helper says which kinds it can hold; one it cannot is fetched as before.
       listed {items}                -->  files: names, sizes, folders, first
       landed {i, path}              -->  each file, the moment it is whole
       skipped {i, why}              -->  or that it will not come (gone, in use)
+      progress {n, of, name, who}   -->  how far a paste of stand-ins has come
+      <-- cancel {seq}                   the person cancelled it (its window)
       done {tops} | failed {why}    -->
       value {i, n, v}               -->  text, or an image in base64, in pieces
       <-- released {seq}                 something else was copied
@@ -54,7 +56,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import files, protocol, signs
+from . import files, protocol
 
 HELLO_S = 15.0                  # how long a new helper is given to say hello
 LISTED_S = 60.0                 # how long the other computer is given to start sending
@@ -81,6 +83,12 @@ HELPER_KINDS = ("files", "text", "image") if sys.platform == "win32" else ("file
 STREAMS = sys.platform == "win32"
 GROW_STEP = 256 * 1024
 GROW_S = 0.25
+# A paste of stand-ins (Linux): the helper is told how far it has come - at
+# its start, then every PROGRESS_S - for its window (progress_tk): Files
+# reads a whole file in one call, so its own bar cannot move within one.
+PROGRESS_S = 0.25
+# Why a paste the person cancelled stopped, as the computer sending is told.
+CANCELLED = "the paste was cancelled"
 # Text or an image asked for at a paste comes in one go over the link: the
 # paste is given up on if it has not come in VALUE_S, plus its size at
 # VALUE_RATE (bytes a second) - an image of 16 MB is paced (Node.CLIP_RATE).
@@ -106,6 +114,7 @@ class _Copy:
         self.target = None              # its fetch's _Target, once fetching
         self.growing = {}               # file index -> how far it has come, as last told
         self.gone = False               # nothing holds the promise any more
+        self.cancelled = False          # the person cancelled its paste (PasteBroker._cancel)
         self.standins = None            # its stand-ins' paths, where it has them (Linux)
 
     def over(self) -> bool:
@@ -133,8 +142,11 @@ class _Target:
     def _wanted(self):
         # The paste was stopped and something else copied since: the rest of
         # the copy is not wanted, and raising here stops it (files.receive_over).
+        # So does a Cancel: the computer sending is told why.
         if self.copy.gone:
             raise files.FilesError("the paste was stopped")
+        if self.copy.cancelled:
+            raise files.FilesError(CANCELLED)
 
     def listed(self, receive):
         self._wanted()
@@ -195,7 +207,8 @@ class _StandInTarget(_Target):
     is whole, so Files' open of it, held till then, goes on. A folder gets
     its tree once the list has come, and each file in it is put into its own
     stand-in as it comes: Files' progress moves file by file. The helper is
-    told of the stand-ins as what was pasted: what it handed Files."""
+    told of the stand-ins as what was pasted: what it handed Files - and how
+    far the paste has come, for its window (progress)."""
 
     def __init__(self, broker, copy, dest):
         super().__init__(broker, copy, dest)
@@ -205,9 +218,12 @@ class _StandInTarget(_Target):
         self._put = set()               # those put in place, or refused
         self._trees = set()             # folders whose tree is in their stand-in
         self._top_of = {}               # a file's index -> its top-level name
-        self._began = time.monotonic()  # the paste: Files' first open (_paste)
-        self._said = None               # when how far it has come was last said
-        self._total = 0                 # the files' bytes, once listed
+        self._told = None               # when how far it has come was last told
+        self._total = int(copy.offer.get("bytes") or 0)     # the files' bytes, once listed
+        tops = [str(t.get("n") or "") for t in copy.offer.get("tops") or []]
+        self._what = tops[0] if len(tops) == 1 else f"{len(tops)} items"
+        self._who = copy.offer.get("origin") or copy.offer.get("from") or "another device"
+        self._progress(0, at_once=True)  # its window can offer Cancel before a byte comes
 
     def listed(self, receive):
         super().listed(receive)
@@ -236,30 +252,27 @@ class _StandInTarget(_Target):
                 self._trees.add(top)
         for top in list(self._left):
             self._check(top)            # an empty folder is whole already
+        self._progress(receive.received, at_once=True)
 
     def moving(self, received):
+        self._wanted()                  # cancelled: stopped at the next piece
         self.broker.standins.moved(self.copy)
-        self._pasting(received)
+        self._progress(received)
 
-    def _pasting(self, received):
-        """While Files waits on one of the stand-ins: how far the paste has
-        come, by the pointer (signs.pasting) - once it has waited
-        PASTING_AFTER_S, then every PASTING_S. Nothing while nothing waits:
-        a paste stopped in Files is not said to go on. On the fetch's
-        thread, at each piece: a clock read, mostly."""
+    def _progress(self, received, at_once=False):
+        """How far the paste has come, told to the helper for its window
+        (progress_tk): at the start and once listed, and between, every
+        PROGRESS_S. Not kept with the fetch's events: only the last is any
+        use. On the fetch's thread, at each piece: a clock read, mostly."""
         now = time.monotonic()
-        if now - self._began < signs.PASTING_AFTER_S or (
-                self._said is not None and now - self._said < signs.PASTING_S):
+        if not at_once and self._told is not None and now - self._told < PROGRESS_S:
             return
-        say = getattr(self.broker.node, "pasting", None)
-        if say is None or not self._total or not self.broker.standins.waiting(self.copy):
-            return
-        self._said = now
-        who = self.copy.offer.get("origin") or self.copy.offer.get("from") or "another device"
-        try:
-            say(who, min(1.0, received / self._total))
-        except Exception:
-            pass                        # a sign is never a reason to stop a paste
+        self._told = now
+        with self.broker._lock:
+            if self.copy.gone or self.copy.over():
+                return
+        self.broker._send({"t": "progress", "seq": self.copy.seq, "n": int(received),
+                           "of": int(self._total), "name": self._what, "who": self._who})
 
     def landed(self, index, path):
         super().landed(index, path)
@@ -784,6 +797,38 @@ class PasteBroker:
             self._paste(copy)
         if t == "want" and isinstance(msg.get("i"), int):
             self._want(copy, msg["i"])          # the file a paste waits on, next
+        if t == "cancel":
+            self._cancel(copy)
+
+    def _cancel(self, copy: _Copy) -> None:
+        """The person cancelled the paste, in its window (progress_tk). Its
+        fetch stops at its next piece, which tells the computer sending and
+        removes what was half-written (files.receive_over); what finished
+        stays - the maintainer's choice (2026-12-30). Files, waiting on a
+        stand-in, is let go of now: refused. Then, if it is still what this
+        clipboard holds, the copy is promised again as a new one, so a
+        paste after a Cancel brings it again, as one after Explorer's does."""
+        with self._lock:
+            if copy.gone or copy.cancelled or not copy.fetching or copy.over():
+                return                          # nothing under way to stop
+            copy.cancelled = True
+            again = self._current == copy.seq
+        self.log("clipboard: the paste was cancelled here")
+        self._event(copy, {"t": "failed", "why": CANCELLED, "cancelled": True}, last=True)
+        if again:
+            self._again(copy)
+
+    def _again(self, copy: _Copy) -> None:
+        """`copy` promised again as a new one: its own number for the
+        helper, its own stand-ins - the old ones are refused for good - and
+        the helper lets go of the old promise as it takes the new."""
+        with self._lock:
+            for key in [k for k, s in self._names.items() if s == copy.seq]:
+                del self._names[key]
+        try:
+            self.offer(copy.offer)
+        except Exception as e:
+            self.log(f"clipboard: the copy could not be promised again ({e!r})")
 
     @staticmethod
     def _want(copy: _Copy, index) -> None:
@@ -910,6 +955,8 @@ class PasteBroker:
         if copy.gone:
             return                              # the helper has let go of it
         self._send(event)
+        if event.get("cancelled"):
+            return                              # the person's own doing: no sign
         if event["t"] == "failed":
             self.log(f"clipboard: the paste could not be done: {event['why']}")
         if event["t"] in ("done", "failed"):

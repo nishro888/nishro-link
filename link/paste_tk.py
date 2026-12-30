@@ -28,7 +28,9 @@ But Files itself reads that list at every change of the clipboard and every
 folder it shows, as a paste does, so a promise answered by fetching was
 fetched at the first look. Where the service holds the copy as stand-ins
 (standins.py), the offer names them: they are the answer, at once, and the
-copy comes only when Files opens them - the paste.
+copy comes only when Files opens them - the paste. How far that has come is
+shown in a window of its own, with Cancel (progress_tk), told here by the
+service as it goes.
 """
 from __future__ import annotations
 
@@ -255,6 +257,69 @@ class PictureProcess:
                 pass
 
 
+class ToTheWindow:
+    """What a paste's window (progress_tk) is told: carried from the reader
+    thread to the Tk one, and handed over at the helper's tick. Whatever goes
+    wrong in a window is said once in the log and goes no further - the tick
+    is the clipboard's too, and one that raised would never come again."""
+
+    def __init__(self, windows, say):
+        self.windows, self.say = windows, say
+        self.waiting = queue.Queue()
+        self.failed = False
+
+    def put(self, msg) -> None:
+        """Any thread."""
+        self.waiting.put(msg)
+
+    def tick(self) -> None:
+        """The Tk thread: what came, told; then the windows looked at."""
+        while True:
+            try:
+                msg = self.waiting.get_nowait()
+            except queue.Empty:
+                break
+            self._safely(self.windows.told, msg)
+        self._safely(self.windows.tick)
+
+    def _safely(self, do, *args) -> None:
+        try:
+            do(*args)
+        except Exception as e:
+            if not self.failed:
+                self.failed = True
+                self.say({"t": "log", "msg": f"the paste's window: {e!r}"})
+
+
+def read(ch, offers, shown, picture, promises) -> None:
+    """The service's messages, on a thread of their own until it goes: an
+    offer for the Tk thread, a picture for its own process, how far a paste
+    has come for its window, and the rest for the promise it is about."""
+    while True:
+        msg = ch.recv()
+        if msg is None:
+            break
+        t = msg.get("t")
+        if t == "offer":
+            offers.put(msg)
+            continue
+        if t in ("picture", "picture_at", "pad", "sign"):
+            picture.send(msg)           # its own process: never this Tk
+            continue
+        if t == "progress":
+            shown.put(msg)              # its window, on the Tk thread
+            continue
+        if t in ("done", "failed"):
+            shown.put(msg)              # and the window goes
+        promise = promises.get(msg.get("seq"))
+        if promise is not None:
+            promise.event(msg)
+    # The service has gone: a paste waiting for it would wait for nothing.
+    for promise in list(promises.values()):
+        promise.event({"t": "failed", "why": "Nishro Link has stopped"})
+    offers.put(None)
+
+
 def run(ch) -> int:
     import tkinter as tk
     try:
@@ -276,6 +341,10 @@ def run(ch) -> int:
             ch.send(msg)
         except Exception:
             pass                        # the service has gone: the reader says so
+
+    from . import progress_tk
+    shown = ToTheWindow(progress_tk.Windows(root, say, log=lambda text: say({"t": "log", "msg": text})),
+                        say)
 
     def ask(seq):
         say({"t": "paste", "seq": seq})
@@ -319,6 +388,7 @@ def run(ch) -> int:
         return str(root.tk.call("selection", "own", "-selection", "CLIPBOARD")) != ""
 
     def pump():
+        shown.tick()
         while True:
             try:
                 offer = inbox.get_nowait()
@@ -348,28 +418,10 @@ def run(ch) -> int:
                 say({"t": "gone", "seq": seq})
         root.after(POLL_MS, pump)
 
-    def reader():
-        while True:
-            msg = ch.recv()
-            if msg is None:
-                break
-            if msg.get("t") == "offer":
-                inbox.put(msg)
-                continue
-            if msg.get("t") in ("picture", "picture_at", "pad", "sign"):
-                picture.send(msg)       # its own process: never this Tk
-                continue
-            promise = promises.get(msg.get("seq"))
-            if promise is not None:
-                promise.event(msg)
-        # The service has gone: a paste waiting for it would wait for nothing.
-        for promise in list(promises.values()):
-            promise.event({"t": "failed", "why": "Nishro Link has stopped"})
-        inbox.put(None)
-
     picture = PictureProcess(tell=say)
     picture.warm()
-    threading.Thread(target=reader, daemon=True, name="paste-reader").start()
+    threading.Thread(target=read, args=(ch, inbox, shown, picture, promises),
+                     daemon=True, name="paste-reader").start()
     root.after(POLL_MS, pump)
     root.mainloop()
     picture.close()

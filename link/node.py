@@ -4183,14 +4183,6 @@ class Node:
         (paste.py). From the broker's threads."""
         self._show_sign(*(signs.pasted(who) if ok else signs.NOT_PASTED))
 
-    def pasting(self, who: str, done: float) -> None:
-        """Files waits for files pasted from `who`, `done` (0 to 1) of them
-        come (paste.py, Linux): said by the pointer, again and again while
-        the paste goes on - so not logged when the pointer is elsewhere, as
-        a sign missed is (_show_sign). From the broker's threads."""
-        if self.copy_signs:
-            self._sign_here(*signs.pasting(who, done))
-
     def _keyboard_moved(self) -> None:
         """The keyboard sign: the pointer has just come to this computer's
         screen from another computer's, so the typing goes here now - said

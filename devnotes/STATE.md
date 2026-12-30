@@ -17,8 +17,20 @@ disabled". One pull request each, in order:
 
 1. **The keyboard sign off until switched on** (`feat/keyboard-sign-off`):
    the switch in Settings -> Developer options stays, off in both modes.
-2. **Ubuntu: the window, and Cancel** - the sign that says how far goes.
-3. **Windows: Explorer's Cancel stops the copy.**
+   Merged as #95 (03438fb).
+2. **Ubuntu: the window, and Cancel** (`feat/paste-window`) - the sign that
+   says how far goes (`signs.pasting`, `Node.pasting`, `StandIns.waiting`
+   removed). The service tells the helper how far a paste of stand-ins has
+   come (`progress`: at the start, once listed, every `PROGRESS_S`); the
+   helper shows `progress_tk.Windows` once it has gone on `SHOW_S`. Cancel,
+   the close button or Esc says `cancel`: `PasteBroker._cancel` fails the
+   paste (Files refused), the fetch stops at its next piece
+   (`_StandInTarget.moving` -> `_wanted`, `ferr` to the sender), and the
+   copy is promised again as new (`_again`) if still on the clipboard.
+3. **Windows: Explorer's Cancel stops the copy.** The service side is
+   there from 2 (`cancel` from any helper); the Windows helper has to see
+   Explorer's Cancel - a stream let go of before its end, nothing taking
+   its place a moment later - and say `cancel`.
 
 ## Before - a paste's progress in the receiver's own file manager (`feat/paste-progress`)
 

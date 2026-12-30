@@ -72,12 +72,15 @@ change the protocol, and a group had to run the same minor version.
   Files copies it file by file, each one as soon as it has come - the one
   Files is copying sent first. Before, Files waited for the whole folder,
   then copied it all at once.
-- **On Ubuntu, the sign by the pointer says how far a paste has come.**
-  While Files waits for files pasted from another computer, the sign says
-  "Pasting from laptop… 45%", until they have all arrived and it says
-  "Pasted from laptop". Files' own bar cannot move within one file: it
-  copies a whole file in one go. A paste that takes less than half a
-  second shows only "Pasted from".
+- **On Ubuntu, a paste's progress in a window, with Cancel.** A paste from
+  another computer that takes more than a second opens a small Nishro Link
+  window: what is coming and from which computer, a bar, how much of how
+  much, and the time left. **Cancel** - or closing the window, or Esc -
+  stops the paste: the other computer stops sending, the file half-pasted
+  is removed, and the files that had finished stay. Files then says it
+  could not copy the file; paste again to start over. Files' own bar cannot
+  move within one file: it copies a whole file in one go. On Windows,
+  Explorer's own window shows a paste.
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

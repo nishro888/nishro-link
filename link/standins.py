@@ -407,13 +407,6 @@ class StandIns:
         with self._lock:
             return key in self._copies
 
-    def waiting(self, key) -> bool:
-        """Whether an open of one of the copy's stand-ins is held: something
-        - Files, pasting - waits for it now."""
-        with self._lock:
-            held = self._copies.get(key)
-            return held is not None and any(t.held for t in held.every())
-
     def moved(self, key) -> None:
         """Something came for the copy: its held opens wait on."""
         with self._lock:

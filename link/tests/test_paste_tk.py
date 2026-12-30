@@ -263,3 +263,72 @@ def test_tk_lists_only_the_kind_on_offer_and_asks_for_it_only_when_read():
         assert "x-special/gnome-copied-files" in targets and "UTF8_STRING" not in targets
     finally:
         root.destroy()
+
+
+# ================================ a paste's window (progress_tk, 2026-12-30)
+class FakeWindows:
+    """progress_tk.Windows as the helper uses it: what it is told, and how
+    often it is looked at - and, if `breaks`, all of it raises."""
+
+    def __init__(self, breaks=False):
+        self.told_, self.ticks, self.breaks = [], 0, breaks
+
+    def told(self, msg):
+        self.told_.append(msg)
+        if self.breaks:
+            raise RuntimeError("drawn wrong")
+
+    def tick(self):
+        self.ticks += 1
+        if self.breaks:
+            raise RuntimeError("drawn wrong again")
+
+
+def _read(*msgs, promises):
+    """paste_tk.read, given the service's `msgs` and then its going: what it
+    left for the Tk thread, for the paste's window and for the pictures.
+    No Tk: every test shares one interpreter (conftest), and a helper's own
+    Tk() run here aborted Python on CI's Linux."""
+    import queue as q
+    feed = q.Queue()
+    for msg in msgs + (None,):
+        feed.put(msg)
+    offers, shown, pictures = q.Queue(), [], []
+    paste_tk.read(types.SimpleNamespace(recv=feed.get), offers,
+                  types.SimpleNamespace(put=shown.append),
+                  types.SimpleNamespace(send=pictures.append), promises)
+    return offers, shown, pictures
+
+
+def test_how_far_a_paste_has_come_goes_to_its_window_and_its_end_takes_it_away():
+    progress = {"t": "progress", "seq": 9, "n": 10, "of": 100, "name": "a.iso", "who": "laptop"}
+    done = {"t": "done", "seq": 9, "tops": []}
+    failed = {"t": "failed", "seq": 10, "why": "the copy has gone"}
+    events = []
+    offers, shown, pictures = _read(progress, done, failed,
+                                    promises={9: types.SimpleNamespace(event=events.append)})
+    assert shown == [progress, done, failed]
+    assert events[0] == done and progress not in events, "the promise: only how it ended"
+    assert pictures == [] and offers.get_nowait() is None
+
+    windows = FakeWindows()
+    to = paste_tk.ToTheWindow(windows, say=lambda msg: None)
+    for msg in shown:
+        to.put(msg)
+    to.tick()
+    to.tick()
+    assert windows.told_ == shown and windows.ticks == 2, "looked at every tick"
+
+
+def test_a_window_that_goes_wrong_never_stops_the_clipboards_tick():
+    """The helper's one tick is the clipboard's too: whatever goes wrong in
+    a paste's window is said once in the log, and the tick goes on."""
+    said, windows = [], FakeWindows(breaks=True)
+    to = paste_tk.ToTheWindow(windows, said.append)
+    for n in (1, 2, 3):
+        to.put({"t": "progress", "seq": 9, "n": n, "of": 100})
+    to.tick()                                   # raises nothing
+    to.tick()
+    assert len(windows.told_) == 3 and windows.ticks == 2
+    logged = [m for m in said if m.get("t") == "log"]
+    assert len(logged) == 1 and "drawn wrong" in logged[0]["msg"]

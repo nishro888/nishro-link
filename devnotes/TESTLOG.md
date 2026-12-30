@@ -4,6 +4,31 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - a paste's window, with Cancel (`feat/paste-window`)
+
+- **Each part taken out, its test failing** (on the laptop): no `cancel`
+  handled (2 tests), no stop at the next piece (1 - only once `spair` was
+  made Linux's, LESSONS), not promised again (1), no progress at the start
+  (1), a sign for a Cancel (1), no progress between (3); in the window: no
+  wait before it shows, close button not Cancel, Cancel not said, 100%
+  shown, a window kept after done, two windows on one spot, the speed
+  averaged over all of it - each failed its test. In the helper
+  (`paste_tk.read`, `ToTheWindow`, no Tk): never looked at, a window's
+  error let through (the tick would die, the clipboard with it), said
+  more than once, the end of a paste not passed on, how far it has come
+  not passed on or passed to the promise too - each failed its test. Not
+  covered: that `run()`'s tick calls `ToTheWindow.tick` (the hand check
+  on the AIO shows it).
+- **CI, first push:** both Linux jobs on GitHub's Python (3.10, 3.14)
+  aborted Python ("Fatal Python error: Aborted") at about 65%: the two
+  helper tests then ran `paste_tk.run` with a Tk of their own (LESSONS).
+  Every other job passed. Rewritten without Tk; test_paste_tk,
+  test_progress_tk, test_paste, test_start: 147 passed.
+- **The window seen on the laptop** (a screenshot, light and dark): Nishro
+  Link's own look, 420 by 198.
+- **The whole suite:** 3135 passed, 17 skipped (the helper's two tests,
+  written while it ran, on their own: test_paste_tk 20 passed).
+
 ## 2026-12-30 - the keyboard sign off by default (`feat/keyboard-sign-off`)
 
 - **The AIO on main 9ae2498** (the sign says how far): reinstalled, the

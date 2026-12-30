@@ -125,9 +125,11 @@ def ppair(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def spair(tmp_path):
+def spair(tmp_path, monkeypatch):
     """The member holds files from over there as stand-ins (standins.py), as
-    on Linux; the kernel's side is test_standins.FakeFan, as `spair.fan`."""
+    on Linux - where the helper is not handed each file as it comes
+    (STREAMS); the kernel's side is test_standins.FakeFan, as `spair.fan`."""
+    monkeypatch.setattr(paste, "STREAMS", False)
     fan = FakeFan()
     for p in _pair(tmp_path, aio_standins=standins.StandIns(fan, log=lambda m: None)):
         p.fan = fan
@@ -285,6 +287,7 @@ def test_a_helper_that_takes_a_file_as_it_comes_is_told_how_far_it_has_come(
     pair.wait(lambda: "done" in helper.kinds(), what="the copy fetched for the paste")
     assert all(n == size for n, size in seen), "counted before it was on disk"
     grew = [m for m in helper.got if m["t"] == "growing"]
+    kinds = helper.kinds()
     if not streams:
         assert grew == []
         return
@@ -292,7 +295,7 @@ def test_a_helper_that_takes_a_file_as_it_comes_is_told_how_far_it_has_come(
     ns = [m["n"] for m in grew]
     assert ns == sorted(ns) and ns[0] == files.CHUNK, "from its first piece, onwards"
     assert len(grew) < 40, "not one for every piece"
-    kinds = helper.kinds()
+    assert "progress" not in kinds, "Explorer's own window says how far"
     assert max(i for i, k in enumerate(kinds) if k == "growing") < kinds.index("landed")
 
 
@@ -374,14 +377,19 @@ def test_a_folder_pasted_shows_its_files_at_once_and_each_waits_only_for_itself(
 
 
 def _slow(monkeypatch, each_s):
+    """Pieces of 20000 bytes, each sent `each_s` after the last: the
+    list it returns has each one's kind as it goes."""
     monkeypatch.setattr(files, "CHUNK", 20000)
     real = files.Offer.pieces
+    sent = []
 
     def slowly(self, *a, **k):
         for piece in real(self, *a, **k):
             time.sleep(each_s)
+            sent.append(piece[0])
             yield piece
     monkeypatch.setattr(files.Offer, "pieces", slowly)
+    return sent
 
 
 def _signs(said):
@@ -389,57 +397,132 @@ def _signs(said):
     return [t for t, icon in said if icon in ("paste", "warn")]
 
 
-def test_while_files_waits_for_a_pasted_file_the_pointer_says_how_far_it_has_come(
+def _progress(helper, seq):
+    return [m for m in list(helper.got) if m["t"] == "progress" and m["seq"] == seq]
+
+
+def test_while_a_paste_of_stand_ins_comes_the_helper_is_told_how_far_for_its_window(
         spair, src, monkeypatch):
     """Files reads a whole file in one call, so its own bar cannot move
-    within one (design-decisions, "Not each read held"): while it waits, the
-    sign by the pointer says how far the paste has come, again and again,
-    then "Pasted from" (the maintainer's choice, 2026-12-29)."""
+    within one (design-decisions, "Not each read held"): the helper is told
+    how far the paste has come - at once, then every PROGRESS_S - and shows
+    it in a window of its own, with Cancel (progress_tk; the maintainer,
+    2026-12-30)."""
     (src / "big.bin").write_bytes(os.urandom(800000))
     _slow(monkeypatch, 0.05)                    # 40 pieces: about 2 s
-    said = []
-    spair.aio.sign = lambda text, icon, x, y: said.append((text, icon))
     helper, offer = stand_ins_offered(spair, src, what=("big.bin",))
-    big = Path(offer["tops"][0])
-    fd = spair.fan.open(str(big))               # Files, pasting: held till it has come
-    spair.wait(lambda: fd in spair.fan.answers, what="the file let through", timeout=20)
-    assert big.read_bytes() == (src / "big.bin").read_bytes()
-    spair.wait(lambda: any(t.startswith("Pasted from") for t in _signs(said)),
-               what="the paste's sign")
-    texts = _signs(said)
-    going = [t for t in texts if t.startswith("Pasting from")]
-    assert len(going) >= 2, texts
-    who = texts[-1][len("Pasted from "):]
-    shares = [int(t.rsplit(" ", 1)[1].rstrip("%")) for t in going]
-    assert all(t.startswith(f"Pasting from {who}\u2026 ") for t in going)
-    assert shares == sorted(shares) and shares[-1] < 100 and shares[-1] > shares[0]
-    assert texts[-1] == f"Pasted from {who}", "the last: how it went"
+    seq = offer["seq"]
+    fd = spair.fan.open(offer["tops"][0])       # Files, pasting
+    spair.wait(lambda: "done" in helper.kinds(), what="the paste done", timeout=20)
+    assert spair.fan.answers[fd] is True
+    told = _progress(helper, seq)
+    assert told[0]["n"] == 0, "at once: its window can offer Cancel before a byte comes"
+    assert {(m["name"], m["of"], m["who"]) for m in told} == {("big.bin", 800000, offer["who"])}
+    ns = [m["n"] for m in told]
+    assert ns == sorted(ns) and len({n for n in ns if n > 0}) >= 3, ns
+    assert len(told) < 40, "every PROGRESS_S, not every piece"
+    kinds = helper.kinds()
+    assert kinds.index("progress") < kinds.index("listed"), "before the list has come"
+    assert max(i for i, k in enumerate(kinds) if k == "progress") < kinds.index("done")
 
 
-def test_a_paste_nothing_waits_for_is_not_said_to_go_on(spair, src, monkeypatch):
-    """Fetched with no open held - Files' copy stopped, say - it is not said
-    to go on: only how it went."""
+def test_the_pointer_says_only_how_a_paste_went_never_how_far(spair, src, monkeypatch):
+    """The sign that said how far was taken out (the maintainer, 2026-12-30:
+    "please remove the pasting n% feature in cursor tail"): a slow paste has
+    its window, and the pointer says only how it went."""
     (src / "big.bin").write_bytes(os.urandom(400000))
     _slow(monkeypatch, 0.05)                    # 20 pieces: about 1 s
     said = []
     spair.aio.sign = lambda text, icon, x, y: said.append((text, icon))
     helper, offer = stand_ins_offered(spair, src, what=("big.bin",))
-    helper.paste(offer["seq"])                  # asked for, but no open held
-    spair.wait(lambda: _signs(said), what="the paste's sign", timeout=20)
-    texts = _signs(said)
-    assert len(texts) == 1 and texts[0].startswith("Pasted from "), texts
+    fd = spair.fan.open(offer["tops"][0])
+    spair.wait(lambda: fd in spair.fan.answers, what="the file let through", timeout=20)
+    spair.wait(lambda: _signs(said), what="the paste's sign")
+    time.sleep(0.2)
+    assert _signs(said) == [f"Pasted from {offer['who']}"]
 
 
-def test_a_quick_paste_says_only_how_it_went(spair, src):
-    """Quicker than PASTING_AFTER_S: no progress, only "Pasted from"."""
+def test_cancel_stops_the_paste_tells_the_sender_and_promises_the_copy_again(
+        spair, src, monkeypatch):
+    """Cancel, in the paste's window (the maintainer, 2026-12-30: "there
+    should be way to cancel the copy"): the fetch stops at its next piece,
+    the computer sending is told why, what was half-written goes, and Files,
+    waiting, is let go of - refused, never handed a file of nothing. No sign:
+    it was the person's own doing. The copy is promised again as a new one,
+    so a paste after a Cancel brings it whole, as one after Explorer's does."""
+    (src / "big.bin").write_bytes(os.urandom(1_000_000))
+    sent = _slow(monkeypatch, 0.03)             # 50 pieces: about 1.5 s
     said = []
     spair.aio.sign = lambda text, icon, x, y: said.append((text, icon))
+    helper, offer = stand_ins_offered(spair, src, what=("big.bin",))
+    seq, big = offer["seq"], Path(offer["tops"][0])
+    fd = spair.fan.open(str(big))               # Files, pasting
+    spair.wait(lambda: any(m["n"] > 0 for m in _progress(helper, seq)), what="the paste going")
+    helper.ch.send({"t": "cancel", "seq": seq})
+    spair.wait(lambda: "failed" in helper.kinds(), what="the paste over")
+    failed = next(m for m in helper.got if m["t"] == "failed")
+    assert failed["seq"] == seq and failed["why"] == paste.CANCELLED
+    spair.wait(lambda: fd in spair.fan.answers, what="Files let go of")
+    assert spair.fan.answers[fd] is False
+    assert "done" not in helper.kinds()
+    spair.wait(lambda: (spair.hub.files_last or {}).get("ok") is False, what="the sender told")
+    assert spair.hub.files_last["way"] == "out"
+    assert spair.hub.files_last["why"] == paste.CANCELLED
+    assert sent.count("data") < 40, "stopped at the next piece, not at the end of the file"
+    fetching = big.parent / paste.FETCHING
+    spair.wait(lambda: not [p for p in fetching.rglob("*") if p.name.endswith(files.PART)],
+               what="what was half-written gone")
+    late = spair.fan.open(str(big))
+    spair.wait(lambda: late in spair.fan.answers, what="a later open of the old one")
+    assert spair.fan.answers[late] is False, "the old stand-ins are refused for good"
+
+    spair.wait(lambda: len(helper.offered()) == 2, what="the copy promised again")
+    again = helper.offered()[1]
+    assert again["seq"] != seq and again["tops"] != offer["tops"]
+    fresh = Path(again["tops"][0])
+    assert fresh.name == "big.bin" and fresh.stat().st_size == 1_000_000
+    fd2 = spair.fan.open(str(fresh))            # pasted again
+    spair.wait(lambda: fd2 in spair.fan.answers, what="the second paste", timeout=20)
+    assert spair.fan.answers[fd2] is True
+    assert fresh.read_bytes() == (src / "big.bin").read_bytes()
+    spair.wait(lambda: _signs(said), what="the second paste's sign")
+    assert _signs(said) == [f"Pasted from {offer['who']}"], "none for the Cancel"
+
+
+def test_a_cancel_with_no_paste_under_way_changes_nothing(spair, src):
     helper, offer = stand_ins_offered(spair, src, what=("letter.docx",))
+    seq = offer["seq"]
+    helper.ch.send({"t": "cancel", "seq": seq})             # before a paste
+    time.sleep(0.3)
     fd = spair.fan.open(offer["tops"][0])
-    spair.wait(lambda: fd in spair.fan.answers, what="the file let through")
-    spair.wait(lambda: _signs(said), what="the paste's sign")
-    texts = _signs(said)
-    assert len(texts) == 1 and texts[0].startswith("Pasted from "), texts
+    spair.wait(lambda: "done" in helper.kinds(), what="the paste done")
+    assert spair.fan.answers[fd] is True
+    helper.ch.send({"t": "cancel", "seq": seq})             # once it is over
+    time.sleep(0.3)
+    assert "failed" not in helper.kinds() and len(helper.offered()) == 1
+    later = spair.fan.open(offer["tops"][0])
+    spair.wait(lambda: later in spair.fan.answers, what="a later open")
+    assert spair.fan.answers[later] is True
+
+
+def test_a_cancelled_paste_of_a_copy_no_longer_on_the_clipboard_is_not_promised_again(
+        spair, src, monkeypatch):
+    """Something newer was copied meanwhile: that is what the clipboard
+    holds, and stays."""
+    (src / "big.bin").write_bytes(os.urandom(1_000_000))
+    _slow(monkeypatch, 0.03)
+    helper, offer = stand_ins_offered(spair, src, what=("big.bin",))
+    seq = offer["seq"]
+    fd = spair.fan.open(offer["tops"][0])
+    spair.wait(lambda: any(m["n"] > 0 for m in _progress(helper, seq)), what="the paste going")
+    spair.hub_board.copy((clip.FILES, [str(src / "letter.docx")]))     # newer, over there
+    spair.wait(lambda: len(helper.offered()) == 2, what="the newer copy promised")
+    helper.ch.send({"t": "cancel", "seq": seq})
+    spair.wait(lambda: fd in spair.fan.answers, what="Files let go of")
+    assert spair.fan.answers[fd] is False
+    time.sleep(0.5)
+    assert len(helper.offered()) == 2, "not promised again over the newer one"
+    assert spair.aio.paste._current == helper.offered()[1]["seq"]
 
 
 def test_files_from_a_computer_that_says_no_items_are_promised_as_before(
