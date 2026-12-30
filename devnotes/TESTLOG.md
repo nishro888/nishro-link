@@ -4,6 +4,18 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - the keyboard sign off by default (`feat/keyboard-sign-off`)
+
+- **The AIO on main 9ae2498** (the sign says how far): reinstalled, the
+  maintainer's password; four files changed as expected, `dpkg --verify`
+  silent, linked again at once. His look: a big file from the laptop into
+  Files said "Pasting from ... n%" - and he asked for a proper window
+  with Cancel instead, the sign removed, and the keyboard sign off by
+  default (STATE).
+- **The keyboard sign off until switched on:** the changed tests failed
+  first (8, without the change), then passed. The whole suite: 3122
+  passed, 17 skipped.
+
 ## 2026-12-29 - the progress bar by hand, main 4a35500 on both computers
 
 - **Builds:** the Release workflow run by hand, publishing nothing; the

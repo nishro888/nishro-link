@@ -4,10 +4,11 @@
 Asked for (October): a sign when the keyboard moves to another computer.
 The maintainer's choice (2026-12-29): "By the pointer, always" - the sign
 by the arrow that Copied and Game mode use, every time the typing moves,
-and a switch in Settings to turn it off. Two real nodes over a real link;
-the drawing is played by the test (Drawn).
+and a switch in Settings to turn it off. And then (2026-12-30): "no needed,
+you can keep it but can be enabled/disabled, by default disabled" - so it
+is off until switched on. Two real nodes over a real link; the drawing is
+played by the test (Drawn), with the sign switched on unless said.
 """
-import sys
 import threading
 import time
 
@@ -34,6 +35,7 @@ class Drawn(list):
 def pair():
     p = Pair()
     p.hub.sign, p.aio.sign = Drawn(), Drawn()
+    p.hub.keyboard_sign = p.aio.keyboard_sign = True    # switched on
     try:
         yield p
     finally:
@@ -89,6 +91,16 @@ def test_a_link_that_drops_brings_the_keyboard_home_and_says_so(pair):
               what="the sign at home")
 
 
+def test_as_a_new_install_starts_it_says_nothing(pair):
+    """Off until switched on: what set_features is given at a start with
+    nothing saved."""
+    pair.aio.set_features("full", features.switches({}))
+    pair.start().connected()
+    to_the_aio(pair)
+    time.sleep(0.5)
+    assert pair.aio.sign == []
+
+
 def test_switched_off_it_says_nothing(pair):
     pair.aio.set_features("full", dict(features.switches({}), keyboard_sign=False))
     pair.start().connected()
@@ -100,7 +112,8 @@ def test_switched_off_it_says_nothing(pair):
 def test_other_signs_are_not_switched_off_with_it(pair):
     """Two switches: the keyboard sign off leaves Copied and Pasted, and
     the other way round."""
-    pair.aio.set_features("full", dict(features.switches({}), copy_signs=False))
+    pair.aio.set_features("full", dict(features.switches({}), copy_signs=False,
+                                       keyboard_sign=True))
     pair.start().connected()
     to_the_aio(pair)
     pair.wait(lambda: pair.aio.sign.keyboard(), what="the keyboard sign, still on")
@@ -127,6 +140,7 @@ def test_a_slow_drawing_never_holds_up_the_pointer(node, monkeypatch):
         let_go.wait(5)
         drawn.append(text)
     node.sign = slow
+    node.keyboard_sign = True
     remote = [True]
     monkeypatch.setattr(node.core, "cursor_is_remote", lambda: remote[0])
     node._keyboard_moved()                  # over there
@@ -145,6 +159,7 @@ def test_nothing_is_said_before_the_first_look(node, monkeypatch):
     """At the start the pointer is somewhere already: it has moved nowhere."""
     drawn = Drawn()
     node.sign = drawn
+    node.keyboard_sign = True
     monkeypatch.setattr(node.core, "cursor_is_remote", lambda: False)
     node._keyboard_moved()
     time.sleep(0.2)
@@ -152,9 +167,10 @@ def test_nothing_is_said_before_the_first_look(node, monkeypatch):
 
 
 # ------------------------------------------------------------ switched how
-def test_on_in_full_and_in_lite_where_it_costs_nothing():
-    assert features.switches({})["keyboard_sign"] is True
-    assert features.switches({"mode": "lite"})["keyboard_sign"] is (sys.platform == "win32")
+def test_off_until_switched_on_in_both_modes(node):
+    assert features.switches({})["keyboard_sign"] is False
+    assert features.switches({"mode": "lite"})["keyboard_sign"] is False
+    assert node.keyboard_sign is False, "a node not yet told says nothing either"
 
 
 def test_where_the_paste_helper_draws_it_the_helper_is_kept_up_for_it(node):
@@ -174,6 +190,10 @@ def test_where_the_paste_helper_draws_it_the_helper_is_kept_up_for_it(node):
     assert kept == [False, True]
 
 
-def test_a_setting_saved_by_an_older_version_is_on():
-    """An older version saved no such switch."""
-    assert features.switches({"copy_signs": True, "drag_files": False})["keyboard_sign"] is True
+def test_a_setting_saved_by_an_older_version_is_off_and_one_switched_on_stays_on():
+    """An older version saved no such switch; a switch is saved only when
+    someone sets it."""
+    assert features.switches({"copy_signs": True, "drag_files": False})["keyboard_sign"] is False
+    assert features.switches({"keyboard_sign": True})["keyboard_sign"] is True
+    assert features.switches({"mode": "lite", "lite": {"keyboard_sign": True}})[
+        "keyboard_sign"] is True

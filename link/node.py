@@ -1615,9 +1615,10 @@ class Node:
         self.copy_signs = True
         self.sign = None
         self.sign_needs_helper = False
-        # The keyboard sign (_keyboard_moved): on, and whether the pointer
-        # was on this computer's screen at the last look (None: not looked).
-        self.keyboard_sign = True
+        # The keyboard sign (_keyboard_moved): off until switched on, and
+        # whether the pointer was on this computer's screen at the last look
+        # (None: not looked).
+        self.keyboard_sign = False
         self._kbd_here = None
         self._shortcuts = signs.Shortcuts()
         self._sign_due = None           # a copy shortcut waiting for the clipboard to change
@@ -2307,7 +2308,7 @@ class Node:
         if not self.copy_images:
             self.clip.forget_image()
         self.copy_signs = bool(on["copy_signs"])
-        self.keyboard_sign = bool(on.get("keyboard_sign", True))
+        self.keyboard_sign = bool(on.get("keyboard_sign", False))
         with self._lock:
             self._drag_files_set = bool(on["drag_files"])
             if not self._drag_held:

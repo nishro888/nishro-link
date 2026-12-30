@@ -45,13 +45,13 @@ def test_a_new_install_is_full_and_works_as_it_always_did():
     assert features.mode(cfg) == "full"
     assert features.switches(cfg) == {"move_windows": False, "drag_files": True,
                                       "copy_images": True, "copy_signs": True,
-                                      "keyboard_sign": True}
+                                      "keyboard_sign": False}
 
 
 def test_lite_starts_with_the_heavy_features_off():
     assert features.switches({"mode": "lite"}) == {
         "move_windows": False, "drag_files": False, "copy_images": True,
-        "copy_signs": SIGNS_IN_LITE, "keyboard_sign": SIGNS_IN_LITE}
+        "copy_signs": SIGNS_IN_LITE, "keyboard_sign": False}
 
 
 def test_each_mode_keeps_switches_of_its_own():
@@ -64,11 +64,11 @@ def test_each_mode_keeps_switches_of_its_own():
     features.set_mode(cfg, "full")
     assert features.switches(cfg) == {"move_windows": True, "drag_files": True,
                                       "copy_images": True, "copy_signs": True,
-                                      "keyboard_sign": True}
+                                      "keyboard_sign": False}
     assert features.switches(cfg, "lite") == {"move_windows": False, "drag_files": True,
                                               "copy_images": False,
                                               "copy_signs": SIGNS_IN_LITE,
-                                              "keyboard_sign": SIGNS_IN_LITE}
+                                              "keyboard_sign": False}
     assert config.DEFAULTS["lite"] == {}, "the defaults themselves were changed"
 
 
@@ -181,7 +181,7 @@ def test_what_was_saved_is_in_force_from_the_start(tmp_path):
     try:
         assert node_is(node) == {"move_windows": False, "drag_files": False,
                                  "copy_images": False, "copy_signs": SIGNS_IN_LITE,
-                                 "keyboard_sign": SIGNS_IN_LITE}
+                                 "keyboard_sign": False}
     finally:
         node.stop()
 

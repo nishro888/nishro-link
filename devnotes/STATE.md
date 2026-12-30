@@ -1,8 +1,26 @@
 # State
 
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
-## Now - a paste's progress in the receiver's own file manager (`feat/paste-progress`)
+## Now - a paste's progress in a window, with Cancel
+
+The maintainer's look at the sign that says how far (item 5 below, on
+the AIO, 2026-12-30): it works, but he wants "a proper window with proper
+view" that "can be cancelled there by choosing close button or close it",
+and "there should be way to cancel the copy". His choices: the window on
+the computer receiving - Ubuntu gets one of Nishro Link's own, Windows
+keeps Explorer's, whose Cancel must then stop the copy over the link
+too; the sign by the pointer that says how far removed ("it's very
+bad"); Cancel keeps the files that finished. And the keyboard sign "no
+needed, you can keep it but can be enabled/disabled, by default
+disabled". One pull request each, in order:
+
+1. **The keyboard sign off until switched on** (`feat/keyboard-sign-off`):
+   the switch in Settings -> Developer options stays, off in both modes.
+2. **Ubuntu: the window, and Cancel** - the sign that says how far goes.
+3. **Windows: Explorer's Cancel stops the copy.**
+
+## Before - a paste's progress in the receiver's own file manager (`feat/paste-progress`)
 
 Asked for by the maintainer after the hand checks (2026-12-29): "receiver
 device will show the progress, as the receiver device's explorer progress

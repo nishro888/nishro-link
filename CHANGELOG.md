@@ -29,8 +29,9 @@ change the protocol, and a group had to run the same minor version.
 - **The keyboard sign.** Each time the pointer comes to another computer,
   a sign by the arrow there says **Keyboard → aio** for a second, so you
   know where your typing goes. Moving about on one computer says nothing.
-  Switch it off in **Settings → Developer options → Keyboard sign**. Only
-  the computer the pointer comes to needs this version.
+  It is off until you switch it on in **Settings → Developer options →
+  Keyboard sign**. Only the computer the pointer comes to needs this
+  version.
 
 ### Changed
 - **Text and images come only when you paste them.** A copy on one computer
