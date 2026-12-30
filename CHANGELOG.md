@@ -81,6 +81,12 @@ change the protocol, and a group had to run the same minor version.
   could not copy the file; paste again to start over. Files' own bar cannot
   move within one file: it copies a whole file in one go. On Windows,
   Explorer's own window shows a paste.
+- **On Windows, Explorer's Cancel stops the copy on the other computer
+  too.** Before, Explorer stopped pasting but the files went on coming in
+  the background. Now the other computer stops sending, and a paste after
+  it starts over. Seen when Explorer lets go of a file still coming; one
+  that had already come whole is read from its own copy, which says
+  nothing.
 - **No notification for pasted files.** The paste shows them coming, and the
   sign by the pointer says "Pasted from ..." or "Not pasted". The tray still
   says when some of them could not come, and which.

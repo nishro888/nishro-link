@@ -489,6 +489,39 @@ def test_cancel_stops_the_paste_tells_the_sender_and_promises_the_copy_again(
     assert _signs(said) == [f"Pasted from {offer['who']}"], "none for the Cancel"
 
 
+def test_explorers_cancel_said_by_the_windows_helper_stops_the_paste_too(
+        pair, src, monkeypatch):
+    """On Windows the helper sees Explorer's Cancel (paste_win.Promise.stopped)
+    and says `cancel`: the fetch - into staging, each file told as it comes
+    (STREAMS) - stops at its next piece, the computer sending is told why,
+    and the copy is promised again for the next paste."""
+    monkeypatch.setattr(paste, "STREAMS", True)
+    (src / "big.bin").write_bytes(os.urandom(1_000_000))
+    sent = _slow(monkeypatch, 0.03)             # 50 pieces: about 1.5 s
+    pair.hub_board.copy((clip.FILES, [str(src / "big.bin")]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)
+    helper = promised(pair, "aio")
+    seq = helper.offered()[0]["seq"]
+    helper.paste(seq)
+    pair.wait(lambda: any(m["t"] == "growing" and m["n"] > 0 for m in list(helper.got)),
+              what="the paste going")
+    helper.ch.send({"t": "cancel", "seq": seq})
+    pair.wait(lambda: "failed" in helper.kinds(), what="the paste over")
+    assert next(m for m in helper.got if m["t"] == "failed")["why"] == paste.CANCELLED
+    pair.wait(lambda: (pair.hub.files_last or {}).get("ok") is False, what="the sender told")
+    assert pair.hub.files_last["why"] == paste.CANCELLED
+    assert sent.count("data") < 40, "stopped at the next piece"
+    pair.wait(lambda: len(helper.offered()) == 2, what="the copy promised again")
+    again = helper.offered()[1]["seq"]
+    assert again != seq
+    helper.paste(again)
+    pair.wait(lambda: any(m["t"] == "done" and m["seq"] == again for m in list(helper.got)),
+              what="the second paste done", timeout=20)
+    tops = next(m for m in helper.got if m["t"] == "done" and m["seq"] == again)["tops"]
+    assert open(tops[0], "rb").read() == (src / "big.bin").read_bytes()
+
+
 def test_a_cancel_with_no_paste_under_way_changes_nothing(spair, src):
     helper, offer = stand_ins_offered(spair, src, what=("letter.docx",))
     seq = offer["seq"]

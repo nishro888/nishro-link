@@ -27,10 +27,11 @@ disabled". One pull request each, in order:
    paste (Files refused), the fetch stops at its next piece
    (`_StandInTarget.moving` -> `_wanted`, `ferr` to the sender), and the
    copy is promised again as new (`_again`) if still on the clipboard.
-3. **Windows: Explorer's Cancel stops the copy.** The service side is
-   there from 2 (`cancel` from any helper); the Windows helper has to see
-   Explorer's Cancel - a stream let go of before its end, nothing taking
-   its place a moment later - and say `cancel`.
+3. **Windows: Explorer's Cancel stops the copy** (`feat/explorer-cancel`). A `Stream` let go of before its end sets `Promise.cut`;
+   a new Stream, or GetData for a file, clears it; `Promise.stopped` -
+   `STOPPED_S` after, no Stream still read, the copy not over - and
+   `cancel_stopped` in the helper's timer say `cancel`. A file already
+   whole goes through `SHCreateStreamOnFileEx` and is not seen.
 
 ## Before - a paste's progress in the receiver's own file manager (`feat/paste-progress`)
 

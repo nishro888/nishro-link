@@ -30,7 +30,8 @@ A helper says which kinds it can hold; one it cannot is fetched as before.
       landed {i, path}              -->  each file, the moment it is whole
       skipped {i, why}              -->  or that it will not come (gone, in use)
       progress {n, of, name, who}   -->  how far a paste of stand-ins has come
-      <-- cancel {seq}                   the person cancelled it (its window)
+      <-- cancel {seq}                   the person cancelled it (its window;
+                                         Explorer's, on Windows)
       done {tops} | failed {why}    -->
       value {i, n, v}               -->  text, or an image in base64, in pieces
       <-- released {seq}                 something else was copied
@@ -801,8 +802,9 @@ class PasteBroker:
             self._cancel(copy)
 
     def _cancel(self, copy: _Copy) -> None:
-        """The person cancelled the paste, in its window (progress_tk). Its
-        fetch stops at its next piece, which tells the computer sending and
+        """The person cancelled the paste, in its window (progress_tk) - or
+        in Explorer's, on Windows (paste_win.Promise.stopped). Its fetch
+        stops at its next piece, which tells the computer sending and
         removes what was half-written (files.receive_over); what finished
         stays - the maintainer's choice (2026-12-30). Files, waiting on a
         stand-in, is let go of now: refused. Then, if it is still what this

@@ -4,6 +4,19 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - Explorer's Cancel stops the copy (`feat/explorer-cancel`)
+
+- **Each part taken out, its test failing** (test_paste_stream, no
+  clipboard): no cut on an early let-go (2), a new stream or GetData not
+  clearing it (1 each), streams still read or a copy over ignored (1 each),
+  said more than once (1), how far read not kept (2), nothing said (1), no
+  wait for the next file (1). The service with a `cancel` from Windows'
+  helper (STREAMS): stopped at the next piece, the sender told, promised
+  again, pasted whole after. The helper's timer calling it is for the hand
+  check: it needs the real clipboard.
+- **The whole suite** (on the laptop, the real-clipboard and real-pointer
+  files left out): 3144 passed, 17 skipped.
+
 ## 2026-12-30 - a paste's window, with Cancel (`feat/paste-window`)
 
 - **Each part taken out, its test failing** (on the laptop): no `cancel`

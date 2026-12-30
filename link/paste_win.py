@@ -15,6 +15,16 @@ within a big file; once it is whole, one on its staging copy
 clipboard's data belongs to a program there, and Explorer calls back into
 it - on one thread with a message loop, as OLE requires.
 
+Explorer's Cancel stops the copy over there too (asked for, 2026-12-30:
+"there should be way to cancel the copy"). Nothing tells a data object that
+a paste was cancelled; what this helper sees is a file handed over as it
+came let go of before its end, and nothing more of the paste asked for -
+then it says `cancel` (Promise.stopped), and the service stops the fetch,
+tells the computer sending, and promises the copy again for the next paste
+(paste.PasteBroker._cancel). A file that had come whole is read from its
+staging copy by Windows' own stream, which says nothing when it is let go
+of: a Cancel then is seen only if a file still coming is let go of too.
+
 Text and images are promised by the same data object, as that kind only:
 text as CF_UNICODETEXT (Windows makes the other text formats from it), an
 image as "PNG" and as CF_DIB - so a paste in a folder is offered only for
@@ -87,6 +97,10 @@ PUT_S = 3.0
 CLIPBRD_E_CANT_OPEN = _hr(0x800401D0)
 LISTED_S = 120.0                # how long a paste waits for the list
 LANDED_S = 6 * 3600.0           # and for one file (a big file on slow Wi-Fi)
+# Explorer's Cancel, as seen here (Promise.stopped): a file handed over as it
+# came let go of before its end, and nothing of the paste asked for since,
+# for this long - Explorer asks for the next file at once.
+STOPPED_S = 2.0
 # And for text or an image: the service gives up first (paste.VALUE_S) and
 # says so; this is only for a service that went quiet without going.
 VALUE_WAIT_S = 300.0
@@ -394,6 +408,8 @@ class Promise:
         self.over = False               # the copy is done: what has not landed will not
         self.error = None
         self.asked = False
+        self.streams = 0                # Streams of it handed over and not let go of
+        self.cut = None                 # when one was let go of before its end
         self.refs = 1
         self.held = True
         self._vtbl = _Vtbl(_QI(self._query_interface), _REF(self._add_ref),
@@ -437,6 +453,17 @@ class Promise:
                     except ValueError:
                         self.error = "what came was not an image"
             self.cond.notify_all()
+
+    def stopped(self, now: float) -> bool:
+        """Has the program pasting stopped - Explorer's Cancel? A file it was
+        handed as it came let go of before its end (Stream.close), and for
+        STOPPED_S since nothing of the paste asked for and nothing of it
+        still read, the copy not over. Said once."""
+        with self.cond:
+            if self.cut is None or now - self.cut < STOPPED_S:
+                return False
+            self.cut = None
+            return not self.over and self.error is None and self.streams == 0
 
     def _wait(self, ready, timeout):
         with self.cond:
@@ -497,6 +524,7 @@ class Promise:
                     return DV_E_TYMED
                 index = int(fe.lindex)
                 with self.cond:
+                    self.cut = None             # asked for more: the paste goes on
                     if not self.asked:
                         self.asked = True
                         self.ask(self.seq)
@@ -614,10 +642,13 @@ class Stream:
     def __init__(self, promise, index, size, name):
         self.promise, self.index, self.size, self.name = promise, index, max(0, size), name
         self.pos = 0
+        self.most = 0                   # how far it has been read
         self.fd = None
         self.refs = 1                   # the medium it is handed over in
         with promise.cond:
             promise.refs += 1
+            promise.streams += 1
+            promise.cut = None          # one more file asked for: the paste goes on
         self._vtbl = _StreamVtbl(
             _QI(self._query_interface), _REF(self._add_ref), _REF(self._release),
             _READ(self._read), _READ(self._write), _SEEK(self._seek),
@@ -684,6 +715,7 @@ class Stream:
                 data += chunk
             ctypes.memmove(pv, data, want)
             self.pos = end
+            self.most = max(self.most, end)
             if pcb:
                 pcb[0] = want
             return S_OK
@@ -773,6 +805,9 @@ class Stream:
         if p is not None:
             with p.cond:
                 p.refs = max(0, p.refs - 1)
+                p.streams = max(0, p.streams - 1)
+                if self.most < self.size:
+                    p.cut = time.monotonic()    # before its end: a Cancel? (Promise.stopped)
             self.promise = _Gone()
 
     def _write(self, this, pv, cb, pcb):
@@ -798,6 +833,16 @@ class _Gone:
     """What a Stream let go of refers to: a paste with nothing more to come."""
     landed, growing, skipped, error, over = {}, {}, set(), "let go of", True
     cond = threading.Condition()
+
+
+def cancel_stopped(promises: dict, say, now: float = None) -> list:
+    """Each paste the program pasting has stopped (Promise.stopped) said to
+    the service as `cancel`: the fetch stops there. The ones said."""
+    now = time.monotonic() if now is None else now
+    said = [seq for seq, promise in list(promises.items()) if promise.stopped(now)]
+    for seq in said:
+        say({"t": "cancel", "seq": seq})
+    return said
 
 
 def read_hdrop(dataobj) -> list:
@@ -1185,6 +1230,7 @@ def run(ch) -> int:
                     api["ole32"].OleIsCurrentClipboard(promise.ptr) != S_OK:
                 now["promise"] = None   # something else was copied
                 let_go(promise)
+            cancel_stopped(promises, say)   # Explorer's Cancel: the copy stops over there
             # Freed here, a tick after the last hold went - never inside one
             # of Windows' calls into it, which may be what let it go.
             grave.clear()
