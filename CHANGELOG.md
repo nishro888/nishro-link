@@ -10,6 +10,10 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
+Works with every 1.x.
+
 ### Added
 - **Game mode, for games played with another computer's mouse.** A game
   that turns its view with the mouse - and a browser game that takes over
@@ -811,6 +815,9 @@ The first public release.
 ## [0.9.1] and [0.9.0] - 2026-09-26
 Private betas.
 
+[1.3.0]: https://github.com/nishro888/nishro-link/releases/tag/v1.3.0
+[1.2.2]: https://github.com/nishro888/nishro-link/releases/tag/v1.2.2
+[1.2.1]: https://github.com/nishro888/nishro-link/releases/tag/v1.2.1
 [1.2.0]: https://github.com/nishro888/nishro-link/releases/tag/v1.2.0
 [1.0.1]: https://github.com/nishro888/nishro-link/releases/tag/v1.0.1
 [1.0.0]: https://github.com/nishro888/nishro-link/releases/tag/v1.0.0

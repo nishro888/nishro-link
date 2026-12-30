@@ -4,6 +4,54 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - 1.2.2 and 1.3.0 linked, on the laptop (`release/1.3.0`)
+
+- **How:** 1.2.2 (its tag, checked out apart) and this branch's code, each
+  one node in a process of its own on the laptop, linked over loopback
+  with the group password; fake mouse, keyboard and clipboards, each
+  version's paste helper played by its own test helper (a script outside
+  the repository). Text, a PNG image and files (a folder of two files,
+  and a file beside it) copied on each and pasted on the other.
+- **Five mixes:** a 1.3.0 hub with Windows' helper (text, images and
+  files) and a 1.2.2 member; a 1.2.2 hub with a 1.3.0 member - Windows'
+  helper, Linux's (files only), and Linux's with stand-ins; a 1.3.0 hub
+  with Linux's helper and a 1.2.2 member. **All 30 came whole.** Where
+  1.3.0's helper holds a kind, it was promised and brought at the paste;
+  on 1.2.2, and with Linux's helper, text and images went on the
+  clipboard at once, as before; files from 1.2.2 to stand-ins came as a
+  promise brought at the paste, as from any computer that sends no list
+  of them.
+- **The script's first run** failed every copy made on the computer that
+  had just pasted: its helper never said it had lost the clipboard, as
+  the real ones do when a new copy takes it. Fixed in the script.
+- **The manual's settings picture** made again (`shot_manual.py`):
+  Developer options now shows **Keyboard sign**, off. The other pictures
+  differed only in the log's dates, a hover and a pixel's shift: kept.
+- **The whole suite:** 3144 passed, 17 skipped; `ruff check .` clean.
+
+## 2026-12-30 - main 7dd4dfe on both computers: a paste's window, Explorer's Cancel
+
+- **Builds:** the Release workflow by hand, published nowhere. The setup
+  scanned clean (Defender, signatures 1.469.37.0), not code-signed, no
+  mark of the web; the `.deb`'s 69 program `.py` files main's byte for
+  byte, every entry root's.
+- **Installed**, with the maintainer's click and password: the laptop's
+  setup, `/SILENT`, exit 0 in 17 s, the AIO connected again 15 s after
+  it dropped; the
+  AIO's `apt-get install --reinstall` touched no other package, `dpkg
+  --verify` silent, NRestarts 0, the tray, paste helper and drag picture
+  each a new process, connected again 10 s after the stop, no errors.
+- **Laptop -> AIO, a 930 MB file pasted in Files** (the maintainer): the
+  window came, and Cancel stopped the paste (the laptop's log: "files:
+  aio: the paste was cancelled"). Files then said "Error while copying
+  ... Error opening file <the stand-in>: Operation not permitted", as the
+  manual says it does - kept so, the maintainer's choice
+  (design-decisions).
+- **AIO -> laptop, the same file pasted in Explorer, Cancel in Explorer's
+  window** (the maintainer), twice: the helper said `cancel` ("the paste
+  was cancelled here"), the copy was promised again at once, the AIO
+  stopped sending, and a paste after it worked.
+
 ## 2026-12-30 - Explorer's Cancel stops the copy (`feat/explorer-cancel`)
 
 - **Each part taken out, its test failing** (test_paste_stream, no

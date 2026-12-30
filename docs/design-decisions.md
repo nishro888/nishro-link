@@ -897,7 +897,12 @@ until a paste asks for it.
   helper; the old ones are refused for good - so a paste after Cancel
   brings it again, as one after Explorer's own Cancel does. Not if
   something newer has been copied meanwhile: that is what the clipboard
-  holds. No sign for a Cancel: it was the person's own doing.
+  holds. No sign for a Cancel: it was the person's own doing. Seen by
+  hand (2026-12-30): Files says "Error while copying ... Error opening
+  file <the stand-in>: Operation not permitted". Every error a newer
+  kernel lets a refusal carry (`FAN_DENY_ERRNO`: EIO, EBUSY, EAGAIN and
+  the like) reads as an error too, none as cancelled; kept so, the
+  maintainer's choice.
 - **Explorer's Cancel, seen from the data object.** Nothing tells a data
   object that a paste was cancelled: Explorer stops reading, and lets go.
   Before, the fetch went on to the end in the background. Now the Windows

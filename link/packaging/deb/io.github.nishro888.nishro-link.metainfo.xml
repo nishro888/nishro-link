@@ -58,6 +58,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.3.0" date="2026-12-30">
+      <description>
+        <p>Added: game mode, for games played with another computer's mouse;
+        and a sign by the pointer that says where your typing goes, off until
+        switched on.</p>
+        <p>Changed: files copied on another computer come only when you
+        paste them (on Windows, text and images too), and the computer you
+        paste on shows how far a paste has come, with Cancel.</p>
+      </description>
+    </release>
     <release version="1.2.2" date="2026-12-28">
       <description>
         <p>Fixed: on Linux, the address of a copied file is made without a
