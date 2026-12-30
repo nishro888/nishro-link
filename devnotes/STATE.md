@@ -738,7 +738,6 @@ window capture.
   AIO.
 - GNOME's Locate Pointer ripple: seen on the AIO at last (2026-12-27,
   F4: two finds in a row, two ripples - TESTLOG 2026-12-27).
-- The `.deb`'s remove path is tested by code review only.
 - The real-machine sleep test of the dead-link fix (`6906f09`) is pending.
 - Seen once (0.15.x): control flapping between machines ~3 times a second;
   not seen again.
