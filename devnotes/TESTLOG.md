@@ -4,6 +4,50 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-30 - the laptop asleep while the AIO's mouse drives it (1.3.0)
+
+The dead-link fix (`6906f09`, 2026-10-10), on the real computers at last.
+The maintainer moved the pointer onto the laptop with the AIO's mouse and
+put the laptop to sleep from its Start menu; it slept twice (about 6 and
+4 minutes; it went back to sleep right after the first wake).
+- **The AIO's own mouse and keyboard came back:** held from the crossing
+  until 3 s after the laptop went to sleep, then free; 8 s of silence
+  later the AIO dropped the link ("no word from <laptop> for 8 s - the
+  link is dead"), local input restored, the pointer home. The
+  maintainer: "within about 10 seconds".
+- **After each wake:** the laptop closed its dead end of the link (its
+  log: "no word from aio for 354 s", then 226 s) and the two linked
+  again - 5 s after the first wake and 16 s after the second -
+  and the pointer crossed again. In the second sleep the AIO's input was
+  never held, and it dropped the link 8.8 s after it went silent.
+- No error or warning on the AIO, NRestarts 0. The laptop's log has
+  "[WinError 10038] An operation was attempted on something that is not
+  a socket" as each dead link closes: the reader finding its socket
+  already closed - harmless, and only said there.
+
+## 2026-12-30 - 1.3.0 built, installed, published
+
+- **The build, from `main` (`1900cb7`, #98):** the Release workflow by
+  hand, published nowhere. The setup 1.3.0 scanned clean (Defender,
+  signatures 1.469.37.0), not code-signed, no mark of the web; the
+  `.deb`'s 69 program `.py` files `main`'s byte for byte, every entry
+  root's.
+- **Installed over 7dd4dfe's builds**, with the maintainer's click and
+  password: the laptop's setup, `/SILENT`, exit 0 in 16 s, the AIO
+  connected again 13 s after it dropped; on the AIO an upgrade from
+  1.2.2 to 1.3.0 that touched no other package, exactly three files
+  changed (`link/__init__.py`, the metainfo, the Debian changelog),
+  `dpkg --verify` silent, NRestarts 0, the tray, paste helper and drag
+  picture each a new process, connected again 10 s after the stop, no
+  errors.
+- **Looked at by the maintainer** on both: the window opens from the
+  Start Menu and from the app menu, and the tray icon is there.
+- **The tag `v1.3.0`** on `1900cb7`, on his yes. Published: "Latest",
+  the setup, the `.deb` and `SHA256SUMS`, which both match; the setup
+  scans clean, not signed; the `.deb` holds the same files as the
+  AIO's but for the build's time in its Debian changelog. The release
+  notes are the CHANGELOG's 1.3.0, with the usual footer.
+
 ## 2026-12-30 - the .deb taken away, in CI (`chore/deb-remove-test`)
 
 - **On all five systems the `.deb` installs on** (Ubuntu 20.04, 22.04,
@@ -3305,7 +3349,6 @@ window in front; 6 for Ctrl, Shift, Caps, Alt, nothing held at home, and a
 click past a click-through child (the test window has one on request); 1
 for the frame letting go of keys when it loses the keyboard. Each check
 broken on purpose was caught.
-
 
 ## 2026-10-18 - windows from the AIO (stage 5): built, checked short of the dialog
 

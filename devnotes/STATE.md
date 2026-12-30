@@ -2,7 +2,19 @@
 
 **Last updated:** 2026-12-30
 
-## Now - 1.3.0 (`release/1.3.0`)
+## Now - finishing: production ready
+
+The maintainer (2026-12-30): "I want to finish the development on
+nishro link as soon as possible, production ready version." What that
+takes, his choice: 1.3.0 published (done, below); then only what would
+hurt people using it - the `.deb` taken away cleanly (CI, done), the
+laptop's sleep (done: TESTLOG), the memory over some days of use - and
+**code signing**
+(Next - to publish 1.2.0, item 3: his application to SignPath
+Foundation first). No new features: the Linux touchpad, dragging over
+the edge, the GNOME extension and the rest stay ideas.
+
+## Published just before - 1.3.0
 
 The maintainer's choice (2026-12-30): "Prepare 1.3.0" - everything on
 `main` since 1.2.2 (game mode, the clipboard at the paste, the keyboard
@@ -11,9 +23,9 @@ checked again. Version 1.3.0, CHANGELOG and metainfo dated 2026-12-30,
 the file names in the docs, the manual's settings picture. Checked:
 every change by hand on both computers as it came (TESTLOG 2026-12-29
 and 2026-12-30), and 1.2.2 with 1.3.0 linked, on the laptop (TESTLOG).
-Next: CI, the maintainer's merge, the Release workflow by hand, the
-builds installed on both, a look at the window and the tray on each,
-then the tag - on his yes.
+Merged as #98; built by hand, installed on both, the window and the
+tray looked at on each; tagged `v1.3.0` on `1900cb7` on his yes and
+published (TESTLOG 2026-12-30).
 
 ## Merged just before - a paste's progress in a window, with Cancel
 
@@ -192,8 +204,12 @@ window capture.
 
 ## Versions
 
-- **1.3.0 - under way** (`release/1.3.0`, 2026-12-30): see Now.
-- **Published:** v1.2.2, "Latest" (2026-12-28); before it v1.2.1 and
+- **1.3.0 - published 2026-12-30**: the tag `v1.3.0` on `1900cb7`
+  (#98), the maintainer's "Yes, publish 1.3.0" after both computers
+  ran its builds. Game mode, the clipboard at the paste, the keyboard
+  sign, a paste's progress with Cancel (CHANGELOG).
+- **Published:** v1.3.0, "Latest" (2026-12-30); before it v1.2.2
+  (2026-12-28), v1.2.1 and
   v1.2.0 (2026-12-27) and v1.0.1 (2026-09-29).
 - **1.2.1 - published 2026-12-27**: the tag `v1.2.1` on `59fbe6e` (#76),
   the maintainer's "1.2.1 now" (TESTLOG 2026-12-27, late night). One fix. On the AIO, Ubuntu's box said Nishro Link had closed
@@ -738,7 +754,6 @@ window capture.
   AIO.
 - GNOME's Locate Pointer ripple: seen on the AIO at last (2026-12-27,
   F4: two finds in a row, two ripples - TESTLOG 2026-12-27).
-- The real-machine sleep test of the dead-link fix (`6906f09`) is pending.
 - Seen once (0.15.x): control flapping between machines ~3 times a second;
   not seen again.
 - The social preview image must be uploaded by hand (repository Settings).
