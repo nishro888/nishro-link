@@ -2,7 +2,20 @@
 
 **Last updated:** 2026-12-30
 
-## Now - a paste's progress in a window, with Cancel
+## Now - 1.3.0 (`release/1.3.0`)
+
+The maintainer's choice (2026-12-30): "Prepare 1.3.0" - everything on
+`main` since 1.2.2 (game mode, the clipboard at the paste, the keyboard
+sign, a paste's progress and Cancel), with only what changed since 1.2.2
+checked again. Version 1.3.0, CHANGELOG and metainfo dated 2026-12-30,
+the file names in the docs, the manual's settings picture. Checked:
+every change by hand on both computers as it came (TESTLOG 2026-12-29
+and 2026-12-30), and 1.2.2 with 1.3.0 linked, on the laptop (TESTLOG).
+Next: CI, the maintainer's merge, the Release workflow by hand, the
+builds installed on both, a look at the window and the tray on each,
+then the tag - on his yes.
+
+## Merged just before - a paste's progress in a window, with Cancel
 
 The maintainer's look at the sign that says how far (item 5 below, on
 the AIO, 2026-12-30): it works, but he wants "a proper window with proper
@@ -32,6 +45,10 @@ disabled". One pull request each, in order:
    `STOPPED_S` after, no Stream still read, the copy not over - and
    `cancel_stopped` in the helper's timer say `cancel`. A file already
    whole goes through `SHCreateStreamOnFileEx` and is not seen.
+
+All three checked by hand on both computers, with main 7dd4dfe's builds
+(TESTLOG 2026-12-30). Files' message after a Cancel kept, the
+maintainer's choice.
 
 ## Before - a paste's progress in the receiver's own file manager (`feat/paste-progress`)
 
@@ -175,6 +192,7 @@ window capture.
 
 ## Versions
 
+- **1.3.0 - under way** (`release/1.3.0`, 2026-12-30): see Now.
 - **Published:** v1.2.2, "Latest" (2026-12-28); before it v1.2.1 and
   v1.2.0 (2026-12-27) and v1.0.1 (2026-09-29).
 - **1.2.1 - published 2026-12-27**: the tag `v1.2.1` on `59fbe6e` (#76),

@@ -1,6 +1,6 @@
 # Nishro Link user manual
 
-**Version 1.2** · for Windows 10/11 and Linux (Ubuntu, Debian and others)
+**Version 1.3** · for Windows 10/11 and Linux (Ubuntu, Debian and others)
 
 Nishro Link lets one mouse and keyboard work several computers. Push the pointer
 off the edge of one screen and it appears on the next computer's; type, and the
@@ -87,7 +87,7 @@ The full list, with what has been tested, is in [requirements](requirements.md).
 
 ## 3. Installing on Windows
 
-1. Download **`NishroLink-Setup-1.2.2.exe`** from the
+1. Download **`NishroLink-Setup-1.3.0.exe`** from the
    [releases page](https://github.com/nishro888/nishro-link/releases/latest).
 2. Run it. Windows asks once for permission to make changes; choose **Yes**.
 
@@ -136,13 +136,13 @@ More detail: [install-windows.md](install-windows.md).
 
 ### Ubuntu, Debian, Linux Mint, Pop!_OS and others
 
-1. Download **`nishro-link_1.2.2_all.deb`** from the
+1. Download **`nishro-link_1.3.0_all.deb`** from the
    [releases page](https://github.com/nishro888/nishro-link/releases/latest).
 2. Install it. Either double-click it (Ubuntu's App Center opens and installs
    it), or in a terminal:
 
    ```bash
-   sudo apt install ./nishro-link_1.2.2_all.deb
+   sudo apt install ./nishro-link_1.3.0_all.deb
    ```
 
 3. **Log out and back in once.** Nishro Link reads the keyboard and mouse
