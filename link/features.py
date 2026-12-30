@@ -63,7 +63,9 @@ FEATURES = (
             "Copied, Cut, Pasted: a small sign at the arrow for a second. On "
             "Windows it costs nothing worth counting; on Linux it keeps the "
             "small helper running, as dragging files does."),
-    Feature("keyboard_sign", "Keyboard sign", True, sys.platform == "win32",
+    # Off until switched on (2026-12-30, the maintainer: "no needed, you can
+    # keep it but can be enabled/disabled, by default disabled").
+    Feature("keyboard_sign", "Keyboard sign", False, False,
             "Keyboard \u2192 aio by the arrow for a second, when the typing "
             "moves to another computer. It costs what the signs above do."),
 )

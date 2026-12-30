@@ -1156,7 +1156,10 @@ looking.
   older computer shows nothing. One comparison on the input's way
   (Node._apply), and the drawing on a thread of its own. Its own switch:
   a sign at every crossing is more than Copied, and someone may want one
-  and not the other.
+  and not the other. **Off until switched on** (2026-12-30, the
+  maintainer, after using it: "no needed, you can keep it but can be
+  enabled/disabled, by default disabled") - a sign at every crossing is
+  noticed at first and in the way after; whoever wants it switches it on.
 
 ---
 
