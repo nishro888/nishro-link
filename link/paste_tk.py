@@ -43,6 +43,8 @@ import threading
 import time
 import urllib.parse
 
+from .clip import PROMISE_MARK
+
 POLL_MS = 100
 KINDS = ("files",)              # what this helper offers to hold (paste.py's hello):
 HOLDS = ("files", "text")       # what it can - text kept for a desktop that reads no copy
@@ -91,6 +93,12 @@ def serve(root, kind: str, answers: dict, text_answer: str) -> None:
     for kind_type, fmt in want.items():
         root.tk.call("selection", "handle", "-selection", "CLIPBOARD", "-type", kind_type,
                      "-format", fmt, root._w, answers.get(kind_type, text_answer))
+    if PROMISE_MARK in answers:
+        # With every promise: the service finds it in the clipboard's list of
+        # types while the promise is there (clip.marked), whatever this
+        # program has or has not said. The list Tk answers itself.
+        root.tk.call("selection", "handle", "-selection", "CLIPBOARD", "-type", PROMISE_MARK,
+                     "-format", "STRING", root._w, answers[PROMISE_MARK])
 
 
 class Promise:
@@ -370,10 +378,17 @@ def run(ch) -> int:
             return text[offset:offset + length]
         return answer
 
+    def mark(offset, length):
+        promise = now["promise"]            # its number: what the mark holds
+        text = "" if promise is None else str(promise.seq)
+        offset, length = int(offset), int(length)
+        return text[offset:offset + length]
+
     # Each answer made a Tcl command once; a promise only chooses which of
     # them the clipboard has (serve) - not one more command for every copy.
     answers = {"x-special/gnome-copied-files": root.register(handler(gnome_copied)),
-               "text/uri-list": root.register(handler(uri_list))}
+               "text/uri-list": root.register(handler(uri_list)),
+               PROMISE_MARK: root.register(mark)}
     text_answer = root.register(handler(None))
     serve(root, "files", answers, text_answer)
 

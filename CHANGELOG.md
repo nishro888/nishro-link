@@ -10,6 +10,14 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+### Fixed
+- **On Linux, copies stopped going to the other computer** after files
+  copied there had been put on its clipboard, until Nishro Link was
+  restarted. It waited for its paste helper to say that something else had
+  been copied, and that word could be lost. Now, when the pointer leaves
+  the computer or a copy key is pressed, it asks the clipboard itself - and
+  starts the helper again if the helper does not answer.
+
 ## [1.3.0] - 2026-12-30
 
 Works with every 1.x.

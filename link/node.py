@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 
 from . import features, files, keymap, pairing, protocol, runtime, secure, signs, winmove
 from .baton import Arbiter, BatonState, ClaimDetector, Grant, now_ms
-from .clip import ClipboardSync
+from .clip import NO_ANSWER, ClipboardSync
 from .motion import Cursor, exits, to_pixels
 from .desk import Desk, beside, normal_parts
 from .reconnect import Backoff, SessionStore
@@ -2037,6 +2037,7 @@ class Node:
         sync.files_tops = self._clip_files_tops
         sync.deliver = self._clip_deliver
         sync.ours = self._clip_ours
+        sync.unsaid = self._clip_unsaid
         sync.images = lambda: self.copy_images
 
     # How many copies of files are still offered: an older one asked for
@@ -2066,6 +2067,22 @@ class Node:
 
     def _clip_ours(self) -> bool:
         return self.paste is not None and self.paste.owned()
+
+    def _clip_unsaid(self, on) -> bool:
+        """The clipboard says our promise is not on it (clip.marked: False),
+        or whoever holds it does not answer (NO_ANSWER) - and the paste
+        helper said neither. Gone: let go of, and the clipboard is read.
+        No answer: the helper is stuck, and is started over - unless a paste
+        is taking from it (PasteBroker.fresh). True if the clipboard is free
+        to read now. On the clipboard's thread."""
+        paste = self.paste
+        if paste is None:
+            return False
+        if on is False:
+            return paste.left_unsaid()
+        if on == NO_ANSWER:
+            return paste.fresh("it did not answer for the clipboard", unless_busy=True)
+        return False
 
     def _clip_files_tops(self, seq: int):
         offer = self.file_offers.get(seq)
