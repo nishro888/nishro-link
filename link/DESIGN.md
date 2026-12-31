@@ -689,6 +689,19 @@ when its item cannot come, or when the fetch has not moved for a minute; if
 the watching itself fails, everything held is let through. Where fanotify
 cannot be had, or a name would clash, files are promised as before.
 
+**A promise's end is checked, not only told.** The node reads nothing of a
+clipboard holding its own promise - reading it would fetch the copy and send
+it back - and learns from the helper that something else was copied
+(`released`). Seen on the AIO (2026-12-31): that word never came, and for 14
+minutes nothing copied there went over, until the service was restarted. So
+on Linux the helper's promise carries a type of its own among the
+clipboard's (`clip.PROMISE_MARK`), and at the moments a copy matters - the
+pointer leaving, a copy key - the node asks the X11 clipboard's list of
+types, which the helper answers without being asked for any file
+(`clip.marked`). No mark: the promise is let go of, and the clipboard read.
+No answer: the helper is stuck, and is started over (`PasteBroker.fresh`) -
+unless a paste is taking from it. Any doubt leaves the promise in place.
+
 ### Moved windows — a separate channel, and a process with a screen
 
 A window's program stays where it is; the window is shown, and driven, on the

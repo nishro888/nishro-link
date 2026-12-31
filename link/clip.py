@@ -96,6 +96,12 @@ READ_TYPE = {"wl": lambda t: ["wl-paste", "--no-newline", "--type", t],
              "xclip": lambda t: ["xclip", "-selection", "clipboard", "-t", t, "-o"]}
 WRITE_FILES = {"wl": ["wl-copy", "--type", GNOME_FILES],
                "xclip": ["xclip", "-selection", "clipboard", "-t", GNOME_FILES, "-i"]}
+# Listed with every promise the Linux paste helper puts on the clipboard
+# (paste_tk), and by nothing else: found among the clipboard's types
+# (marked), it says the promise is still what the clipboard holds.
+PROMISE_MARK = "application/x-nishro-link-promise"
+NO_ANSWER = "no answer"               # marked(): the clipboard's owner said nothing
+MARK_S = 5.0
 
 
 def parse_file_list(text: str) -> list:
@@ -329,6 +335,39 @@ def from_wire(value):
     return value
 
 
+def marked():
+    """Is a promise of the paste helper what this clipboard holds - its
+    PROMISE_MARK among the clipboard's types? True or False; NO_ANSWER if
+    whoever holds the clipboard did not answer in time; None where this
+    cannot be asked.
+
+    Seen on the AIO (2026-12-31): files copied on the laptop were promised
+    there, and from then on nothing copied on the AIO reached the laptop -
+    for 14 minutes, until its service was restarted. The service reads
+    nothing of a clipboard that holds its own promise, until the helper says
+    something else was copied there; that word never came, and nothing said
+    why. Asked of the clipboard, the answer does not depend on it.
+
+    Through X11 only (xclip), the clipboard the helper holds: GNOME's
+    Wayland one is joined to it, and the helper answers the list of types
+    itself - a look that asks it for no file, so nothing is fetched. Any
+    doubt is None: the promise is taken to be there, as before, because
+    reading it would fetch the copy, and send it back to where it came from."""
+    if sys.platform == "win32":
+        return None
+    try:
+        if "xclip" not in _tools():
+            return None
+        r = _run(TYPES["xclip"], capture_output=True, text=True, timeout=MARK_S)
+    except subprocess.TimeoutExpired:
+        return NO_ANSWER
+    except Exception:
+        return None
+    if r.returncode != 0:
+        return None                   # nothing listed: no display, or nobody holds it
+    return PROMISE_MARK in r.stdout.split()
+
+
 def sequence():
     """A cheap "has the clipboard changed?" counter, or None if unavailable.
 
@@ -349,9 +388,16 @@ class ClipboardSync:
     """The lazy-clipboard state machine. I/O is injected, so it is testable."""
 
     def __init__(self, node: str, read=get, write=set, seq_fn=sequence,
-                 max_bytes: int = MAX_BYTES, max_image_bytes: int = MAX_IMAGE_BYTES):
+                 max_bytes: int = MAX_BYTES, max_image_bytes: int = MAX_IMAGE_BYTES,
+                 marked=None):
         self.node = node
         self._read = read
+        # Whether the paste helper's promise is still on the clipboard,
+        # asked of the clipboard itself (the module's marked) - for this
+        # computer's own clipboard only: one read through another program,
+        # or a test's, is never asked about the real one.
+        self._marked = marked if marked is not None else (
+            globals()["marked"] if read is get else (lambda: None))
         self._write = write
         self._seq_fn = seq_fn
         self.max_bytes = max_bytes
@@ -377,8 +423,11 @@ class ClipboardSync:
         # again each tick - nothing is fetched meanwhile), False if it cannot
         # hold that kind - then they are fetched as before. ours() -> True
         # while that promise is what the clipboard holds: not read here.
+        # unsaid(marked's answer) -> True if the promise was found gone
+        # with no word from the helper, and has been let go of: read on.
         self.offer_paste = None
         self.ours = None
+        self.unsaid = None
         # Text and images go the same way: offer_paste(the announcement, of
         # the one kind offered) -> True if a helper holds it; then a paste
         # asks (`_clipask`), and what comes is handed to it:
@@ -455,6 +504,18 @@ class ClipboardSync:
             self._promise_came = None
         return out
 
+    def _gone_unsaid(self, force: bool) -> bool:
+        """At a look that matters - the pointer leaving, a copy key; never
+        at every tick - the clipboard itself is asked whether our promise is
+        still there (marked). Gone, and never said: the node lets go of it
+        (unsaid) and the clipboard is read, so what was copied goes over."""
+        if not force or self.unsaid is None:
+            return False
+        on = self._marked()
+        if on is None or on is True:
+            return False
+        return bool(self.unsaid(on))
+
     def promise_came(self):
         """Who copied the text or image promised on this clipboard, once a
         paste here has brought it - else None. A paste after that is one
@@ -462,7 +523,7 @@ class ClipboardSync:
         return self._promise_came
 
     def _poll(self, force: bool) -> list:
-        if self.ours is not None and self.ours():
+        if self.ours is not None and self.ours() and not self._gone_unsaid(force):
             # Our own promise of files from over there. Reading it would be
             # reading ourselves - and on Linux would start fetching them. The
             # change counter is left alone: what is copied after it, once it

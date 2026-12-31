@@ -3,13 +3,14 @@ GNOME's Files is handed, that a paste asks for the copy once, and when the
 staged files can no longer be in use. Answering the real clipboard needs
 GNOME's, and is for the AIO."""
 import json
+import sys
 import threading
 import time
 import types
 
 import pytest
 
-from link import paste_tk
+from link import clip, paste_tk
 
 
 def test_files_is_handed_a_copy_of_file_addresses_never_a_move():
@@ -235,10 +236,39 @@ def test_a_text_promise_is_done_with_as_soon_as_it_leaves_the_clipboard():
     assert promise.finished(100.0)
 
 
+class Recorded:
+    """Tk as serve() uses it: each `selection handle` written down, type ->
+    the command that answers it."""
+
+    _w = "."
+
+    def __init__(self):
+        self.handled = {}
+        self.tk = self
+
+    def call(self, *args):
+        args = list(args)
+        self.handled[args[args.index("-type") + 1]] = args[-1]
+
+
+def test_every_promise_carries_the_mark_the_service_looks_for():
+    """The service asks the clipboard's list of types for it (clip.marked):
+    it says the promise is still there, whatever this program has said."""
+    root = Recorded()
+    answers = {"x-special/gnome-copied-files": "f", "text/uri-list": "u",
+               clip.PROMISE_MARK: "m"}
+    for kind in ("files", "text"):
+        paste_tk.serve(root, kind, answers, "t")
+        assert root.handled[clip.PROMISE_MARK] == "m"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "On Windows, Tk taking the CLIPBOARD selection empties the real "
+    "clipboard (devnotes/LESSONS.md); this helper is Linux's"))
 def test_tk_lists_only_the_kind_on_offer_and_asks_for_it_only_when_read():
     """Tk's own selection, read from the same program - which Tk answers
-    itself, on every system: the real `selection handle`, its removal with
-    an empty command, and the answer asked for only by a read."""
+    itself: the real `selection handle`, its removal with an empty command,
+    and the answer asked for only by a read."""
     tk = pytest.importorskip("tkinter")
     try:
         root = tk.Tk()
@@ -250,10 +280,11 @@ def test_tk_lists_only_the_kind_on_offer_and_asks_for_it_only_when_read():
         answers = {t: root.register(lambda o, n, t=t: read.append(t) or "file:///x"[int(o):])
                    for t in ("x-special/gnome-copied-files", "text/uri-list")}
         text = root.register(lambda o, n: read.append("text") or "সালাম"[int(o):int(o) + int(n)])
+        answers[clip.PROMISE_MARK] = root.register(lambda o, n: read.append("mark") or "7")
         paste_tk.serve(root, "text", answers, text)
         root.selection_own(selection="CLIPBOARD")
         targets = set(str(root.selection_get(selection="CLIPBOARD", type="TARGETS")).split())
-        assert {"UTF8_STRING", "STRING"} <= targets
+        assert {"UTF8_STRING", "STRING", clip.PROMISE_MARK} <= targets
         assert not targets & {"x-special/gnome-copied-files", "text/uri-list"}
         assert read == [], "listing what is there asks for none of it"
         assert root.selection_get(selection="CLIPBOARD", type="UTF8_STRING") == "সালাম"
@@ -261,6 +292,8 @@ def test_tk_lists_only_the_kind_on_offer_and_asks_for_it_only_when_read():
         paste_tk.serve(root, "files", answers, text)
         targets = set(str(root.selection_get(selection="CLIPBOARD", type="TARGETS")).split())
         assert "x-special/gnome-copied-files" in targets and "UTF8_STRING" not in targets
+        assert clip.PROMISE_MARK in targets
+        assert "mark" not in read, "the list asks for none of it, the mark either"
     finally:
         root.destroy()
 

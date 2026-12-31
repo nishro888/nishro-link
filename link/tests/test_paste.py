@@ -45,6 +45,7 @@ class FakeHelper:
         broker.ready(), before launch() has returned with it. Seen on CI's
         Windows runner: a test found its list still empty (2026-12-25)."""
         self.got = []
+        self.ended = False              # its process ended (paste._end)
         if listed is not None:
             listed(self)
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
@@ -66,6 +67,11 @@ class FakeHelper:
             if msg is None:
                 return
             self.got.append(msg)
+
+    def terminate(self):
+        """Its process ended: its end of the connection goes with it."""
+        self.ended = True
+        self.ch.close()
 
     def kinds(self):
         return [m["t"] for m in self.got]
@@ -2456,3 +2462,83 @@ def test_two_computers_copies_of_the_same_number_are_two_promises(broker, monkey
     wait_for(lambda: helper.value(first["seq"]) is not None, "the AIO's text to its paste")
     assert helper.value(first["seq"]) == "from the aio"
     assert helper.value(second["seq"]) is None
+
+
+# =============================== a promise gone without a word (2026-12-31)
+# Seen on the AIO: files copied on the laptop were promised on its clipboard,
+# and from then on nothing copied on the AIO reached the laptop - for 14
+# minutes, until its service was restarted. The service reads nothing of a
+# clipboard that holds its own promise until the helper says something else
+# was copied, and that word never came. Now, at a look that matters, the
+# clipboard itself is asked (clip.marked).
+def test_a_promise_found_gone_unsaid_is_let_go_of(broker):
+    assert offer_up(broker, {"seq": 5, "from": "aio", "bytes": 10}) is True
+    assert broker.owned()
+    assert broker.left_unsaid() is True
+    assert not broker.owned(), "the clipboard is this computer's to read again"
+    assert broker.left_unsaid() is False, "and there is nothing more to let go of"
+    assert any("did not say so" in m for m in broker.logs)
+
+
+def test_started_over_the_helper_forgets_its_promises_and_another_comes(broker):
+    broker.keep(True)
+    wait_for(broker.ready, "the helper")
+    assert offer_up(broker, {"seq": 5, "from": "aio", "bytes": 10}) is True
+    first = broker.helpers[0]
+    assert broker.fresh("a test") is True
+    assert not broker.owned(), "its promises went with it"
+    wait_for(lambda: first.ended, "its process ended: one that is stuck reads nothing")
+    wait_for(lambda: len(broker.helpers) == 2 and broker.ready(), "another, kept up")
+    assert any("started over - a test" in m for m in broker.logs)
+
+
+def test_a_helper_busy_with_a_paste_is_not_started_over(lone):
+    """A paste waiting for a big copy that has no stand-ins answers
+    nothing else until it has it: busy, not stuck."""
+    broker, node, helper = lone
+    helper.paste(5)
+    wait_for(lambda: node.targets, "the fetch to start")
+    assert broker.fresh("a test", unless_busy=True) is False
+    assert broker.owned() and not helper.ended
+
+
+def _member_holds_the_hubs_files(pair, src):
+    pair.hub_board.copy((clip.FILES, [str(src / "letter.docx")]))
+    pair.wait(lambda: pair.aio.clip._files_waiting, what="the copy announced")
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the member
+    helper = promised(pair, "aio")
+    assert pair.aio.paste.owned()
+    return helper
+
+
+def test_a_copy_on_the_member_goes_over_though_its_helper_never_said_its_promise_left(
+        pair, src):
+    """The AIO, 2026-12-31: its helper holds the laptop's files; text is
+    copied on the AIO, and the helper says nothing of it."""
+    _member_holds_the_hubs_files(pair, src)
+    pair.aio.clip._marked = lambda: True                    # the promise is still there
+    pair.aio_board.copy("written on the aio")
+    pair.hub_cap.sink.on_motion(5000, 0)                    # home to the laptop
+    pair.wait(lambda: pair.aio_core.cursor_is_remote(), what="the pointer home")
+    time.sleep(1.0)                     # the clipboard's ticks (0.4 s) see it leave
+    assert pair.hub_board.text != "written on the aio", \
+        "while the clipboard holds the promise, it is not read"
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over again
+    pair.wait(lambda: not pair.aio_core.cursor_is_remote(), what="the pointer on the aio")
+    time.sleep(1.0)                     # and see it here, so that it leaves again
+    pair.aio.clip._marked = lambda: False                   # gone, and nothing said
+    pair.hub_cap.sink.on_motion(5000, 0)                    # home, where it is pasted
+    pair.wait(lambda: pair.hub_board.text == "written on the aio",
+              what="the member's copy on the hub")
+    assert not pair.aio.paste.owned()
+
+
+def test_a_member_whose_helper_does_not_answer_starts_it_over_and_its_copy_goes(pair, src):
+    helper = _member_holds_the_hubs_files(pair, src)
+    pair.aio.clip._marked = lambda: clip.NO_ANSWER          # stuck, holding the clipboard
+    pair.aio_board.copy("written on the aio")
+    pair.hub_cap.sink.on_motion(5000, 0)
+    pair.wait(lambda: pair.hub_board.text == "written on the aio",
+              what="the member's copy on the hub")
+    pair.wait(lambda: helper.ended, what="the stuck helper's process ended")
+    assert any("started over" in m for m in pair.logs["aio"])

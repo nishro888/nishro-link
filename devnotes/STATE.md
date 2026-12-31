@@ -1,6 +1,6 @@
 # State
 
-**Last updated:** 2026-12-30
+**Last updated:** 2027-01-01
 
 ## Now - finishing: production ready
 
@@ -13,6 +13,15 @@ laptop's sleep (done: TESTLOG), the memory over some days of use - and
 (Next - to publish 1.2.0, item 3: his application to SignPath
 Foundation first). No new features: the Linux touchpad, dragging over
 the edge, the GNOME extension and the rest stay ideas.
+
+**Reported 2027-01-01:** on the AIO, nothing copied there reached the
+laptop for 14 minutes after files from the laptop had been put on its
+clipboard, until its service was restarted (TESTLOG 2026-12-31). The fix:
+the clipboard itself is asked whether the promise is still there
+(`clip.marked`, DESIGN.md section 6). And his ask, "a feature to reset
+connection with connected devices for both devices" - his choices: one
+press on either computer reconnects both and starts their paste helpers
+fresh; in the tray menu and on Home. Next, once the fix is merged.
 
 ## Published just before - 1.3.0
 

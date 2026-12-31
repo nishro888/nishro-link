@@ -67,6 +67,7 @@ REST_S = 10.0                   # a helper nothing needs is let go of after this
 REVIVE_S = 2.0                  # a helper kept up that went is started again after this
 REVIVE_MAX_S = 300.0            # long - and, while none can start, less often, up to this
 UP_S = 60.0                     # up this long, a helper had worked; one gone sooner had not
+END_S = 2.0                     # a helper started over goes by itself within this, or is ended
 # offer(): no helper is up yet. One is being started, in the background; the
 # caller keeps the copy and offers it again (clip.py, each tick) - nothing is
 # fetched meanwhile: "shouldn't start copying unless user [does] it" (the
@@ -366,6 +367,52 @@ class PasteBroker:
         """Is our promise what this clipboard holds? Then reading it here
         would be reading our own - and on Linux would start the fetch."""
         return self._current is not None
+
+    def left_unsaid(self) -> bool:
+        """The promise this clipboard was taken to hold is not on it any
+        more (clip.marked), and the helper never said so (`released`):
+        taken as said, so the clipboard is read again. True if there was
+        one. From the clipboard's thread."""
+        with self._lock:
+            seq, self._current = self._current, None
+        if seq is None:
+            return False
+        self.log("clipboard: something else was copied here and the paste helper"
+                 " did not say so - read now")
+        return True
+
+    def fresh(self, why: str, unless_busy: bool = False) -> bool:
+        """The helper started over, as a restart of the service would: every
+        promise forgotten, the helper up ended - its connection closed, and
+        its process a moment later if it has not gone (_end) - and another
+        started if one is kept up (keep). True if it was done.
+
+        `unless_busy`: not while a paste takes from the promise on the
+        clipboard - one waiting for a big copy that has no stand-ins answers
+        nothing else until it has it, and is not stuck."""
+        with self._lock:
+            if self._stopped:
+                return False
+            if unless_busy and self._busy():
+                return False
+            old = self._forget_all()
+            ch, self._ch = self._ch, None
+            proc, self._proc = self._proc, None
+            keep = self._keep
+        self._remove(old)
+        if ch is not None:
+            ch.close()
+        if proc is not None:
+            threading.Thread(target=_end, args=(proc,), daemon=True, name="paste-end").start()
+        self.log("clipboard: the paste helper was started over - " + why)
+        if keep:
+            self.ensure()
+        return True
+
+    def _busy(self) -> bool:
+        """Is a paste taking from the promise on the clipboard? Lock held."""
+        copy = self._copies.get(self._current) if self._current is not None else None
+        return copy is not None and copy.fetching and not copy.over()
 
     def holds_values(self) -> bool:
         """Does the helper hold text and images from over there as promises,
@@ -1005,6 +1052,29 @@ class PasteBroker:
     def _remove(folders) -> None:
         for folder in folders:
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _end(proc) -> None:
+    """A helper's process ended if it is still there END_S after its
+    connection closed. One that works goes by itself then, closing its
+    windows; one that is stuck cannot read that it has closed (LESSONS:
+    never kill a helper first). Popen on Linux (runuser, which passes the
+    signal on to the helper), winsvc's process on Windows, or a test's."""
+    time.sleep(END_S)
+    poll, alive = getattr(proc, "poll", None), getattr(proc, "alive", None)
+    try:
+        if (poll is not None and poll() is not None) or (alive is not None and not alive()):
+            return                      # it went
+    except Exception:
+        return
+    for name in ("terminate", "kill"):
+        end = getattr(proc, name, None)
+        if end is not None:
+            try:
+                end()
+            except Exception:
+                pass                    # gone already
+            return
 
 
 # ------------------------------------------------------------------- start

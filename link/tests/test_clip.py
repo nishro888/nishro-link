@@ -1231,3 +1231,96 @@ def test_an_answer_from_another_computer_never_goes_to_a_paste_waiting_here():
     s.on_message(dict(protocol.clipdata(2, clip.IMAGE, 0, 1, png), **{"from": "aio"}))
     assert s.handed == [], "the AIO's image went to desktop-1's paste"
     assert b.text == (clip.IMAGE, b"\x89PNG")
+
+
+# =============================== a promise gone without a word (2026-12-31)
+# Seen on the AIO: its helper held the laptop's files, and for 14 minutes
+# nothing copied on the AIO went over - the helper never said the promise
+# had left the clipboard. At a look that matters, the clipboard is asked.
+def holding(answer):
+    """A clipboard holding our promise, as far as the node knows, until it
+    is let go of (Node._clip_unsaid); the clipboard's own answer (marked)
+    is `answer`; what the node was told, in `s.told`."""
+    s, b = sync(native=False, marked=lambda: answer)
+    s.told, held = [], {"on": True}
+    s.ours = lambda: held["on"]
+
+    def unsaid(on):
+        s.told.append(on)
+        if on is False:
+            held["on"] = False
+            return True
+        return False                    # stuck, but busy with a paste: kept
+    s.unsaid = unsaid
+    return s, b
+
+
+def test_a_promise_gone_unsaid_is_found_when_the_pointer_leaves():
+    s, b = holding(False)
+    b.copy("copied on the aio")
+    assert s.poll() == [] and b.reads == 0, "a tick reads nothing while it is held"
+    assert s.told == [], "nor asks the clipboard: only a look that matters does"
+    m = only(s.poll(force=True), "clipmeta")
+    assert s.told == [False]
+    assert m and m[0]["formats"] == ["text"], "and what was copied goes over"
+
+
+@pytest.mark.parametrize("answer", [True, None])
+def test_while_the_promise_is_there_or_cannot_be_asked_about_it_is_not_read(answer):
+    """Reading it would fetch the copy, and send it back where it came from."""
+    s, b = holding(answer)
+    b.copy("x")
+    assert s.poll(force=True) == [] and b.reads == 0
+    assert s.told == []
+
+
+def test_a_holder_that_does_not_answer_is_told_and_its_promise_kept_while_busy():
+    s, b = holding(clip.NO_ANSWER)
+    b.copy("x")
+    assert s.poll(force=True) == [] and b.reads == 0
+    assert s.told == [clip.NO_ANSWER]
+
+
+def test_a_clipboard_read_through_another_program_never_asks_the_real_one(monkeypatch):
+    monkeypatch.setattr(clip, "marked", lambda: pytest.fail("the real clipboard was asked"))
+    s, b = sync()
+    assert s._marked() is None
+    assert ClipboardSync("aio")._marked is clip.marked, "this computer's own is"
+
+
+def test_the_mark_among_the_clipboards_types_says_the_promise_is_there(monkeypatch):
+    _linux_tools(monkeypatch, [("TARGETS", "TARGETS\nx-special/gnome-copied-files\n"
+                                           + clip.PROMISE_MARK + "\n")])
+    assert clip.marked() is True
+
+
+def test_without_the_mark_the_promise_is_not_there(monkeypatch):
+    calls = _linux_tools(monkeypatch, [("TARGETS", "TARGETS\nUTF8_STRING\ntext/plain\n")])
+    assert clip.marked() is False
+    assert [cmd for cmd, _ in calls] == [clip.TYPES["xclip"]], "the list only: nothing read"
+
+
+def test_a_holder_that_does_not_answer_is_said(monkeypatch):
+    import subprocess
+    _linux_tools(monkeypatch, [])
+
+    def stuck(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+    monkeypatch.setattr(clip.subprocess, "run", stuck)
+    assert clip.marked() == clip.NO_ANSWER
+
+
+def test_a_list_that_failed_tells_nothing(monkeypatch):
+    import subprocess
+    _linux_tools(monkeypatch, [])
+    monkeypatch.setattr(clip.subprocess, "run",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout=""))
+    assert clip.marked() is None
+
+
+def test_only_the_x11_clipboard_is_asked(monkeypatch):
+    _linux_tools(monkeypatch, [])
+    monkeypatch.setattr(clip, "_tools", lambda: ("wl",))
+    assert clip.marked() is None
+    monkeypatch.setattr(clip.sys, "platform", "win32")
+    assert clip.marked() is None

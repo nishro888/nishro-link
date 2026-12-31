@@ -4,6 +4,27 @@ Newest first. What was run, on what, and what came out - so a result is not
 re-earned, and a failure is not repeated. Machines: "the laptop" (Windows 10,
 the hub) and "the AIO" (Ubuntu 26.04, GNOME, Wayland).
 
+## 2026-12-31 - on the AIO, copies stopped going over (reported 2027-01-01)
+
+The maintainer: "copy fron aio and paste here didn't work, so i had to
+manually restart the aio nishro link". Both computers on 1.3.0. From the
+laptop's log and the AIO's journal (read-only, through the bridge):
+- 23:05:52 the AIO's last copy that arrived (text, 42 bytes), pasted on
+  the laptop at 23:05:57.
+- 23:06:22 the laptop copied a file (9 KB); the pointer went to the AIO
+  at 23:06:51, and 0.4 s later the AIO's service said "the files laptop
+  copied are ready to paste here": the promise on its clipboard.
+- Then, for 13.7 minutes, not one clipboard line on either computer - no
+  error, warning, Traceback, helper start or stop - while the pointer
+  crossed back and forth many times. The file was never pasted.
+- 23:20:36 his restart (a clean systemd stop and start); linked 23:20:42,
+  and at once the AIO's clipboard went over, and was pasted at 23:20:55.
+- The paste helper writes no log of its own, so whether it lost the
+  "released", or the service never read it, the logs cannot tell. Either
+  way the service read nothing of its own clipboard while it took the
+  promise to be there (`PasteBroker.owned`), and a link dropped and made
+  again does not change that: only the helper's end does.
+
 ## 2026-12-30 - the cross-version check as a tool (`tools/crossversion/`)
 
 The harness that checked 1.3.0 against 1.2.2 before the release, moved

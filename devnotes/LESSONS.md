@@ -186,6 +186,13 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   answers "only when asked" is asked at once: promising text there brings
   it at the copy. Read the desktop's own source before counting on lazy
   clipboard data (2026-12-29).
+- **A test of the Linux paste helper with a real Tk ran on Windows too.**
+  `test_tk_lists_only_the_kind_on_offer...` (2026-12-29) took the CLIPBOARD
+  selection, which on Windows empties the real clipboard (further down) -
+  in every run of the whole suite on the laptop. Found 2027-01-01, while
+  adding to it. **Works:** a test that touches something real of the
+  person's is skipped where the code it tests never runs; look in this file
+  for the resource before writing one.
 - **A real clipboard already holds something.** The first text test waited
   for CF_UNICODETEXT to be there - and the laptop's clipboard had text
   already, so it read that, before the promise was put (2026-12-29).
