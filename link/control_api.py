@@ -339,6 +339,9 @@ class ControlAPI:
             # working should not have to remember a key combination.
             self.node._act(self.node.core.local_failsafe)
             return {"ok": True}
+        if path == "/api/reconnect":
+            # Every link made again, both ends' paste helpers fresh (Node.reconnect).
+            return {"ok": True, "links": self.node.reconnect()}
         if path == "/api/pair":
             return self._pair(body)
         if path == "/api/join":

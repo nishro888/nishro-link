@@ -578,6 +578,15 @@ class App:
         # it is laid out, which _fit_overview may be in the middle of.
         self._stat_fixed = (dot.winfo_reqwidth() + DOT_GAP + title.winfo_reqwidth()
                             + self._tip_w + stat.edge)
+        # Reconnect (Node.reconnect), under what it acts on - not beside
+        # Release input, where a third button made the Control card too wide
+        # to stand beside this one in Linux's font (the maintainer's choice,
+        # 2027-01-01).
+        self.btn_reconnect = Button(stat.body, kit, "Reconnect", self._reconnect,
+                                    kind="secondary", small=True)
+        self.btn_reconnect.pack(anchor="w", pady=(12, 0))
+        Tooltip(self.btn_reconnect, kit, "Connect to the other computers again, "
+                                         "fresh - here and there")
         self._metrics.pack(fill="x", pady=12)
         self._prev_card.pack(fill="x")
         return page
@@ -1742,6 +1751,17 @@ class App:
         self.api.command("/api/release", {})
         self._say("Released - this machine's mouse and keyboard are yours again.",
                   self.C["ok"])
+        self._poll_now()
+
+    def _reconnect(self) -> None:
+        r = self.api.command("/api/reconnect", {}) or {}
+        if r.get("error"):
+            self._say(r["error"], self.C["bad"])
+        elif r.get("links"):
+            self._say("Reconnecting…", self.C["ok"])
+        else:
+            self._say("Not connected to another computer - the clipboard starts fresh.",
+                      self.C["ok"])
         self._poll_now()
 
     def _add_device(self, start=None) -> None:

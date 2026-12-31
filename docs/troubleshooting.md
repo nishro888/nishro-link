@@ -143,6 +143,9 @@ and the log on the computer you paste on says why. Otherwise:
   to that person's Desktop, in **Nishro Link Files**.
 - **Both computers need 1.2 or later.** An older one neither offers nor
   fetches files; text and images still work.
+- **Still stuck?** Choose **Reconnect**, on Home or in the tray icon's menu,
+  on either computer: both connect again and start their clipboard fresh,
+  without a restart. Then copy and paste again.
 
 ## A window did not move
 

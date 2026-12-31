@@ -530,7 +530,15 @@ HUB_ONLY = frozenset({"baton", "layout", "roster", "welcome", "removed",
                       "game"})
 
 # Answered on the link they arrived on, never routed or relayed.
-HOP_LOCAL = frozenset({"ping", "pong", "err", "ka"})
+HOP_LOCAL = frozenset({"ping", "pong", "err", "ka", "reconnect"})
+
+
+def reconnect() -> dict:
+    """Reconnect was chosen at the other end of this link, which drops it
+    now: drop it too, start the paste helper fresh, and link again
+    (Node.reconnect). New after 1.3 - an older computer takes no notice,
+    and only sees its link drop."""
+    return {"t": "reconnect"}
 
 
 def find(screen: str, nx: float, ny: float) -> dict:

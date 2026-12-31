@@ -177,6 +177,7 @@ def menu(st: dict) -> list:
         {"kind": "check", "label": "Sharing", "action": "sharing",
          "checked": bool(st["sharing"]), "enabled": live},
         {"kind": "item", "label": "Release input", "action": "release", "enabled": live},
+        {"kind": "item", "label": "Reconnect", "action": "reconnect", "enabled": live},
         {"kind": "check", "label": "Lite mode", "action": "lite",
          "checked": bool(st.get("lite")), "enabled": live},
         {"kind": "check", "label": "Game mode", "action": "game",
@@ -396,13 +397,15 @@ class Tray:
     def act(self, action) -> None:
         try:
             api = self.api
-            if action in ("sharing", "release", "lite", "game") and api is None:
+            if action in ("sharing", "release", "reconnect", "lite", "game") and api is None:
                 return
             if action == "sharing":
                 on = not (self.st or {}).get("sharing")
                 api.command("/api/enable" if on else "/api/disable", {})
             elif action == "release":
                 api.command("/api/release", {})
+            elif action == "reconnect":
+                api.command("/api/reconnect", {})
             elif action == "game":
                 api.command("/api/game", {"on": not (self.st or {}).get("game")})
             elif action == "lite":

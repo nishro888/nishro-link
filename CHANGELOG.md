@@ -10,6 +10,15 @@ change the protocol, and a group had to run the same minor version.
 
 ## [Unreleased]
 
+### Added
+- **Reconnect**, on Home under **Status** and in the tray icon's menu. When
+  copy and paste or anything else between the computers seems stuck, one
+  press on either computer makes both drop their link and connect again, in
+  a few seconds, each with its clipboard started fresh - what a restart of
+  Nishro Link on both did, without the restart. A computer on 1.3 or before
+  takes no notice of the request: it only sees its link drop, and connects
+  again.
+
 ### Fixed
 - **On Linux, copies stopped going to the other computer** after files
   copied there had been put on its clipboard, until Nishro Link was

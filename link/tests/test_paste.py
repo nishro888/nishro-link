@@ -2542,3 +2542,46 @@ def test_a_member_whose_helper_does_not_answer_starts_it_over_and_its_copy_goes(
               what="the member's copy on the hub")
     pair.wait(lambda: helper.ended, what="the stuck helper's process ended")
     assert any("started over" in m for m in pair.logs["aio"])
+
+
+# ======================================================= Reconnect (2027-01-01)
+# Asked for: "a feature to reset connection with connected devices for both
+# devices" - after the AIO's clipboard had stuck until its service was
+# restarted, which a link dropped alone would not have cleared.
+def _linked_again(pair, old_hub, old_aio):
+    pair.wait(lambda: pair.hub.ch is not None and pair.aio.ch is not None
+              and pair.hub.ch is not old_hub and pair.aio.ch is not old_aio,
+              timeout=10, what="both linked again")
+
+
+@pytest.mark.parametrize("on", ["hub", "aio"])
+def test_reconnect_on_either_computer_links_both_again_with_fresh_helpers(pair, src, on):
+    _member_holds_the_hubs_files(pair, src)
+    old_hub, old_aio = pair.hub.ch, pair.aio.ch
+    assert getattr(pair, on).reconnect() == 1
+    _linked_again(pair, old_hub, old_aio)
+    assert not pair.aio.paste.owned(), "the member's helper started fresh, its promise gone"
+    for who in ("hub", "aio"):
+        assert any("started over" in m for m in pair.logs[who]), who
+
+
+def test_an_older_computer_only_sees_its_link_drop_and_links_again(pair, monkeypatch):
+    monkeypatch.setattr(pair.aio, "_reconnect_asked", lambda name, ch: None)
+    old_hub, old_aio = pair.hub.ch, pair.aio.ch
+    assert pair.hub.reconnect() == 1
+    _linked_again(pair, old_hub, old_aio)
+    assert not any("started over" in m for m in pair.logs["aio"])
+
+
+def test_a_copy_goes_over_after_a_reconnect(pair, src):
+    _member_holds_the_hubs_files(pair, src)
+    old_hub, old_aio = pair.hub.ch, pair.aio.ch
+    pair.aio.reconnect()
+    _linked_again(pair, old_hub, old_aio)
+    pair.hub_cap.sink.on_pointer(0, 384, -5, 0)            # over to the member
+    pair.wait(lambda: not pair.aio_core.cursor_is_remote(), what="the pointer on the aio")
+    time.sleep(1.0)                     # the clipboard's ticks see it here
+    pair.aio_board.copy("written on the aio")
+    pair.hub_cap.sink.on_motion(5000, 0)                    # home, where it is pasted
+    pair.wait(lambda: pair.hub_board.text == "written on the aio",
+              what="the member's copy on the hub")

@@ -2777,6 +2777,47 @@ class Node:
             self._close_links()          # the read loops notice and clean up
             self._act(self.core.link_lost)
 
+    def reconnect(self) -> int:
+        """Every link dropped and made again, and the paste helper started
+        fresh - here, and at the other end of each link, which is told
+        first (protocol.reconnect) - as a restart of Nishro Link would,
+        with it left running. A computer older than this only sees its link
+        drop, and links again. The one that dials does so at once: after a
+        link that held, Backoff's first try waits nothing.
+
+        Asked for (2027-01-01): "a feature to reset connection with
+        connected devices for both devices", after the AIO's clipboard had
+        stuck until its service was restarted - which a link dropped alone
+        would not have cleared (PasteBroker.fresh does). Never waits: the
+        links close on a thread of their own, each given a second for the
+        word to go first. Returns how many links there were."""
+        with self._links_lock:
+            chans = [l.ch for l in self.links.values()]
+        for ch in chans:
+            try:
+                ch.send(protocol.reconnect())
+            except Exception:
+                pass                    # going already: it drops all the same
+        self._log_async(f"reconnect: {len(chans)} link(s) dropped, to connect again")
+        if self.paste is not None:
+            self.paste.fresh("Reconnect was chosen here")
+        def close_them():
+            for ch in chans:
+                ch.close(flush=1.0)
+        if chans:
+            threading.Thread(target=close_them, daemon=True, name="reconnect").start()
+        return len(chans)
+
+    def _reconnect_asked(self, name: str, ch) -> None:
+        """Reconnect was chosen on `name` (reconnect): this end of the link
+        goes too - so it links again at once, whichever end dials - and the
+        paste helper here starts fresh, as it does there. On that link's
+        reader; nothing here waits."""
+        self._log_async(f"reconnect: {name} asked for it - connecting again")
+        if self.paste is not None:
+            self.paste.fresh(f"{name} chose Reconnect")
+        ch.close()
+
     def stop(self) -> None:
         self._stop = True
         if self.responder is not None:
@@ -5322,6 +5363,8 @@ class Node:
                 l.rtt_ms = self.rtt_ms = (time.perf_counter() - sent) * 1000.0
         elif t == "err":
             self._log(f"{name} says: {msg.get('msg')}")
+        elif t == "reconnect":
+            self._reconnect_asked(name, ch)
         # "ka": arriving was its whole job (and it fed the watchdog above)
 
 

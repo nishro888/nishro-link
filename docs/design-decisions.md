@@ -742,6 +742,7 @@ the same API, so none of them added anything to the engine.
 | **The tray and windows learn of a Quit from a note** in the person's own folder (a time), not a signal | Cross-platform, no process IDs that could be reused, and a tray started afterwards knows the note is older than itself. |
 | **Opening starts a stopped service** | Before, opening with the service stopped ran a second engine in the window's own process, with the person's old settings. |
 | **The dock's right-click menu and `--sharing` / `--find-pointer` / `--release-input`** | Each is a one-shot client: find the service, send one command, exit. They work where there is no tray, and they can be bound to a key. |
+| **Reconnect**, in the window and the tray: on both computers, the link dropped and made again, and the paste helper started fresh | Asked for after copies from the AIO stuck until its service was restarted by hand (2027-01-01). A dropped link alone would not have helped: what stuck was in the paste helper, which outlives every link. One press, on either computer, does what restarting both did, and nothing else stops. It sits under **Status**, what it acts on: a third button beside Release input would have pushed Home's cards into one column on a smaller screen. |
 
 **In one sentence:** the engine is a service and the window a replaceable
 client over a token-protected local API, so the UI can never take the link

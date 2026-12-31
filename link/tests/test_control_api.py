@@ -187,6 +187,12 @@ def test_release_is_the_failsafe_as_a_button(api):
     assert api.node.core.suppress_mouse() is False
 
 
+def test_reconnect_says_how_many_links_it_made_again(api):
+    """Not linked: none - and the paste helper starts fresh all the same
+    (Node.reconnect, tested linked in test_paste)."""
+    assert post(api, "/api/reconnect", {})[1] == {"ok": True, "links": 0}
+
+
 def test_an_unknown_command_is_a_404(api):
     with pytest.raises(urllib.error.HTTPError) as e:
         post(api, "/api/nonsense", {})

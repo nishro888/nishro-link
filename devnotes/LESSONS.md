@@ -570,6 +570,12 @@ fails or misleads. Each entry: **what was tried or seen** - why - **what works**
   (`104: Connection reset by peer`), and apt stopped with exit 100 before
   the `.deb` was unpacked. The same tree had passed an hour before; the
   failed job, run again, passed.
+- **Hundreds of Tk errors in one Windows job, and none elsewhere, is the
+  runner's Python.** #102 (2027-01-01): 200 errors on Windows with Python
+  3.12 only, each `Can't find a usable tk.tcl` -
+  `ttk/sizegrip.tcl: no such file`. The runner image's own Python 3.12.10
+  was missing a Tk file; the other 14 jobs passed. The failed job, run
+  again (`gh run rerun <id> --failed`, with the maintainer's OK), passed.
 - **The two old-system CI jobs have only what they install**: the systems'
   own Python and libraries (`test-old-distros` in ci.yml), and pytest from
   pip - not the `dev` extras. #35's theme tests imported Pillow, which
