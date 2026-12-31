@@ -885,6 +885,16 @@ def test_release_is_always_in_reach(app):
     assert app.api.node.core.suppress_mouse() is False
 
 
+def test_reconnect_is_on_home_under_the_status_it_acts_on(app):
+    """In the Status card, not beside Release input: a third button there
+    made the Control card too wide to stand beside Status in Linux's font
+    (the maintainer's choice, 2027-01-01)."""
+    assert app.btn_reconnect.cget("text") == "Reconnect"
+    assert str(app.btn_reconnect.master) == str(app.stat_card.body)
+    app.btn_reconnect.invoke()
+    assert "Not connected" in app.msg.cget("text"), "nothing linked: said so"
+
+
 def test_the_window_stops_polling_when_it_closes(app):
     """An after() callback landing after destroy prints 'invalid command name'
     from inside Tcl - noise that reads like a crash."""

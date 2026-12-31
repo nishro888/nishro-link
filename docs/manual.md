@@ -208,7 +208,9 @@ Fedora, Arch and others install from source, for your own user. See
    [§13](#13-getting-your-computer-back)), and under them **Game mode**
    ([§9](#games-game-mode)).
 7. **Status.** Sharing, connection, encryption and control, each with a
-   coloured dot. Hover over **ⓘ** for more.
+   coloured dot. Hover over **ⓘ** for more. Under them, **Reconnect**, for
+   when copy and paste or something else between the computers seems stuck
+   ([§20](#20-when-something-is-wrong)).
 8. **At a glance:** devices online; the **round trip** (how long a message takes
    to reach the other computer and back; a few milliseconds is normal); and
    where *your* mouse and keyboard are going.
@@ -635,7 +637,8 @@ controls.)
    off, waiting for the other devices, or setup needed.
 2. **Sharing.** Untick to pause sharing, tick to carry on: the same as the
    switch on Home ([§9](#9-everyday-use)).
-3. **Release input** ([§13](#13-getting-your-computer-back)).
+3. **Release input** ([§13](#13-getting-your-computer-back)). Under it,
+   **Reconnect** ([§20](#20-when-something-is-wrong)).
 4. **Lite mode:** tick it for Lite, untick it for Full ([§15](#15-settings)).
    Under it, **Game mode**: tick it for games ([§9](#games-game-mode)).
 5. **Devices:** every device in the group, and whether it is online
@@ -1074,6 +1077,15 @@ that is always plugged in, turn its Wi-Fi power saving off. The round trip on
 Home shows how quick the link is: a few milliseconds is good.
 
 **A key seems stuck.** Press both Ctrl keys.
+
+**Copy and paste between the computers stopped working, or something else
+seems stuck.** Choose **Reconnect**: on Home, under **Status**, or in the tray
+icon's menu, on either computer. Both computers drop their link and connect
+again within a few seconds, and both start their clipboard fresh, as if
+Nishro Link had been restarted on each - but nothing else stops, and the
+arrangement and the settings stay as they are. Then copy and paste again.
+A computer with an older version (1.3 or before) only sees its link drop,
+and connects again; its own clipboard is not started fresh.
 
 **There is no tray icon.** On Windows, look under the **^** arrow by the
 clock; if it isn't there, open Nishro Link once and the icon comes back. On

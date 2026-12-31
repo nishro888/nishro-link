@@ -18,10 +18,16 @@ the edge, the GNOME extension and the rest stay ideas.
 laptop for 14 minutes after files from the laptop had been put on its
 clipboard, until its service was restarted (TESTLOG 2026-12-31). The fix:
 the clipboard itself is asked whether the promise is still there
-(`clip.marked`, DESIGN.md section 6). And his ask, "a feature to reset
-connection with connected devices for both devices" - his choices: one
-press on either computer reconnects both and starts their paste helpers
-fresh; in the tray menu and on Home. Next, once the fix is merged.
+(`clip.marked`, DESIGN.md section 6) - merged as #102. And his ask, "a
+feature to reset connection with connected devices for both devices" -
+his choices: one press on either computer reconnects both and starts
+their paste helpers fresh; in the tray menu and on Home, under Status
+(beside Release input it would have stacked Home's cards on a smaller
+screen). Built: **Reconnect** (`Node.reconnect`, the `reconnect`
+message, DESIGN.md section 7), with the manual's pictures of Home and the
+tray taken again. Next: its pull request; then both fixes built by hand,
+installed on both computers and tried there (TESTLOG), before a release
+on his yes - a feature, so 1.4.0.
 
 ## Published just before - 1.3.0
 

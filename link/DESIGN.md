@@ -777,6 +777,24 @@ failures, alternate the remembered address with a search by name. A peer whose
 DHCP lease moved is unreachable at its old address no matter how patiently you
 wait — more delay cannot fix the wrong destination.
 
+### Reconnect, on request
+
+The person can ask for what restarting Nishro Link on both computers did,
+without the restart: **Reconnect**, on Home and in the tray
+(`/api/reconnect`, `Node.reconnect`). Reported 2027-01-01: copies from the
+AIO stopped going over, and the way out was restarting its service by hand.
+A dropped link alone would not have cleared it - the stuck promise was in
+the paste broker, which outlives every link (§6, *A promise's end is
+checked*). So the computer where it is pressed sends `reconnect` on each of
+its links, starts its own paste helper over (`PasteBroker.fresh`), and
+closes the links a second later, once the word has gone. The other end, on
+`reconnect`, starts its helper over and closes the link too, so whichever
+end dials finds nothing half-open. Both redial as after any drop - at once,
+since the link had held (attempt 0 above). `reconnect` is hop-local: pressed
+on a member it reaches the hub only, and the hub's links to the others stay
+up. A computer on 1.3 or before ignores the unknown message and sees only
+its link drop: it links again, its own helper untouched.
+
 ### Finding the peer by name
 
 Nobody types an address. A pairing is recorded as the peer's **name**, its
